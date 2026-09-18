@@ -674,23 +674,25 @@ export default function AdminStaff({ selectedBranch }: { selectedBranch: string 
                           <button className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition">
                             <Plus className="w-4 h-4 rotate-45" />
                           </button>
-                          <div className="absolute right-0 bottom-full mb-2 w-48 bg-white border border-slate-100 shadow-2xl rounded-2xl p-2 hidden group-hover:block z-[60] animate-in fade-in slide-in-from-bottom-2">
-                             <button onClick={() => handleGeneratePayslip(s)} className="w-full flex items-center space-x-3 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-emerald-50 hover:text-emerald-600 rounded-xl transition">
-                               <FileText className="w-4 h-4" /> <span>Generate Payslip</span>
-                             </button>
-                             <button onClick={() => openAdjustments(s)} className="w-full flex items-center space-x-3 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-brand-50 hover:text-brand-600 rounded-xl transition">
-                               <Coins className="w-4 h-4" /> <span>Adjust Salary</span>
-                             </button>
-                             <button onClick={() => { setSelectedStaffForPass(s); setQuickPass(''); setShowPassModal(true); }} className="w-full flex items-center space-x-3 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-amber-50 hover:text-amber-600 rounded-xl transition">
-                               <ShieldCheck className="w-4 h-4" /> <span>Set Password</span>
-                             </button>
-                             <div className="h-px bg-slate-50 my-1" />
-                             <button onClick={() => handleToggleActive(s.id, s.is_active !== false)} className={`w-full flex items-center space-x-3 px-3 py-2 text-xs font-bold rounded-xl transition ${s.is_active !== false ? 'text-amber-500 hover:bg-amber-50' : 'text-emerald-500 hover:bg-emerald-50'}`}>
-                               {s.is_active !== false ? <><Square className="w-4 h-4" /> <span>Deactivate</span></> : <><Play className="w-4 h-4" /> <span>Reactivate</span></>}
-                             </button>
-                             <button onClick={() => handleDeleteEmployee(s.id, s.full_name)} className="w-full flex items-center space-x-3 px-3 py-2 text-xs font-bold text-rose-500 hover:bg-rose-50 rounded-xl transition">
-                               <Trash2 className="w-4 h-4" /> <span>Delete Profile</span>
-                             </button>
+                          <div className="absolute right-0 bottom-full pb-2 w-48 hidden group-hover:block z-[60]">
+                            <div className="bg-white border border-slate-100 shadow-2xl rounded-2xl p-2 animate-in fade-in slide-in-from-bottom-2">
+                               <button onClick={() => handleGeneratePayslip(s)} className="w-full flex items-center space-x-3 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-emerald-50 hover:text-emerald-600 rounded-xl transition">
+                                 <FileText className="w-4 h-4" /> <span>Generate Payslip</span>
+                               </button>
+                               <button onClick={() => openAdjustments(s)} className="w-full flex items-center space-x-3 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-brand-50 hover:text-brand-600 rounded-xl transition">
+                                 <Coins className="w-4 h-4" /> <span>Adjust Salary</span>
+                               </button>
+                               <button onClick={() => { setSelectedStaffForPass(s); setQuickPass(''); setShowPassModal(true); }} className="w-full flex items-center space-x-3 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-amber-50 hover:text-amber-600 rounded-xl transition">
+                                 <ShieldCheck className="w-4 h-4" /> <span>Set Password</span>
+                               </button>
+                               <div className="h-px bg-slate-50 my-1" />
+                               <button onClick={() => handleToggleActive(s.id, s.is_active !== false)} className={`w-full flex items-center space-x-3 px-3 py-2 text-xs font-bold rounded-xl transition ${s.is_active !== false ? 'text-amber-500 hover:bg-amber-50' : 'text-emerald-500 hover:bg-emerald-50'}`}>
+                                 {s.is_active !== false ? <><Square className="w-4 h-4" /> <span>Deactivate</span></> : <><Play className="w-4 h-4" /> <span>Reactivate</span></>}
+                               </button>
+                               <button onClick={() => handleDeleteEmployee(s.id, s.full_name)} className="w-full flex items-center space-x-3 px-3 py-2 text-xs font-bold text-rose-500 hover:bg-rose-50 rounded-xl transition">
+                                 <Trash2 className="w-4 h-4" /> <span>Delete Profile</span>
+                               </button>
+                            </div>
                           </div>
                         </div>
                       </div>
