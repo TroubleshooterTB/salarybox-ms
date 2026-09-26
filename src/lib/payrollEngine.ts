@@ -248,7 +248,7 @@ export const processEmployeePayroll = (
         let holidayOTHalfDays = 0;
         let holidayOTHours = 0;
 
-        let publicHolidays = (allHolidays || []).filter((h: any) => h.branch === null || h.branch === p.branch).length;
+        let publicHolidays = (allHolidays || []).filter((h: any) => h.branch === null || h.branch === 'All Branches' || p.multiple_branches?.includes(h.branch) || h.branch === p.branch).length;
 
         const weeklyOffDay = p.weekly_off_day ?? 0; // default Sunday
         const weeklyOffDay2 = p.weekly_off_day_2 ?? -1;
@@ -271,7 +271,7 @@ export const processEmployeePayroll = (
           
           const dayOfWeek = currentDate.getDay();
           const approvedLeave = lvs.find((lv: any) => dateStr >= lv.start_date && dateStr <= lv.end_date);
-          const isHolidayRecord = (allHolidays || []).some((h: any) => dateStr === h.date && (h.branch === null || h.branch === p.branch));
+          const isHolidayRecord = (allHolidays || []).some((h: any) => dateStr === h.date && (h.branch === null || h.branch === 'All Branches' || p.multiple_branches?.includes(h.branch) || h.branch === p.branch));
 
           const inPunches = records.filter(r => r.type === 'In').sort((a,b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
           const outPunches = records.filter(r => r.type === 'Out').sort((a,b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());

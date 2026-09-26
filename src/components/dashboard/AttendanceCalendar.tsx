@@ -59,7 +59,23 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
         .select('*')
         .gte('date', startOfMonth.split('T')[0])
         .lte('date', endOfMonth.split('T')[0]);
-      if (hData) setHolidays(hData);
+        
+      // Fetch Profile for Branch Filtering
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('branch, multiple_branches')
+        .eq('id', targetUserId)
+        .single();
+        
+      if (hData) {
+        const filteredHolidays = hData.filter((h: any) => 
+          h.branch === null || 
+          h.branch === 'All Branches' || 
+          profile?.multiple_branches?.includes(h.branch) || 
+          h.branch === profile?.branch
+        );
+        setHolidays(filteredHolidays);
+      }
 
       // Fetch Leaves
       const { data: lData } = await supabase

@@ -72,7 +72,7 @@ export default function ExportModule({ selectedBranch }: { selectedBranch: strin
 
           const dStr = `${exportYear}-${String(exportMonth + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
           const approvedLeave = leaves?.find(l => l.user_id === p.id && dStr >= l.start_date && dStr <= l.end_date);
-          const isHoliday = holidays.find(h => h.date === dStr);
+          const isHoliday = holidays.find(h => h.date === dStr && (h.branch === null || h.branch === 'All Branches' || p.multiple_branches?.includes(h.branch) || h.branch === p.branch));
           const currentDate = new Date(exportYear, exportMonth, i);
 
           let punchStatus = lastRec?.status;
