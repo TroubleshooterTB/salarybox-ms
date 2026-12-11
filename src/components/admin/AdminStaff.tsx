@@ -54,6 +54,7 @@ export default function AdminStaff({ selectedBranch }: { selectedBranch: string 
     full_name: '', phone_number: '', employee_id: '',
     department: 'Management', job_title: '', ctc_amount: '',
     role: 'Employee', joining_date: new Date().toISOString().split('T')[0],
+    date_of_leaving: '',
     background_verified: false, professional_tax_applicable: true, bank_account_details: '',
     multiple_branches: [] as string[],
     // V2.2 Statutory Fields
@@ -129,6 +130,7 @@ export default function AdminStaff({ selectedBranch }: { selectedBranch: string 
       ctc_amount: profile.ctc_amount || '',
       role: profile.role || 'Employee',
       joining_date: profile.joining_date || new Date().toISOString().split('T')[0],
+      date_of_leaving: profile.date_of_leaving || '',
       background_verified: profile.background_verified || false,
       professional_tax_applicable: profile.professional_tax_applicable !== false,
       bank_account_details: profile.bank_account_details || '',
@@ -279,7 +281,8 @@ export default function AdminStaff({ selectedBranch }: { selectedBranch: string 
 
       if (editingId) {
         // Update existing
-        const { password, ...updatePayload } = payload;
+        const { password, ...rest } = payload;
+        const updatePayload = { ...rest, date_of_leaving: formData.date_of_leaving || null };
         const { error } = await supabase.from('profiles').update(updatePayload).eq('id', editingId);
         if (error) throw error;
 
@@ -386,9 +389,21 @@ export default function AdminStaff({ selectedBranch }: { selectedBranch: string 
   };
 
   const handleToggleActive = async (id: string, currentStatus: boolean) => {
+    let dateOfLeaving: string | null = null;
+    if (currentStatus) {
+      // Deactivating: ask for the last working day (defaults to today)
+      const input = window.prompt('Enter Date of Leaving (YYYY-MM-DD):', new Date().toISOString().split('T')[0]);
+      if (input === null) return; // cancelled
+      const trimmed = input.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed) || isNaN(new Date(trimmed).getTime())) {
+        alert('Invalid date. Please use the format YYYY-MM-DD.');
+        return;
+      }
+      dateOfLeaving = trimmed;
+    }
     const { error } = await supabase.from('profiles').update({ 
       is_active: !currentStatus,
-      date_of_leaving: !currentStatus ? null : new Date().toISOString().split('T')[0] // Set leaving date if deactivating
+      date_of_leaving: dateOfLeaving // Set on deactivation, cleared on reactivation
     }).eq('id', id);
     if (!error) {
       fetchData();
@@ -658,7 +673,10 @@ export default function AdminStaff({ selectedBranch }: { selectedBranch: string 
                       {s.is_active ? (
                         <span className="px-3 py-1 bg-emerald-50 text-emerald-700 text-[10px] font-black tracking-widest uppercase rounded-full">Active</span>
                       ) : (
-                        <span className="px-3 py-1 bg-slate-200 text-slate-600 text-[10px] font-black tracking-widest uppercase rounded-full">Inactive</span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span className="px-3 py-1 bg-slate-200 text-slate-600 text-[10px] font-black tracking-widest uppercase rounded-full">Inactive</span>
+                          {s.date_of_leaving && <span className="text-[10px] font-bold text-slate-500">Left: {s.date_of_leaving}</span>}
+                        </div>
                       )}
                     </td>
                     <td className="px-6 py-4 text-right relative">
@@ -778,6 +796,12 @@ export default function AdminStaff({ selectedBranch }: { selectedBranch: string 
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider ml-1">Joining Date</label>
                     <input required value={formData.joining_date} onChange={e=>setFormData({...formData, joining_date: e.target.value})} type="date" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold text-slate-700" />
                   </div>
+                  {editingId && (
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider ml-1">Date of Leaving</label>
+                      <input value={formData.date_of_leaving || ''} min={formData.joining_date} onChange={e=>setFormData({...formData, date_of_leaving: e.target.value})} type="date" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold text-slate-700" />
+                    </div>
+                  )}
                   {!editingId && (
                     <div className="space-y-1">
                       <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider ml-1">Initial Password</label>
