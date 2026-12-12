@@ -7,7 +7,8 @@
 --  * Leave from 1 May = leave approved in the app, where:
 --      - the employee's weekly off (weekly_off_day, Sunday for everyone) is not leave
 --      - a holiday for the employee's branch (or all branches) is not leave
---      - Saturdays are working days (Vasinee's Saturday-off setting is ignored)
+--      - the second weekly off (weekly_off_day_2) is ignored: it is a recent policy change,
+--        and no approved leave falls on one after it started (checked 2026-12-12)
 --      - an exact duplicate request is counted once
 --  * Employees in the sheet: total = opening, used = Jan-Apr + app leave.
 --  * Employees with app leave but not in the sheet: total unchanged, used = app leave.
