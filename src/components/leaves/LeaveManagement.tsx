@@ -85,8 +85,32 @@ export default function LeaveManagement({ onBack, prefillDate }: { onBack: () =>
       }
     }
     
+    if (submitting) return;
     setSubmitting(true);
     try {
+      const newStart = formData.start_date;
+      const newEnd = formData.is_half_day ? formData.start_date : formData.end_date;
+
+      // Block overlapping requests so the same leave can't be submitted twice.
+      // Two half days on the same date are allowed (e.g. half CL + half PL).
+      const { data: overlapping, error: overlapError } = await supabase
+        .from('leave_requests')
+        .select('leave_type, start_date, end_date, is_half_day, status')
+        .eq('user_id', session.user.id)
+        .in('status', ['Pending', 'Approved'])
+        .lte('start_date', newEnd)
+        .gte('end_date', newStart);
+      if (overlapError) throw overlapError;
+
+      const existing = overlapping || [];
+      const sameDayHalves = existing.filter((l: any) => l.is_half_day && l.start_date === newStart && l.end_date === newStart);
+      const allowedSecondHalf = formData.is_half_day && sameDayHalves.length === 1 && existing.length === 1;
+      if (existing.length > 0 && !allowedSecondHalf) {
+        const c: any = existing[0];
+        alert(`You already have a ${String(c.status).toLowerCase()} ${c.leave_type} request for ${c.start_date}${c.end_date !== c.start_date ? ' to ' + c.end_date : ''}.`);
+        return;
+      }
+
       const payload = {
         user_id: session.user.id,
         leave_type: formData.leave_type,

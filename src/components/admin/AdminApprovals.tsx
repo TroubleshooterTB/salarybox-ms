@@ -10,6 +10,7 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
   const [activeTab, setActiveTab] = useState<'leaves' | 'devices' | 'balances' | 'corrections' | 'profiles' | 'holidays'>('leaves');
   const [loading, setLoading] = useState(false);
   const [leaves, setLeaves] = useState<any[]>([]);
+  const [actingLeaveId, setActingLeaveId] = useState<string | null>(null);
   const [devices, setDevices] = useState<any[]>([]);
   const [balances, setBalances] = useState<any[]>([]);
   const [corrections, setCorrections] = useState<any[]>([]);
@@ -162,13 +163,33 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
   }, [activeTab, selectedBranch]);
 
   const handleLeaveAction = async (leave: any, newStatus: 'Approved' | 'Rejected') => {
-    const { error } = await supabase.from('leave_requests').update({ status: newStatus }).eq('id', leave.id);
-    
-    if (!error && newStatus === 'Approved') {
-        // 2. Deduct from Leave Quotas
+    if (actingLeaveId) return; // another action is already in progress
+    setActingLeaveId(leave.id);
+    try {
+    // Only act on a leave that is still Pending. If it was already processed
+    // (double tap, another admin, stale list) no row comes back and we stop,
+    // so the same leave can never be deducted twice.
+    const { data: updated, error } = await supabase
+      .from('leave_requests')
+      .update({ status: newStatus })
+      .eq('id', leave.id)
+      .eq('status', 'Pending')
+      .select('id');
+
+    if (error) {
+      alert('Error updating leave: ' + error.message);
+      return;
+    }
+    if (!updated || updated.length === 0) {
+      alert('This leave request has already been processed.');
+      return;
+    }
+
+    if (newStatus === 'Approved' && leave.leave_type !== 'Unpaid') {
+        // Deduct from Leave Quotas
         const start = new Date(leave.start_date);
         const end = new Date(leave.end_date);
-        const calendarDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+        const calendarDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
         const deductionDays = leave.is_half_day ? 0.5 : calendarDays;
         
         const quotaType = (leave.leave_type === 'Privileged Leave' || leave.leave_type === 'Statutory' || leave.leave_type === 'PL') ? 'pl_used' : (leave.leave_type === 'Sick Leave' || leave.leave_type === 'Medical' || leave.leave_type === 'SL') ? 'sl_used' : 'cl_used';
@@ -181,7 +202,7 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
             .maybeSingle();
             
         if (qData) {
-            const currentVal = (qData as any)[quotaType] || 0;
+            const currentVal = Number((qData as any)[quotaType]) || 0;
             const { error: quotaError } = await supabase.from('leave_quotas')
                 .update({ [quotaType]: currentVal + deductionDays })
                 .eq('user_id', leave.user_id)
@@ -195,36 +216,13 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
             console.error('Leave quota record not found for user year.');
             alert('Leave approved but could not find quota record to deduct.');
         }
-
-        // 3. Inject attendance rows to sync with calendar visually
-        const punchType = leave.leave_type === 'Unpaid' ? 'Absent' : 'Paid Leave';
-        const attendancePayloads = [];
-        for (let d = 0; d < calendarDays; d++) {
-           const targetDate = new Date(start);
-           targetDate.setDate(targetDate.getDate() + d);
-           const y = targetDate.getFullYear();
-           const m = String(targetDate.getMonth() + 1).padStart(2, '0');
-           const dd = String(targetDate.getDate()).padStart(2, '0');
-           const localDate = new Date(y, targetDate.getMonth(), targetDate.getDate(), 9, 0, 0, 0);
-           
-           attendancePayloads.push({
-             user_id: leave.user_id,
-             type: 'In',
-             timestamp: localDate.toISOString(),
-             status: leave.is_half_day ? 'Half Day' : punchType,
-             branch: leave.profiles?.branch || 'Main',
-             employee_name: leave.profiles?.full_name || '',
-             employee_id: leave.profiles?.employee_id || '',
-             reason: `Approved ${leave.leave_type} Leave`
-           });
-        }
-        if (attendancePayloads.length > 0) {
-           const { error: attError } = await supabase.from('attendance').insert(attendancePayloads);
-           if (attError) console.error('Failed to inject tracking rows:', attError);
-        }
+        // No attendance rows are inserted here: payroll and the attendance
+        // calendar read approved leave_requests directly.
     }
-    
-    if (!error) fetchLeaves();
+    } finally {
+      setActingLeaveId(null);
+      fetchLeaves();
+    }
   };
 
   const handleCorrectionAction = async (id: string, newStatus: 'Approved' | 'Rejected') => {
@@ -357,8 +355,14 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
                         <p className="text-xs font-black text-slate-700">{new Date(l.start_date).toLocaleDateString()} {'->'} {new Date(l.end_date).toLocaleDateString()}</p>
                       </td>
                       <td className="px-8 py-6 text-right space-x-3">
-                        <button onClick={() => handleLeaveAction(l, 'Rejected')} className="p-3 text-rose-500 hover:bg-rose-50 rounded-2xl transition"><XCircle className="w-6 h-6" /></button>
-                        <button onClick={() => handleLeaveAction(l, 'Approved')} className="p-3 text-emerald-500 hover:bg-emerald-50 rounded-2xl transition"><CheckCircle2 className="w-6 h-6" /></button>
+                        {actingLeaveId === l.id ? (
+                          <Loader2 className="inline w-6 h-6 animate-spin text-slate-400" />
+                        ) : (
+                          <>
+                            <button disabled={!!actingLeaveId} onClick={() => handleLeaveAction(l, 'Rejected')} className="p-3 text-rose-500 hover:bg-rose-50 rounded-2xl transition disabled:opacity-40"><XCircle className="w-6 h-6" /></button>
+                            <button disabled={!!actingLeaveId} onClick={() => handleLeaveAction(l, 'Approved')} className="p-3 text-emerald-500 hover:bg-emerald-50 rounded-2xl transition disabled:opacity-40"><CheckCircle2 className="w-6 h-6" /></button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))}
