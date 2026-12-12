@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { CheckCircle2, XCircle, Smartphone, CalendarDays, Loader2, BarChart3 } from 'lucide-react';
 import { useLanguage } from '../../lib/i18n';
 import useStore from '../../store';
+import { chargeableLeaveDays } from '../../lib/leaveDays';
 
 export default function AdminApprovals({ selectedBranch }: { selectedBranch: string }) {
   const { t } = useLanguage();
@@ -186,16 +187,25 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
     }
 
     if (newStatus === 'Approved' && leave.leave_type !== 'Unpaid') {
-        // Deduct from Leave Quotas
+        // Deduct from Leave Quotas. Weekly offs and the employee's holidays
+        // inside the leave are not leave, so they are not deducted.
         const start = new Date(leave.start_date);
-        const end = new Date(leave.end_date);
-        const calendarDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-        const deductionDays = leave.is_half_day ? 0.5 : calendarDays;
-        
+        const [{ data: empProfile }, { data: holidaysInRange }] = await Promise.all([
+          supabase.from('profiles')
+            .select('weekly_off_day, weekly_off_day_2, branch, multiple_branches')
+            .eq('id', leave.user_id)
+            .maybeSingle(),
+          supabase.from('holidays')
+            .select('date, branch')
+            .gte('date', leave.start_date)
+            .lte('date', leave.end_date),
+        ]);
+        const deductionDays = chargeableLeaveDays(leave, empProfile || {}, holidaysInRange || []);
+
         const quotaType = (leave.leave_type === 'Privileged Leave' || leave.leave_type === 'Statutory' || leave.leave_type === 'PL') ? 'pl_used' : (leave.leave_type === 'Sick Leave' || leave.leave_type === 'Medical' || leave.leave_type === 'SL') ? 'sl_used' : 'cl_used';
         
         // Direct quota deduction bypassing missing RPC
-        const { data: qData } = await supabase.from('leave_quotas')
+        const { data: qData } = deductionDays <= 0 ? { data: null } : await supabase.from('leave_quotas')
             .select('pl_used, sl_used, cl_used')
             .eq('user_id', leave.user_id)
             .eq('year', start.getFullYear())
@@ -212,7 +222,7 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
                 console.error('Quota deduction failed:', quotaError);
                 alert('Leave approved but quota deduction failed. Please check manually.');
             }
-        } else {
+        } else if (deductionDays > 0) {
             console.error('Leave quota record not found for user year.');
             alert('Leave approved but could not find quota record to deduct.');
         }

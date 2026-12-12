@@ -1,3 +1,4 @@
+import { isWeeklyOffDate } from './leaveDays';
 export interface PayrollInput {
   baseSalary: number;           // Annual CTC
   year: number;
@@ -269,7 +270,6 @@ export const processEmployeePayroll = (
           const d = String(day).padStart(2, '0');
           const dateStr = `${y}-${m}-${d}`;
           
-          const dayOfWeek = currentDate.getDay();
           const approvedLeave = lvs.find((lv: any) => dateStr >= lv.start_date && dateStr <= lv.end_date);
           const isHolidayRecord = (allHolidays || []).some((h: any) => dateStr === h.date && (h.branch === null || h.branch === 'All Branches' || p.multiple_branches?.includes(h.branch) || h.branch === p.branch));
 
@@ -292,7 +292,8 @@ export const processEmployeePayroll = (
             durationMins = lastOutRecord ? Math.round((new Date(lastOutRecord.timestamp).getTime() - firstInTime.getTime()) / 60000) : 0;
           }
 
-          const isWeeklyOff = (weeklyOffDay >= 0 && dayOfWeek === weeklyOffDay) || (weeklyOffDay2 >= 0 && dayOfWeek === weeklyOffDay2);
+          // Second weekly off only applies from SECOND_WEEKLY_OFF_FROM (policy change).
+          const isWeeklyOff = isWeeklyOffDate({ weekly_off_day: weeklyOffDay, weekly_off_day_2: weeklyOffDay2 }, dateStr);
 
           if (isWeeklyOff && !isHolidayRecord) {
             if (inPunches.length > 0) {
@@ -303,13 +304,8 @@ export const processEmployeePayroll = (
                 weeklyOffOTHalfDays++;
               }
             }
-            if (!approvedLeave) {
-               paidWeekOffs++; 
-            } else {
-               if (approvedLeave.leave_type !== 'Unpaid') {
-                 if (approvedLeave.is_half_day) halfDays++; else paidLeaves++;
-               }
-            }
+            // A weekly off inside a leave is not leave: it stays a paid weekly off.
+            paidWeekOffs++;
             continue;
           }
 
@@ -410,7 +406,7 @@ export const processEmployeePayroll = (
                       dayType = 'Working_Absent';
                    }
                 } else if (approvedLeave) {
-                   dayType = 'Working_Leave';
+                   dayType = approvedLeave.leave_type === 'Unpaid' ? 'Working_Absent' : 'Working_Leave';
                 } else {
                    dayType = 'Working_Absent';
                 }
@@ -442,11 +438,13 @@ export const processEmployeePayroll = (
 
                     if (blockStart > 0) {
                         const beforeStatus = dailyStats[blockStart - 1].dayType;
-                        if (beforeStatus === 'Working_Absent' || beforeStatus === 'Working_Leave') {
+                        // Only unauthorised absence (or unpaid leave) sandwiches an off-day.
+                        // An off-day next to approved paid leave stays paid.
+                        if (beforeStatus === 'Working_Absent') {
                             beforeAbsent = true;
                         }
                     }
-                    if (stat.dayType === 'Working_Absent' || stat.dayType === 'Working_Leave') {
+                    if (stat.dayType === 'Working_Absent') {
                         afterAbsent = true;
                     }
 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import useStore from '../../store';
+import { isWeeklyOffDate } from '../../lib/leaveDays';
 import { ArrowLeft, ChevronDown, Loader2, ChevronLeft, ChevronRight, Clock, MapPin, X, FileText, Palmtree, Edit2, MessageSquare, Send, Trash2, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -22,6 +23,7 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
   const [dayNotes, setDayNotes] = useState<any[]>([]);
   const [holidays, setHolidays] = useState<any[]>([]);
   const [leaves, setLeaves] = useState<any[]>([]);
+  const [weeklyOffProfile, setWeeklyOffProfile] = useState<{ weekly_off_day?: number | null; weekly_off_day_2?: number | null }>({});
   const [newNote, setNewNote] = useState('');
   const [isNoteLoading, setIsNoteLoading] = useState(false);
 
@@ -63,9 +65,10 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
       // Fetch Profile for Branch Filtering
       const { data: profile } = await supabase
         .from('profiles')
-        .select('branch, multiple_branches')
+        .select('branch, multiple_branches, weekly_off_day, weekly_off_day_2')
         .eq('id', targetUserId)
         .single();
+      setWeeklyOffProfile(profile || {});
         
       if (hData) {
         const filteredHolidays = hData.filter((h: any) => 
@@ -250,10 +253,11 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
       const holiday = holidays.find(h => h.date === dateStr);
       if (holiday) return { status: 'Holiday', name: holiday.name };
 
+      // A weekly off inside a leave is not leave: it stays a week off.
+      if (isWeeklyOffDate(weeklyOffProfile, dateStr)) return { status: 'Week Off' };
+
       // Check Leaves
       if (approvedLeave) return { status: approvedLeave.leave_type === 'Unpaid' ? 'Absent' : (approvedLeave.is_half_day ? 'Half Day Leave' : 'Paid Leave'), reason: approvedLeave.reason || approvedLeave.leave_type };
-
-      if (date.getDay() === 0) return { status: 'Week Off' };
       
       // If it's a past date and not a week off, and no punches, it's Absent
       const today = new Date();
@@ -293,8 +297,9 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
               dayType = 'WeeklyOff';
           } else if (status === 'Holiday') {
               dayType = 'Holiday';
-          } else if (status === 'Absent' || status === 'Paid Leave' || status === 'Half Day Leave') {
-              dayType = 'Working_Leave';
+          } else if (status === 'Absent') {
+              // Only absence sandwiches an off-day; approved paid leave does not.
+              dayType = 'Working_Absent';
           } else {
               dayType = 'Working_Present'; 
           }
@@ -312,12 +317,12 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
 
                   if (blockStart > 0) {
                       const beforeStatus = dayStatuses[blockStart - 1].dayType;
-                      if (beforeStatus === 'Working_Leave') {
+                      if (beforeStatus === 'Working_Absent') {
                           beforeAbsent = true;
                       }
                   }
                   
-                  if (stat.dayType === 'Working_Leave') {
+                  if (stat.dayType === 'Working_Absent') {
                       afterAbsent = true;
                   }
 

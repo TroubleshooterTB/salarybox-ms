@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import useStore from '../../store';
+import { chargeableLeaveDays } from '../../lib/leaveDays';
 import { ArrowLeft, PlusCircle, Loader2, Calendar, AlertCircle } from 'lucide-react';
 
 const LEAVE_TYPES = [
@@ -67,13 +68,33 @@ export default function LeaveManagement({ onBack, prefillDate }: { onBack: () =>
     e.preventDefault();
     if (!session) return;
     
-    const requestedDays = calculateDays();
-    if (requestedDays <= 0) {
+    if (calculateDays() <= 0) {
       alert('Invalid date range.');
       return;
     }
+    if (submitting) return;
 
-
+    // Days that will actually be deducted: weekly offs and holidays don't count.
+    const leaveEnd = formData.is_half_day ? formData.start_date : formData.end_date;
+    const [{ data: myProfile }, { data: holidaysInRange }] = await Promise.all([
+      supabase.from('profiles')
+        .select('weekly_off_day, weekly_off_day_2, branch, multiple_branches')
+        .eq('id', session.user.id)
+        .maybeSingle(),
+      supabase.from('holidays')
+        .select('date, branch')
+        .gte('date', formData.start_date)
+        .lte('date', leaveEnd),
+    ]);
+    const requestedDays = chargeableLeaveDays(
+      { start_date: formData.start_date, end_date: leaveEnd, is_half_day: formData.is_half_day },
+      myProfile || {},
+      holidaysInRange || []
+    );
+    if (requestedDays <= 0) {
+      alert('The selected dates are your weekly off or holidays, so no leave is needed.');
+      return;
+    }
 
     // Check balance
     const typeKey = LEAVE_TYPES.find(t => t.id === formData.leave_type)?.key;
@@ -85,7 +106,6 @@ export default function LeaveManagement({ onBack, prefillDate }: { onBack: () =>
       }
     }
     
-    if (submitting) return;
     setSubmitting(true);
     try {
       const newStart = formData.start_date;
