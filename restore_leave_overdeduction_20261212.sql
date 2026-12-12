@@ -84,6 +84,7 @@ target AS (
   LEFT JOIN app a ON a.user_id = p.id
   WHERE q.year = 2026 AND (s.emp IS NOT NULL OR a.user_id IS NOT NULL)
 )
+SELECT * FROM (
 SELECT employee_id, full_name, source,
   pl_total - pl_used AS pl_bal_now, pl_total_new - pl_used_new AS pl_bal_new,
   sl_total - sl_used AS sl_bal_now, sl_total_new - sl_used_new AS sl_bal_new,
@@ -94,7 +95,8 @@ SELECT employee_id, full_name, source,
   off_days_not_counted,
   pl_total_new, pl_used_new, sl_total_new, sl_used_new, cl_total_new, cl_used_new
 FROM target
-ORDER BY (total_change = 0), employee_id;
+) r
+ORDER BY (r.total_change = 0), r.employee_id;
 
 
 -- =========================== STEP 2: RESTORE ==============================
