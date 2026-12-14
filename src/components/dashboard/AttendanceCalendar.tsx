@@ -283,77 +283,15 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
     return { status: punchStatus, raw: dayPunches, reason: lastPunch?.reason || approvedLeave?.reason || approvedLeave?.leave_type };
   };
 
-  const computeSandwichedDays = () => {
-      const sandwiched = new Set<number>();
-      let blockStart = -1;
-      
-      const dayStatuses = [];
-      for (let day = 1; day <= daysInMonth; day++) {
-          const data = getDayData(day);
-          const status = data?.status;
-          
-          let dayType = 'Working_Present';
-          if (status === 'Week Off') {
-              dayType = 'WeeklyOff';
-          } else if (status === 'Holiday') {
-              dayType = 'Holiday';
-          } else if (status === 'Absent') {
-              // Only absence sandwiches an off-day; approved paid leave does not.
-              dayType = 'Working_Absent';
-          } else {
-              dayType = 'Working_Present'; 
-          }
-          dayStatuses.push({ day, dayType });
-      }
-
-      for (let i = 0; i < dayStatuses.length; i++) {
-          const stat = dayStatuses[i];
-          if (stat.dayType === 'WeeklyOff' || stat.dayType === 'Holiday') {
-              if (blockStart === -1) blockStart = i;
-          } else {
-              if (blockStart !== -1) {
-                  let beforeAbsent = false;
-                  let afterAbsent = false;
-
-                  if (blockStart > 0) {
-                      const beforeStatus = dayStatuses[blockStart - 1].dayType;
-                      if (beforeStatus === 'Working_Absent') {
-                          beforeAbsent = true;
-                      }
-                  }
-                  
-                  if (stat.dayType === 'Working_Absent') {
-                      afterAbsent = true;
-                  }
-
-                  if (beforeAbsent && afterAbsent) {
-                      for (let j = blockStart; j < i; j++) {
-                          sandwiched.add(dayStatuses[j].day);
-                      }
-                  }
-                  blockStart = -1;
-              }
-          }
-      }
-      return sandwiched;
-  };
-  
-  const sandwichedDays = computeSandwichedDays();
-
-  const getEffectiveDayData = (day: number) => {
-     const data = getDayData(day);
-     if (sandwichedDays.has(day)) {
-         return { ...data, status: 'Sandwiched' };
-     }
-     return data;
-  };
+  // No sandwich rule: a weekly off or holiday is always shown (and paid) as an off-day.
+  const getEffectiveDayData = (day: number) => getDayData(day);
 
   const getStats = () => {
     const stats = { present: 0, absent: 0, halfDay: 0, paidLeave: 0, weekOff: 0 };
     for (let d = 1; d <= daysInMonth; d++) {
       const data = getEffectiveDayData(d);
       if (data?.status === 'Present' || data?.status === 'Late') stats.present += 1;
-      else if (data?.status === 'Absent' || data?.status === 'Sandwiched') stats.absent += 1;
+      else if (data?.status === 'Absent') stats.absent += 1;
       else if (data?.status === 'Half Day') {
         stats.halfDay += 1;
         stats.present += 0.5;
@@ -382,8 +320,7 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
     'Half Day Leave': { color: 'bg-[linear-gradient(135deg,#a855f7_50%,#f59e0b_50%)]', text: 'text-white', badge: 'HD LVE' },
     'Week Off': { color: 'bg-[#94a3b8]', text: 'text-white' },
     'Week Off OT': { color: 'bg-[#0ea5e9]', text: 'text-white', badge: 'WO OT' },
-    'Holiday': { color: 'bg-[#fde047]', text: 'text-slate-900', badge: 'HOL' },
-    'Sandwiched': { color: 'bg-[#ef4444]', text: 'text-white', badge: 'SANDWICH' }
+    'Holiday': { color: 'bg-[#fde047]', text: 'text-slate-900', badge: 'HOL' }
   };
 
   const formatTime = (ts: string) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -548,9 +485,9 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
                 <div className="flex justify-between items-start mb-6">
                   <div>
                     <h3 className="text-lg font-black text-slate-900">{formatDate(selectedDayData.day)}</h3>
-                    {(getEffectiveDayData(selectedDayData.day)?.status === 'Holiday' || getEffectiveDayData(selectedDayData.day)?.status === 'Sandwiched') && (
-                      <p className={`text-sm font-black px-2 py-0.5 rounded-lg inline-block mt-1 uppercase tracking-tighter border ${getEffectiveDayData(selectedDayData.day)?.status === 'Sandwiched' ? 'text-rose-600 bg-rose-50 border-rose-100' : 'text-amber-600 bg-amber-50 border-amber-100'}`}>
-                        ✨ {getEffectiveDayData(selectedDayData.day)?.status === 'Sandwiched' ? 'Sandwiched Leave' : getEffectiveDayData(selectedDayData.day)?.name}
+                    {getEffectiveDayData(selectedDayData.day)?.status === 'Holiday' && (
+                      <p className="text-sm font-black px-2 py-0.5 rounded-lg inline-block mt-1 uppercase tracking-tighter border text-amber-600 bg-amber-50 border-amber-100">
+                        ✨ {getEffectiveDayData(selectedDayData.day)?.name}
                       </p>
                     )}
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">

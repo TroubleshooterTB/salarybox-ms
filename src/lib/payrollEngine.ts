@@ -420,51 +420,11 @@ export const processEmployeePayroll = (
              added_present: presentDays - start_present,
              added_halfDays: halfDays - start_halfDays,
              added_paidLeaves: paidLeaves - start_paidLeaves,
-             added_paidWeekOffs: paidWeekOffs - start_paidWeekOffs,
-             isSandwiched: false
+             added_paidWeekOffs: paidWeekOffs - start_paidWeekOffs
           });
         }
 
-        // Apply Sandwich Rule
-        let blockStart = -1;
-        for (let i = 0; i < dailyStats.length; i++) {
-            const stat = dailyStats[i];
-            if (stat.dayType === 'WeeklyOff' || stat.dayType === 'Holiday') {
-                if (blockStart === -1) blockStart = i;
-            } else {
-                if (blockStart !== -1) {
-                    let beforeAbsent = false;
-                    let afterAbsent = false;
-
-                    if (blockStart > 0) {
-                        const beforeStatus = dailyStats[blockStart - 1].dayType;
-                        // Only unauthorised absence (or unpaid leave) sandwiches an off-day.
-                        // An off-day next to approved paid leave stays paid.
-                        if (beforeStatus === 'Working_Absent') {
-                            beforeAbsent = true;
-                        }
-                    }
-                    if (stat.dayType === 'Working_Absent') {
-                        afterAbsent = true;
-                    }
-
-                    if (beforeAbsent && afterAbsent) {
-                        for (let j = blockStart; j < i; j++) {
-                            const sandwichedStat = dailyStats[j];
-                            presentDays -= sandwichedStat.added_present;
-                            halfDays -= sandwichedStat.added_halfDays;
-                            paidLeaves -= sandwichedStat.added_paidLeaves;
-                            paidWeekOffs -= sandwichedStat.added_paidWeekOffs;
-                            if (sandwichedStat.dayType === 'Holiday') {
-                                publicHolidays--;
-                            }
-                            sandwichedStat.isSandwiched = true;
-                        }
-                    }
-                    blockStart = -1;
-                }
-            }
-        }
+        // No sandwich rule: a weekly off or holiday is always paid (policy, Dec 2026).
 
         const isShowroom = p.branch === 'Showroom' || p.job_title?.toLowerCase().includes('showroom');
         const standardShiftHours = isShowroom ? 10 : 8;
@@ -532,7 +492,6 @@ export const processEmployeePayroll = (
           holidayOTDays,
           holidayOTHalfDays,
           branchOTHours: Math.round(totalOvertimeHours * 10) / 10, 
-          attendanceStats: payrollInput.attendanceStats,
-          sandwichData: dailyStats.filter(s => s.isSandwiched).map(s => s.dateStr)
+          attendanceStats: payrollInput.attendanceStats
         };
 };

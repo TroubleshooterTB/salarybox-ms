@@ -229,8 +229,8 @@ export default function LeaveManagement({ onBack, prefillDate }: { onBack: () =>
              </div>
 
              <div>
-                <h3 className="text-white font-black text-base mb-2">3. Sandwich Leave Policy</h3>
-                <p className="text-slate-400">If an employee takes both Saturday and Monday off, the intervening Sunday will also be considered as a leave and deducted from the paid leave balance. If paid leaves are exhausted, it will be treated as Loss of Pay (Unpaid Leave).</p>
+                <h3 className="text-white font-black text-base mb-2">3. Weekly Offs &amp; Holidays</h3>
+                <p className="text-slate-400">A weekly off or public holiday is always a paid off-day. It is never counted as leave or deducted from your leave balance, even when it falls between or within leave days or days of absence.</p>
              </div>
 
              <div>
