@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { calculatePayroll, processEmployeePayroll } from '../../lib/payrollEngine';
 import { fetchInChunks } from '../../lib/chunkedFetch';
+import { isOnRollsInMonth } from '../../lib/employeeFilters';
 import { Calculator, Download, Lock, Loader2, IndianRupee } from 'lucide-react';
 import useStore from '../../store';
 
@@ -20,13 +21,15 @@ export default function PayrollProcessor({ selectedBranch }: { selectedBranch: s
       const startDate = new Date(year, month, 1).toISOString();
       const endDate = new Date(year, month + 1, 0, 23, 59, 59).toISOString();
 
-      // 1. Fetch all profiles for the branch (removed is_active filter due to missing column)
+      // 1. Fetch profiles for the branch, keeping only those on the rolls this month
+      //    (active, or left during/after this month).
       let profileQuery = supabase.from('profiles').select('*');
       if (selectedBranch && selectedBranch !== 'All Branches') {
         profileQuery = profileQuery.eq('branch', selectedBranch);
       }
-      const { data: profiles, error: pError } = await profileQuery;
+      const { data: allProfiles, error: pError } = await profileQuery;
       if (pError) throw pError;
+      const profiles = (allProfiles || []).filter((p: any) => isOnRollsInMonth(p, year, month));
 
       // 2. Fetch branches for OT settings
       const { data: branchesData } = await supabase.from('branches').select('name, overtime_applicable, overtime_hourly_rate, shift_start, shift_end, buffer_minutes');

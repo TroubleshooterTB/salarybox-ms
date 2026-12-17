@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
 import { calculatePayroll, getDaysInMonth } from '../../lib/payrollEngine';
 import { fetchInChunks } from '../../lib/chunkedFetch';
+import { isOnRollsInMonth } from '../../lib/employeeFilters';
 import { Download, FileSpreadsheet, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export default function ExportModule({ selectedBranch }: { selectedBranch: string }) {
@@ -42,7 +43,9 @@ export default function ExportModule({ selectedBranch }: { selectedBranch: strin
       if (selectedBranch && selectedBranch !== 'All Branches') {
         profileQuery = profileQuery.eq('branch', selectedBranch);
       }
-      const { data: profiles } = await profileQuery;
+      const { data: allProfiles } = await profileQuery;
+      // Only people on the rolls this month (active, or left during/after this month).
+      const profiles = (allProfiles || []).filter((p: any) => isOnRollsInMonth(p, exportYear, exportMonth));
       const startDate = new Date(exportYear, exportMonth, 1).toISOString();
       const endDate = new Date(exportYear, exportMonth + 1, 0, 23, 59, 59).toISOString();
       
@@ -128,11 +131,10 @@ export default function ExportModule({ selectedBranch }: { selectedBranch: strin
   const exportSalary = async () => {
     setLoading(true);
     try {
-      let profileQuery = supabase.from('profiles').select('*');
-      if (selectedBranch && selectedBranch !== 'All Branches') {
-        profileQuery = profileQuery.eq('branch', selectedBranch);
-      }
-      const { data: profiles } = await profileQuery;
+      // Current status of every employee, to drop anyone no longer on the rolls
+      // for this month (e.g. deactivated after the month's payroll was saved).
+      const { data: statusRows } = await supabase.from('profiles').select('id, is_active, date_of_leaving');
+      const statusById = new Map((statusRows || []).map((s: any) => [s.id, s]));
       const targetMonthStr = `${exportYear}-${String(exportMonth + 1).padStart(2, '0')}`;
       const { data: runData } = await supabase.from('payroll_runs').select('data').eq('month_year', targetMonthStr).maybeSingle();
 
@@ -146,6 +148,10 @@ export default function ExportModule({ selectedBranch }: { selectedBranch: strin
       if (selectedBranch && selectedBranch !== 'All Branches') {
          filteredData = runData.data.filter((p: any) => p.branch === selectedBranch);
       }
+      filteredData = filteredData.filter((p: any) => {
+        const status = statusById.get(p.id);
+        return !status || isOnRollsInMonth(status, exportYear, exportMonth);
+      });
 
       if (filteredData.length === 0) {
          alert(`No processed payroll found for ${selectedBranch} in ${monthLabel}. Please process it first in the Final Payroll Engine.`);
