@@ -4,7 +4,7 @@
  * Scoped to .ms-os so existing SalaryBox screens are not restyled until they opt in.
  */
 .ms-os {
-  --ms-font: 'Manrope', system-ui, sans-serif;
+  --ms-font: var(--ms-font-loaded, 'Manrope'), system-ui, sans-serif;
   --ms-font-floor: 'Noto Sans Devanagari', 'Manrope', sans-serif;
   --ms-radius: 6px;
   --ms-bg: #ffffff;

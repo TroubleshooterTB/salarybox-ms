@@ -6,6 +6,10 @@
   "main": "tailwind-preset.cjs",
   "exports": {
     "./tailwind-preset": "./tailwind-preset.cjs",
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./components": "./src/components.tsx"
+  },
+  "peerDependencies": {
+    "react": ">=18"
   }
 }

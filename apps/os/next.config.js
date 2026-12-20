@@ -10,6 +10,7 @@ const withPWA = withPWAFunc({
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  transpilePackages: ['@ms/ui'],
   images: {
     unoptimized: true, 
   },
