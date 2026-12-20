@@ -1,0 +1,129 @@
+// Minimal Stroke OS alert sender: delivers queued phone-push and email alerts from notification_outbox.
+//
+// Run by a scheduler (Vercel cron every few minutes) with  Authorization: Bearer <CRON_SECRET>.
+// In-app alerts never come here: they are written to the bell straight away by os_notify() in the database.
+//
+// Server settings (never in the browser bundle):
+//   SUPABASE_URL / NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET
+//   Push:  VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (mailto:…)       — push stays queued until set
+//   Email: RESEND_API_KEY, EMAIL_FROM (e.g. "Minimal Stroke OS <alerts@mail.minimalstroke.com>") — same
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import webpush from 'web-push';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+interface Row {
+  id: number; event_key: string | null; user_id: string; channel: 'push' | 'email'; title: string; body: string | null;
+  link: string | null; urgent: boolean; digest: boolean;
+}
+
+const env = (k: string) => process.env[k] || '';
+const pushReady = () => !!(env('VAPID_PUBLIC_KEY') && env('VAPID_PRIVATE_KEY') && env('VAPID_SUBJECT'));
+const emailReady = () => !!(env('RESEND_API_KEY') && env('EMAIL_FROM'));
+const appUrl = () => env('NEXT_PUBLIC_APP_URL') || 'https://salarybox-ms.vercel.app';
+
+async function handle(req: NextRequest) {
+  const secret = env('CRON_SECRET');
+  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  const url = env('SUPABASE_URL') || env('NEXT_PUBLIC_SUPABASE_URL');
+  const key = env('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) return NextResponse.json({ error: 'Server is missing Supabase settings' }, { status: 500 });
+  if (!pushReady() && !emailReady()) {
+    // Nothing can be delivered yet: leave every alert queued instead of burning its retries.
+    return NextResponse.json({ ok: true, sent: 0, note: 'Push and email are not set up yet; alerts stay queued.' });
+  }
+  if (pushReady()) webpush.setVapidDetails(env('VAPID_SUBJECT'), env('VAPID_PUBLIC_KEY'), env('VAPID_PRIVATE_KEY'));
+
+  const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await db.rpc('os_outbox_claim', { p_limit: 200 });
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  const rows = (data || []) as Row[];
+
+  // One message per alert, except digests: one message per person and channel.
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) {
+    const g = r.digest ? `${r.user_id}:${r.channel}:digest` : `single:${r.id}`;
+    groups.set(g, [...(groups.get(g) || []), r]);
+  }
+
+  let sent = 0, retried = 0;
+  for (const group of groups.values()) {
+    const ids = group.map((r) => r.id);
+    const first = group[0];
+    try {
+      if (first.channel === 'push') {
+        if (!pushReady()) throw new Error('Phone push is not set up yet');
+        await sendPush(db, first.user_id, group);
+      } else {
+        if (!emailReady()) throw new Error('Email is not set up yet');
+        await sendEmail(db, first.user_id, group);
+      }
+      await db.rpc('os_outbox_mark', { p_ids: ids, p_ok: true });
+      sent += ids.length;
+    } catch (e) {
+      await db.rpc('os_outbox_mark', { p_ids: ids, p_ok: false, p_error: (e as Error).message });
+      retried += ids.length;
+    }
+  }
+  return NextResponse.json({ ok: true, claimed: rows.length, sent, retried });
+}
+
+function summary(group: Row[]) {
+  if (group.length === 1) return { title: group[0].title, body: group[0].body || '', link: group[0].link || '/' };
+  return {
+    title: `${group.length} updates`,
+    body: group.slice(0, 6).map((r) => `• ${r.title}`).join('\n') + (group.length > 6 ? `\n…and ${group.length - 6} more` : ''),
+    link: '/',
+  };
+}
+
+async function sendPush(db: SupabaseClient, userId: string, group: Row[]) {
+  const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth_key').eq('user_id', userId);
+  if (!subs?.length) return;                                       // no phone registered: nothing to deliver
+  const m = summary(group);
+  const payload = JSON.stringify({ title: m.title, body: m.body, url: m.link, urgent: group.some((r) => r.urgent) });
+  let delivered = 0;
+  for (const s of subs) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_key } }, payload,
+        { TTL: 60 * 60 * 24, urgency: group.some((r) => r.urgent) ? 'high' : 'normal' });
+      delivered++;
+      await db.from('push_subscriptions').update({ last_used_at: new Date().toISOString() }).eq('id', s.id);
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) await db.from('push_subscriptions').delete().eq('id', s.id);  // phone unsubscribed
+    }
+  }
+  if (!delivered && subs.length) throw new Error('No registered device accepted the alert');
+}
+
+async function sendEmail(db: SupabaseClient, userId: string, group: Row[]) {
+  const { data: u } = await db.auth.admin.getUserById(userId);
+  const to = u?.user?.email;
+  if (!to) return;
+  // SalaryBox logins use a generated "<employee id>@minimalstroke.com" address that may not be a real mailbox.
+  const { data: p } = await db.from('profiles').select('employee_id').eq('id', userId).maybeSingle();
+  const generated = p?.employee_id ? `${String(p.employee_id).toLowerCase().replace(/\s/g, '')}@minimalstroke.com` : '';
+  if (to.toLowerCase() === generated) return;
+  const m = summary(group);
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+  const html = `<div style="font-family:Manrope,Arial,sans-serif;color:#121316;max-width:560px">
+    <p style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#e8452c;margin:0 0 8px">Minimal Stroke OS</p>
+    <h2 style="margin:0 0 12px;font-size:18px">${esc(m.title)}</h2>
+    <p style="white-space:pre-line;font-size:14px;line-height:1.5">${esc(m.body)}</p>
+    <p><a href="${appUrl()}${m.link}" style="background:#121316;color:#fff;padding:8px 14px;border-radius:6px;text-decoration:none;font-size:13px">Open</a></p>
+  </div>`;
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: env('EMAIL_FROM'), to: [to], subject: m.title, html, text: `${m.title}\n\n${m.body}` }),
+  });
+  if (!r.ok) throw new Error(`Email provider: HTTP ${r.status}`);
+}
+
+export const GET = handle;   // Vercel cron uses GET
+export const POST = handle;

@@ -46,3 +46,18 @@ Staging has the table layout but no people. Create your own Super Admin login th
 3. Open the staging app, log in, and go to `/studio`.
 
 The live Vercel project's preview builds of the dev branch fail after the monorepo move. That is expected and harmless: live builds from `main`.
+
+## 6. Alert sender (phone push and email) — optional until Phase 1
+
+The route `apps/os/src/app/api/os/notify/dispatch` delivers queued push and email alerts. `apps/os/vercel.json` runs it every 5 minutes. A cron that frequent needs Vercel Pro; on Hobby, remove the `crons` entry. In-app alerts (the bell) need none of this.
+
+Add these as **Environment Variables** in the staging Vercel project (Settings → Environment Variables):
+
+| Name | Value |
+|---|---|
+| `CRON_SECRET` | any long random text; Vercel sends it to the route automatically |
+| `SUPABASE_SERVICE_ROLE_KEY` | a staging secret key (`sb_secret_…`) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | for phone push. Generate the key pair with `npx web-push generate-vapid-keys`; the subject is `mailto:` plus an admin email address |
+| `RESEND_API_KEY`, `EMAIL_FROM` | for email; the free tier is enough. `EMAIL_FROM` is the verified sender, for example `Minimal Stroke OS <alerts@mail.minimalstroke.com>` |
+
+Until push or email is set up, those alerts stay queued and nothing is lost. Alerts are never sent to the generated `<employee id>@minimalstroke.com` login addresses.
