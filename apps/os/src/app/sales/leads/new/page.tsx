@@ -30,6 +30,32 @@ export default function NewLead() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
+  const [paste, setPaste] = useState('');
+  const [filled, setFilled] = useState('');
+
+  // "Paste a message": pick the name, number, city and requirement out of a forwarded chat or email
+  const fillFromPaste = async () => {
+    setFilled('');
+    if (!paste.trim()) return;
+    const { data, error: e } = await supabase.rpc('os_inbox_parse', { p_text: paste });
+    if (e) return setError(rpcError(e));
+    const p = (data || {}) as Record<string, string>;
+    const brand = p.brand_code ? settings.brands.find((b) => b.code === p.brand_code)?.id : undefined;
+    const got: string[] = [];
+    const n = { ...f };
+    const put = (k: 'name' | 'phone' | 'email' | 'city' | 'product_interest', v: string | undefined, label: string) => {
+      if (v && !f[k].trim()) { n[k] = v; got.push(label); }
+    };
+    put('name', p.name, 'name');
+    put('phone', p.phone ? p.phone.replace(/\D/g, '').slice(-10) : undefined, 'mobile');
+    put('email', p.email, 'email');
+    put('city', p.city, 'city');
+    put('product_interest', p.product_interest, 'interest');
+    if (brand) { n.brand_id = brand; got.push('brand'); }
+    n.note = [f.note, paste.trim()].filter(Boolean).join('\n\n').slice(0, 4000);
+    setF(n);
+    setFilled(got.length ? `Filled in: ${got.join(', ')}. The message is kept in the note.` : 'Nothing recognised; the message is kept in the note.');
+  };
 
   useEffect(() => {
     if (!f.brand_id && settings.brands.length) set('brand_id', settings.brands[0].id);
@@ -81,6 +107,16 @@ export default function NewLead() {
       <PageHeader title="New enquiry" subtitle="Seven quick fields. Everything else can be added later." />
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <Card>
+          <details className="mb-4 rounded-ms border border-ms-line p-3" open={!!paste}>
+            <summary className="cursor-pointer text-sm font-semibold">Paste a message</summary>
+            <p className="mt-1 text-xs text-ms-muted">A forwarded WhatsApp chat or email: the name, number, city and requirement are picked out for you.</p>
+            <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={4}
+              className="mt-2 w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2 text-sm outline-none focus:border-ms-ink" />
+            <div className="mt-2 flex items-center gap-3">
+              <Button size="sm" onClick={fillFromPaste} disabled={!paste.trim()}>Fill in the form</Button>
+              {filled && <span className="text-xs text-ms-muted">{filled}</span>}
+            </div>
+          </details>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Customer or company name *">
               <Input value={f.name} onChange={(e) => set('name', e.target.value)} autoFocus />

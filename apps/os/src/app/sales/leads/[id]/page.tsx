@@ -25,7 +25,7 @@ const KINDS = [
 ] as const;
 const KIND_LABEL: Record<string, string> = {
   call: 'Call', whatsapp: 'WhatsApp', visit: 'Site visit', meeting: 'Meeting', email: 'Email', note: 'Note',
-  stage: 'Stage', assign: 'Assigned', quote: 'Quote',
+  stage: 'Stage', assign: 'Assigned', quote: 'Quote', enquiry: 'Enquiry',
 };
 
 export default function LeadPage() {

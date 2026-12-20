@@ -34,9 +34,14 @@ async function handle(req: NextRequest) {
   if (!url || !key) return NextResponse.json({ error: 'Server is missing Supabase settings' }, { status: 500 });
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  // Sales reminders (SLA missed, follow-up overdue, quote expiring) are raised here; their bell alerts appear at once.
+  // Sales reminders (SLA missed, follow-up overdue, quote expiring) and inbox catch-up (AI step timed out,
+  // reviews waiting) are raised here; their bell alerts appear at once.
   const sweep = await db.rpc('os_sales_sweep');
-  const raised = sweep.error ? { error: sweep.error.message } : sweep.data;
+  const inbox = await db.rpc('os_inbox_sweep');
+  const raised = {
+    sales: sweep.error ? { error: sweep.error.message } : sweep.data,
+    inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
+  };
 
   if (!pushReady() && !emailReady()) {
     // Nothing can be delivered yet: leave every alert queued instead of burning its retries.

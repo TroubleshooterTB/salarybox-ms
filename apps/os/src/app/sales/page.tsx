@@ -17,7 +17,7 @@ import {
 
 interface Data {
   due: LeadRow[]; fresh: LeadRow[]; drafts: QuoteRow[]; expiring: QuoteRow[]; orders: OrderRow[];
-  approvals: number; openCount: number; openValue: number; wonMonth: number;
+  approvals: number; inboxReview: number; openCount: number; openValue: number; wonMonth: number;
 }
 
 export default function MyDay() {
@@ -35,7 +35,7 @@ export default function MyDay() {
       const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
       const in3 = new Date(); in3.setDate(in3.getDate() + 3);
       const open = ['new', 'qualified', 'site_visit', 'quote_sent', 'negotiation'];
-      const [due, fresh, drafts, expiring, appr, openAgg, won, orders] = await Promise.all([
+      const [due, fresh, drafts, expiring, appr, openAgg, won, orders, inbox] = await Promise.all([
         supabase.from('sales_lead_list').select('*').eq('owner_id', me).in('stage_code', open).is('deleted_at', null)
           .lte('next_followup_at', endToday.toISOString()).order('next_followup_at').limit(50),
         supabase.from('sales_lead_list').select('*').eq('owner_id', me).eq('stage_code', 'new').is('first_response_at', null)
@@ -50,6 +50,9 @@ export default function MyDay() {
         supabase.from('sales_lead_list').select('expected_value').eq('owner_id', me).eq('stage_code', 'won')
           .gte('closed_at', monthStart.toISOString()),
         supabase.from('sales_order_list').select('*').eq('salesperson_id', me).eq('status', 'booked').order('order_date').limit(20),
+        access.can('sales.inbox', 'approve')
+          ? supabase.from('sales_inbox_list').select('id', { count: 'exact', head: true }).eq('status', 'needs_review')
+          : Promise.resolve({ count: 0, error: null }),
       ]);
       const err = [due, fresh, drafts, expiring, openAgg, won].find((r) => r.error)?.error;
       if (err) setError(err.message);
@@ -58,7 +61,7 @@ export default function MyDay() {
         due: (due.data as LeadRow[]) || [], fresh: (fresh.data as LeadRow[]) || [],
         drafts: (drafts.data as QuoteRow[]) || [], expiring: (expiring.data as QuoteRow[]) || [],
         orders: (orders.data as OrderRow[]) || [],
-        approvals: ((appr.data as unknown[]) || []).length,
+        approvals: ((appr.data as unknown[]) || []).length, inboxReview: inbox.count || 0,
         openCount: (openAgg.data || []).length, openValue: sum(openAgg.data), wonMonth: sum(won.data),
       });
     })();
@@ -74,6 +77,13 @@ export default function MyDay() {
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
       {!d ? <p className="text-sm text-ms-muted">Loading…</p> : (
         <div className="space-y-5">
+          {d.inboxReview > 0 && (
+            <Notice tone="warn">
+              <Link href="/sales/inbox" className="font-semibold hover:underline">
+                {d.inboxReview} {d.inboxReview === 1 ? 'enquiry is' : 'enquiries are'} waiting in the lead inbox
+              </Link>{' '}for an owner. The rules could not place {d.inboxReview === 1 ? 'it' : 'them'}.
+            </Notice>
+          )}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Follow-ups today" value={d.due.length} note={overdue.length ? `${overdue.length} overdue` : 'None overdue'} />
             <Stat label="Open leads" value={d.openCount} note={moneyShort(d.openValue) + ' expected'} />
