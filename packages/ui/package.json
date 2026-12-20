@@ -1,0 +1,11 @@
+{
+  "name": "@ms/ui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Minimal Stroke OS design system: direction A, Studio mono.",
+  "main": "tailwind-preset.cjs",
+  "exports": {
+    "./tailwind-preset": "./tailwind-preset.cjs",
+    "./tokens.css": "./src/tokens.css"
+  }
+}

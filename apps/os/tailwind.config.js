@@ -1,5 +1,8 @@
 /** @type {import('tailwindcss').Config} */
+import msPreset from "@ms/ui/tailwind-preset";
+
 export default {
+  presets: [msPreset],
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",

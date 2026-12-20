@@ -1,0 +1,63 @@
+# One-time, read-only: export the STRUCTURE of the live SalaryBox database (no rows, no employee data)
+# so the staging database can start as an exact copy of today's schema.
+# Runs only when .github/triggers/staging-baseline changes on the dev branch (a manual "Run" button
+# needs the workflow on main, which we do not touch before launch). pg_dump only reads; nothing is written to live.
+# The result is uploaded as a short-lived workflow artifact and reviewed before anything is committed.
+name: Staging · export live schema (read-only)
+
+on:
+  push:
+    branches: [claude/quirky-ritchie-p9jjrc]
+    paths: ['.github/triggers/staging-baseline']
+
+permissions:
+  contents: read
+
+jobs:
+  dump-schema:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      LIVE_DB_URL: ${{ secrets.LIVE_DB_URL_READONLY }}
+    steps:
+      - name: Check the secret is set
+        id: ready
+        run: |
+          if [ -z "$LIVE_DB_URL" ]; then echo "::notice::Secret LIVE_DB_URL_READONLY is not set yet, so nothing was exported."; echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Install PostgreSQL 17 client
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Dump schema only (public schema, plus triggers on auth.users)
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          PGDUMP=/usr/lib/postgresql/17/bin/pg_dump
+          PSQL=/usr/lib/postgresql/17/bin/psql
+          "$PGDUMP" "$LIVE_DB_URL" --schema-only --no-owner --no-privileges --schema=public --file=schema_public.sql
+          # Triggers that live on auth.users (e.g. create a profile on sign-up) are outside the public schema.
+          "$PSQL" "$LIVE_DB_URL" -Atc "select pg_get_triggerdef(t.oid) || ';' from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='auth' and c.relname='users' and not t.tgisinternal" > auth_users_triggers.sql
+          # Server version and extension list, to match staging.
+          "$PSQL" "$LIVE_DB_URL" -Atc "show server_version" > server_version.txt
+          "$PSQL" "$LIVE_DB_URL" -Atc "select extname||' '||extversion from pg_extension order by 1" > extensions.txt
+          # Drop psql meta-commands that newer pg_dump adds; they are not valid in a migration.
+          sed -i '/^\\restrict /d;/^\\unrestrict /d' schema_public.sql
+          { echo "-- tables: $(grep -c '^CREATE TABLE' schema_public.sql)"; echo "-- functions: $(grep -c '^CREATE FUNCTION\|^CREATE OR REPLACE FUNCTION' schema_public.sql)"; echo "-- policies: $(grep -c '^CREATE POLICY' schema_public.sql)"; echo "-- auth.users triggers: $(wc -l < auth_users_triggers.sql)"; } | tee counts.txt
+
+      - name: Upload for review (kept 3 days)
+        if: steps.ready.outputs.go == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-schema-baseline
+          path: |
+            schema_public.sql
+            auth_users_triggers.sql
+            server_version.txt
+            extensions.txt
+            counts.txt
+          retention-days: 3
