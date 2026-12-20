@@ -14,14 +14,14 @@ Go to Repository → Settings → Secrets and variables → Actions.
 |---|---|---|
 | Secret | `STAGING_DB_URL` | Staging Session pooler connection string, from step 1 |
 | Variable | `STAGING_PROJECT_REF` | Staging project ref, from step 1 |
-| Secret | `LIVE_DB_URL_READONLY` | **Live** project's Session pooler connection string. Used only by the one-time schema export, which only reads. Delete it once the baseline is committed. |
 
 Secrets are never pasted in chat or committed.
 
-## 3. What happens next (done by Claude)
-1. Claude changes `.github/triggers/staging-baseline` and pushes. The **Staging · export live schema** workflow saves the live table structure (no rows) as a 3-day download.
-2. Claude reviews it and commits it as the first migration, `supabase/migrations/<date>_salarybox_baseline.sql`.
-3. **Staging · apply migrations** then builds staging from it. Every later ERP migration is applied the same way on each push to the dev branch.
+## 3. Copy the live table layout (no password needed)
+1. Open the **live** project → **SQL Editor** → **New query**.
+2. Paste the whole of `supabase/tools/export_live_schema.sql` and click **Run**. It only reads system catalogs: no rows, no employee data, no changes.
+3. Click **Export → Download CSV** in the results panel, and attach the file in chat.
+4. Claude turns it into `supabase/migrations/<date>_salarybox_baseline.sql`, tests it on a local copy, and pushes it. **Staging · apply migrations** then builds staging from it.
 
 ## 4. Preview app (later)
 Create a **second** Vercel project from the same repo:
