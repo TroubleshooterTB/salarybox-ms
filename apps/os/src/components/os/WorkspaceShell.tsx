@@ -18,9 +18,11 @@ export function useWorkspaceAccess() {
   return a;
 }
 
-const WORKSPACES = [
+const WORKSPACES: { href: string; label: string; module: string | null }[] = [
   { href: '/sales', label: 'Sales', module: 'sales.leads' },
   { href: '/orders', label: 'Orders', module: 'sales.orders' },
+  { href: '/orders/tasks', label: 'My tasks', module: null },
+  { href: '/design', label: 'Design', module: 'design' },
   { href: '/studio', label: 'Admin Studio', module: 'studio.settings' },
 ];
 
@@ -58,7 +60,8 @@ export default function WorkspaceShell({ title, feature, nav, children }:
   }
 
   const items = nav.filter((n) => !n.module || access.can(n.module, n.action || 'view'));
-  const others = WORKSPACES.filter((w) => !pathname?.startsWith(w.href) && access.can(w.module, 'view'));
+  const others = WORKSPACES.filter((w) => !pathname?.startsWith(w.href) && (!w.module || access.can(w.module, 'view'))
+    && !(w.href === '/orders/tasks' && pathname?.startsWith('/orders')));
 
   return (
     <AccessContext.Provider value={access}>

@@ -13,6 +13,7 @@ import { type Attachment, openAttachment } from '@/lib/files';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
 import FileButton from '@/components/orders/FileButton';
+import OrderKickoff from '@/components/orders/OrderKickoff';
 import {
   type Gate, type OrderRow, type PaymentRow, HANGING, MAT_METHOD, ORDER_STATUS, PAY_KIND, PAY_MODE, PO_STATUS,
   STATUS_TONE, orderRef } from '@/lib/orders';
@@ -122,8 +123,13 @@ export default function OrderPage() {
 
       <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
         <div className="space-y-4">
+          {live && !booked && (
+            <OrderKickoff orderId={o.id} lines={lines} canRaise={salesSide || access.can('sales.orders', 'view')}
+              canOpenDesign={access.can('design', 'view')} onChanged={load} />
+          )}
+
           {live && gate && (
-            <>
+            <Fold folded={!booked} title={`Kickoff checks${gate.all_ok ? ' · all done' : ` · ${gate.open} open`} (payments, PO, materials, site)`}>
               <Check n={1} title="Advance" ok={gate.advance.ok}
                 status={gate.advance.ok ? `Received ${money(gate.advance.verified)} of ${money(gate.advance.due)} due`
                   : `${money(gate.advance.verified)} verified of ${money(gate.advance.due)} due${gate.advance.pending ? ` · ${money(gate.advance.pending)} waiting for Accounts` : ''}`}>
@@ -179,7 +185,7 @@ export default function OrderPage() {
                   editable={(booked && salesSide) || (!booked && access.can('sales.orders', 'edit'))}
                   onSave={(p) => rpc('os_order_set_site', { p_order: o.id, p }, 'Site details saved.')} />
               </Check>
-            </>
+            </Fold>
           )}
 
           <Card title={`Items (${lines.filter((l) => l.line_kind === 'product').length})`}>
@@ -261,11 +267,10 @@ export default function OrderPage() {
             </Card>
           )}
 
-          {o.status === 'released' && (
+          {o.released_at && !o.imported && (
             <Card title="Released">
               <p className="text-sm">{when(o.released_at)}</p>
               {o.release_reason && <p className="mt-1 text-sm text-ms-warn">Override: {o.release_reason}</p>}
-              <p className="mt-2 text-xs text-ms-muted">Design and production tasks start here in the next phase.</p>
             </Card>
           )}
 
@@ -281,6 +286,18 @@ export default function OrderPage() {
         </div>
       </div>
     </>
+  );
+}
+
+function Fold({ folded, title, children }: { folded: boolean; title: string; children: React.ReactNode }) {
+  if (!folded) return <>{children}</>;
+  return (
+    <details className="group rounded-ms border border-ms-line bg-ms-surface">
+      <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold">
+        <span className="mr-2 inline-block transition group-open:rotate-90">›</span>{title}
+      </summary>
+      <div className="space-y-4 p-4 pt-0">{children}</div>
+    </details>
   );
 }
 

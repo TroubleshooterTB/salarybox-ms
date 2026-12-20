@@ -10,8 +10,8 @@ import { rpcError } from '@/lib/sales';
 
 const size = (n: number | null) => (n == null ? '' : n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
 
-export default function Attachments({ entityType, entityId, canAdd, canRemove, title = 'Files & photos' }:
-  { entityType: string; entityId: string; canAdd: boolean; canRemove: boolean; title?: string }) {
+export default function Attachments({ entityType, entityId, canAdd, canRemove, title = 'Files & photos', exclude }:
+  { entityType: string; entityId: string; canAdd: boolean; canRemove: boolean; title?: string; exclude?: string[] }) {
   const [rows, setRows] = useState<Attachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -19,8 +19,8 @@ export default function Attachments({ entityType, entityId, canAdd, canRemove, t
   const replacing = useRef<string | null>(null);
 
   const load = useCallback(async () => {
-    try { setRows(await listAttachments(entityType, entityId)); } catch (e) { setError(rpcError(e as Error)); }
-  }, [entityType, entityId]);
+    try { setRows((await listAttachments(entityType, entityId)).filter((a) => !exclude?.includes(a.id))); } catch (e) { setError(rpcError(e as Error)); }
+  }, [entityType, entityId, exclude?.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
 
   const onFiles = async (files: FileList | null) => {

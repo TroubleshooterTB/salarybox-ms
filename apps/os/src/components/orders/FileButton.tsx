@@ -1,14 +1,14 @@
 'use client';
 
-// Upload one file to an order (photo of a receipt, client PO, customer's approval) and hand back its id.
+// Upload one file to an order or design job (receipt, client PO, drawing, customer's approval) and hand back its id.
 
 import { useRef, useState } from 'react';
 import { Button } from '@ms/ui/components';
 import { type Attachment, uploadAttachment } from '@/lib/files';
 import { rpcError } from '@/lib/sales';
 
-export default function FileButton({ orderId, label, file, onFile, accept = 'image/*,application/pdf', capture }: {
-  orderId: string; label: string; file: Attachment | null; onFile: (a: Attachment | null) => void;
+export default function FileButton({ orderId, entityType = 'order', label, file, onFile, accept = 'image/*,application/pdf', capture }: {
+  orderId: string; entityType?: string; label: string; file: Attachment | null; onFile: (a: Attachment | null) => void;
   accept?: string; capture?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -21,7 +21,7 @@ export default function FileButton({ orderId, label, file, onFile, accept = 'ima
           const f = e.target.files?.[0];
           if (!f) return;
           setBusy(true); setError('');
-          try { onFile(await uploadAttachment('order', orderId, f, { label })); } catch (err) { setError(rpcError(err as Error)); }
+          try { onFile(await uploadAttachment(entityType, orderId, f, { label })); } catch (err) { setError(rpcError(err as Error)); }
           setBusy(false);
           e.target.value = '';
         }} />

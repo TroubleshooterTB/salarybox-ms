@@ -17,7 +17,7 @@ import {
 
 interface Data {
   due: LeadRow[]; fresh: LeadRow[]; drafts: QuoteRow[]; expiring: QuoteRow[]; orders: OrderRow[];
-  approvals: number; inboxReview: number; openCount: number; openValue: number; wonMonth: number;
+  approvals: number; inboxReview: number; drawings: { id: string; order_id: string; order_ref: string | null; contact_name: string | null; waiting_customer: number }[]; openCount: number; openValue: number; wonMonth: number;
 }
 
 export default function MyDay() {
@@ -35,7 +35,7 @@ export default function MyDay() {
       const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
       const in3 = new Date(); in3.setDate(in3.getDate() + 3);
       const open = ['new', 'qualified', 'site_visit', 'quote_sent', 'negotiation'];
-      const [due, fresh, drafts, expiring, appr, openAgg, won, orders, inbox] = await Promise.all([
+      const [due, fresh, drafts, expiring, appr, openAgg, won, orders, inbox, drawings] = await Promise.all([
         supabase.from('sales_lead_list').select('*').eq('owner_id', me).in('stage_code', open).is('deleted_at', null)
           .lte('next_followup_at', endToday.toISOString()).order('next_followup_at').limit(50),
         supabase.from('sales_lead_list').select('*').eq('owner_id', me).eq('stage_code', 'new').is('first_response_at', null)
@@ -53,6 +53,8 @@ export default function MyDay() {
         access.can('sales.inbox', 'approve')
           ? supabase.from('sales_inbox_list').select('id', { count: 'exact', head: true }).eq('status', 'needs_review')
           : Promise.resolve({ count: 0, error: null }),
+        supabase.from('design_job_list').select('id, order_id, order_ref, contact_name, waiting_customer')
+          .eq('salesperson_id', me).gt('waiting_customer', 0).limit(20),
       ]);
       const err = [due, fresh, drafts, expiring, openAgg, won].find((r) => r.error)?.error;
       if (err) setError(err.message);
@@ -62,6 +64,7 @@ export default function MyDay() {
         drafts: (drafts.data as QuoteRow[]) || [], expiring: (expiring.data as QuoteRow[]) || [],
         orders: (orders.data as OrderRow[]) || [],
         approvals: ((appr.data as unknown[]) || []).length, inboxReview: inbox.count || 0,
+        drawings: (drawings.data as Data['drawings']) || [],
         openCount: (openAgg.data || []).length, openValue: sum(openAgg.data), wonMonth: sum(won.data),
       });
     })();
@@ -82,6 +85,14 @@ export default function MyDay() {
               <Link href="/sales/inbox" className="font-semibold hover:underline">
                 {d.inboxReview} {d.inboxReview === 1 ? 'enquiry is' : 'enquiries are'} waiting in the lead inbox
               </Link>{' '}for an owner. The rules could not place {d.inboxReview === 1 ? 'it' : 'them'}.
+            </Notice>
+          )}
+          {d.drawings.length > 0 && (
+            <Notice tone="warn">
+              Drawings are waiting for your customer&apos;s answer:{' '}
+              {d.drawings.map((j, i) => (
+                <span key={j.id}>{i > 0 && ', '}<Link href={`/orders/${j.order_id}`} className="font-semibold hover:underline">{j.order_ref} ({j.contact_name})</Link></span>
+              ))}. Share them and record the answer on the order.
             </Notice>
           )}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

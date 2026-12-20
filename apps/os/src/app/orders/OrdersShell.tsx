@@ -5,6 +5,7 @@ import WorkspaceShell, { type NavItem } from '@/components/os/WorkspaceShell';
 const NAV: NavItem[] = [
   { href: '/orders', label: 'Kickoff', module: 'sales.orders', exact: true },
   { href: '/orders/all', label: 'All orders', module: 'sales.orders' },
+  { href: '/orders/tasks', label: 'My tasks' },
   { href: '/orders/payments', label: 'Payments to verify', module: 'accounts', action: 'approve' },
   { href: '/orders/documents', label: 'Documents to verify', module: 'accounts', action: 'create' },
 ];
