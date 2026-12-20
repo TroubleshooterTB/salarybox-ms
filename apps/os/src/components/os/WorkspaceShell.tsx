@@ -20,6 +20,7 @@ export function useWorkspaceAccess() {
 
 const WORKSPACES = [
   { href: '/sales', label: 'Sales', module: 'sales.leads' },
+  { href: '/orders', label: 'Orders', module: 'sales.orders' },
   { href: '/studio', label: 'Admin Studio', module: 'studio.settings' },
 ];
 

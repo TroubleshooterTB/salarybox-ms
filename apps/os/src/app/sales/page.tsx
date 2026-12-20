@@ -9,12 +9,14 @@ import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import ContactButtons from '@/components/sales/ContactButtons';
+import GateChips from '@/components/orders/GateChips';
+import { type OrderRow, orderRef } from '@/lib/orders';
 import {
   type LeadRow, type QuoteRow, APPROVAL, QUOTE_TYPE, TEMP_TONE, isOverdue, money, moneyShort,
   useSalesSettings, when, leadSubtitle } from '@/lib/sales';
 
 interface Data {
-  due: LeadRow[]; fresh: LeadRow[]; drafts: QuoteRow[]; expiring: QuoteRow[];
+  due: LeadRow[]; fresh: LeadRow[]; drafts: QuoteRow[]; expiring: QuoteRow[]; orders: OrderRow[];
   approvals: number; openCount: number; openValue: number; wonMonth: number;
 }
 
@@ -33,7 +35,7 @@ export default function MyDay() {
       const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
       const in3 = new Date(); in3.setDate(in3.getDate() + 3);
       const open = ['new', 'qualified', 'site_visit', 'quote_sent', 'negotiation'];
-      const [due, fresh, drafts, expiring, appr, openAgg, won] = await Promise.all([
+      const [due, fresh, drafts, expiring, appr, openAgg, won, orders] = await Promise.all([
         supabase.from('sales_lead_list').select('*').eq('owner_id', me).in('stage_code', open).is('deleted_at', null)
           .lte('next_followup_at', endToday.toISOString()).order('next_followup_at').limit(50),
         supabase.from('sales_lead_list').select('*').eq('owner_id', me).eq('stage_code', 'new').is('first_response_at', null)
@@ -47,6 +49,7 @@ export default function MyDay() {
           .is('deleted_at', null).eq('archived', false),
         supabase.from('sales_lead_list').select('expected_value').eq('owner_id', me).eq('stage_code', 'won')
           .gte('closed_at', monthStart.toISOString()),
+        supabase.from('sales_order_list').select('*').eq('salesperson_id', me).eq('status', 'booked').order('order_date').limit(20),
       ]);
       const err = [due, fresh, drafts, expiring, openAgg, won].find((r) => r.error)?.error;
       if (err) setError(err.message);
@@ -54,6 +57,7 @@ export default function MyDay() {
       setD({
         due: (due.data as LeadRow[]) || [], fresh: (fresh.data as LeadRow[]) || [],
         drafts: (drafts.data as QuoteRow[]) || [], expiring: (expiring.data as QuoteRow[]) || [],
+        orders: (orders.data as OrderRow[]) || [],
         approvals: ((appr.data as unknown[]) || []).length,
         openCount: (openAgg.data || []).length, openValue: sum(openAgg.data), wonMonth: sum(won.data),
       });
@@ -147,6 +151,26 @@ export default function MyDay() {
                 </ul>
               )}
             </Card>
+
+            {(d.orders.length > 0 || access.can('sales.orders', 'view')) && (
+              <Card title={`My orders waiting for kickoff (${d.orders.length})`}>
+                {d.orders.length === 0 ? <Empty text="No booked orders waiting." /> : (
+                  <ul className="divide-y divide-ms-line">
+                    {d.orders.map((o) => (
+                      <li key={o.id} className="py-2.5">
+                        <Link href={`/orders/${o.id}`} className="block">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="truncate text-sm font-semibold">{orderRef(o)} · {o.contact_name || o.lead_title}</div>
+                            <span className="shrink-0 text-sm">{money(o.amount_total)}</span>
+                          </div>
+                          <div className="mt-1"><GateChips order={o} /></div>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            )}
 
             <Card title="Sent quotes expiring in 3 days">
               {d.expiring.length === 0 ? <Empty text="None expiring soon." /> : (

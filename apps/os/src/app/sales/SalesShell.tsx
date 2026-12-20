@@ -8,6 +8,7 @@ const NAV: NavItem[] = [
   { href: '/sales/leads/new', label: 'New enquiry', module: 'sales.leads', action: 'create' },
   { href: '/sales/quotes', label: 'Quotations', module: 'sales.quotes' },
   { href: '/sales/approvals', label: 'Approvals', module: 'sales.quotes', action: 'approve' },
+  { href: '/orders', label: 'Orders →', module: 'sales.orders' },
 ];
 
 export default function SalesShell({ children }: { children: React.ReactNode }) {

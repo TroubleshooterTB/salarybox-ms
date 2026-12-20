@@ -21,7 +21,7 @@ interface MSet { qty: string; note: string; choices: Record<string, string> }
 interface Line {
   key: string; line_kind: 'product' | 'section' | 'note'; product: Product | null; description: string; qty: string;
   unit_mrp: string; discount_pct: string; option_group: string; customisation_note: string; placement: string;
-  sets: MSet[]; open: boolean;
+  sets: MSet[]; open: boolean; dbId?: string;
 }
 interface Approval { id: string; status: string; requested_pct: number; request_note: string | null; decision_note: string | null; decided_at: string | null; created_at: string }
 
@@ -94,7 +94,7 @@ export default function QuotePage() {
       key: k(), line_kind: l.line_kind, product: l.product, description: l.description || '',
       qty: String(Number(l.qty)), unit_mrp: l.unit_mrp != null ? String(Number(l.unit_mrp)) : '',
       discount_pct: String(Number(l.discount_pct)), option_group: l.option_group || '',
-      customisation_note: l.customisation_note || '', placement: l.placement || '', open: false,
+      customisation_note: l.customisation_note || '', placement: l.placement || '', open: false, dbId: l.id,
       sets: sets.filter((s) => s.line_id === l.id).map((s) => ({
         qty: String(Number(s.qty)), note: s.note || '',
         choices: Object.fromEntries(s.choices.map((c) => [c.slot_key, c.finish_option_id])),
@@ -123,6 +123,13 @@ export default function QuotePage() {
   ]);
 
   const editable = !!quote && !!quote.number && quote.state === 'draft' && quote.approval_status !== 'pending' && access.can('sales.quotes', 'edit');
+  // A booked quote: only the material sets can change, until the customer approves them on the order
+  const orderId = (quote?.order_id as string | null) || null;
+  const matEditable = !!quote && quote.state === 'confirmed' && quote.order_status === 'booked'
+    && quote.order_materials_status === 'open' && access.can('sales.quotes', 'edit');
+  const canBook = !!quote && !orderId && quote.state === 'sent' && ['primary', 'final_approved'].includes(quote.quote_type || '')
+    && ['not_needed', 'approved'].includes(quote.approval_status) && access.can('sales.quotes', 'edit')
+    && (!quote.valid_until || quote.valid_until >= new Date().toISOString().slice(0, 10));
   const isSelection = quote?.quote_type === 'selection';
   const productLines = lines.filter((l) => l.line_kind === 'product');
   const totalMrp = productLines.reduce((a, l) => a + (num(l.qty) || 0) * (num(l.unit_mrp) || 0), 0);
@@ -174,6 +181,20 @@ export default function QuotePage() {
     return data ?? true;
   };
 
+  const saveMaterials = async () => {
+    const payload = lines.filter((l) => l.line_kind === 'product' && l.dbId).map((l) => ({
+      quote_line_id: l.dbId, sets: l.sets.map((s) => ({ qty: s.qty, note: s.note, choices: s.choices })),
+    }));
+    if (await rpc('os_order_materials_save', { p_order: orderId, p_lines: payload }, 'Materials saved on the order.')) await load();
+  };
+
+  const book = async () => {
+    if (dirty) { setError('Save the quote first.'); return; }
+    if (!confirm(`Book ${quote?.number} as an order for ${money(quote?.amount_total)}? The quote is then locked (materials stay editable until the customer approves them).`)) return;
+    const oid = await rpc('os_order_create_from_quote', { p_quote: id });
+    if (oid) router.push(`/orders/${oid}`);
+  };
+
   const send = async () => {
     if (dirty) { const s = await save(true); if (!s) return; if (s === 'needed') { setError('The discount needs approval before the quote is sent.'); return; } }
     if (await rpc('os_quote_mark_sent', { p_quote: id }, 'Marked as sent. The lead moved to "Quote sent" and a follow-up is set for 3 days.')) await load();
@@ -201,6 +222,9 @@ export default function QuotePage() {
         actions={<>
           <Link href={`/sales/quotes/${id}/print`} target="_blank"><Button variant="ghost">Print / PDF</Button></Link>
           {editable && <Button variant="ghost" onClick={() => save()} disabled={busy || !dirty}>{dirty ? 'Save' : 'Saved'}</Button>}
+          {matEditable && <Button variant="ghost" onClick={saveMaterials} disabled={busy || !dirty}>{dirty ? 'Save materials' : 'Materials saved'}</Button>}
+          {orderId && <Link href={`/orders/${orderId}`}><Button variant="accent">Order {String(quote.order_ref || '')}</Button></Link>}
+          {canBook && <Button variant="accent" onClick={book} disabled={busy}>Book order</Button>}
           {quote.state === 'draft' && !!quote.number && access.can('sales.quotes', 'edit') && ['not_needed', 'approved'].includes(quote.approval_status) && (
             <Button variant="accent" onClick={send} disabled={busy || productLines.length === 0}>Mark as sent</Button>
           )}
@@ -208,6 +232,11 @@ export default function QuotePage() {
       />
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       {info && <div className="mb-3"><Notice tone="ok">{info}</Notice></div>}
+      {orderId && quote.order_status === 'booked' && (
+        <div className="mb-3"><Notice>{matEditable
+          ? 'Booked as an order. Items and prices are locked; you can still choose materials until the customer approves them on the order.'
+          : 'Booked as an order. The customer approved the materials, so they are locked. Reopen them on the order to change.'}</Notice></div>
+      )}
       {quote.legacy_number && !quote.number && (
         <div className="mb-3"><Notice>Imported from Odoo ({quote.legacy_number}). Read-only here; make a revision to change it.</Notice></div>
       )}
@@ -218,7 +247,7 @@ export default function QuotePage() {
             {lines.length === 0 && <p className="mb-3 text-sm text-ms-muted">No items yet. Search the catalogue below, or add a custom item.</p>}
             <div className="space-y-3">
               {lines.map((l, i) => (
-                <LineEditor key={l.key} line={l} index={i} count={lines.length} editable={editable} isSelection={isSelection}
+                <LineEditor key={l.key} line={l} index={i} count={lines.length} editable={editable} matEditable={matEditable} isSelection={isSelection}
                   img={l.product?.image_path ? imgs[l.product.image_path] : undefined} limit={limit}
                   slots={slots} productSlots={l.product ? productSlots[l.product.id] : undefined}
                   finishes={finishes} imgs={imgs}
@@ -377,8 +406,8 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="flex justify-between gap-3"><dt className="text-ms-muted">{k}</dt><dd className="text-right">{v}</dd></div>;
 }
 
-function LineEditor({ line: l, index, count, editable, isSelection, img, limit, slots, productSlots, finishes, imgs, onChange, onMove, onRemove, onPick, selectable, onSelect }: {
-  line: Line; index: number; count: number; editable: boolean; isSelection: boolean; img?: string; limit: number | null;
+function LineEditor({ line: l, index, count, editable, matEditable, isSelection, img, limit, slots, productSlots, finishes, imgs, onChange, onMove, onRemove, onPick, selectable, onSelect }: {
+  line: Line; index: number; count: number; editable: boolean; matEditable?: boolean; isSelection: boolean; img?: string; limit: number | null;
   slots: Slot[]; productSlots?: string[]; finishes: Record<string, FinishLite>; imgs: Record<string, string>;
   onChange: (p: Partial<Line>) => void; onMove: (d: -1 | 1) => void; onRemove: () => void;
   onPick: (set: number, slot: Slot) => void; selectable: Set<string> | null; onSelect: (on: boolean) => void;
@@ -406,6 +435,7 @@ function LineEditor({ line: l, index, count, editable, isSelection, img, limit, 
   const extraSlots = slots.filter((s) => !shownSlots.includes(s));
   const chosenCount = l.sets.reduce((a, s) => a + Object.keys(s.choices).length, 0);
   const setQty = l.sets.reduce((a, s) => a + (Number(s.qty) || 0), 0);
+  const matEdit = editable || !!matEditable;
 
   return (
     <div className="rounded-ms border border-ms-line p-3">
@@ -474,17 +504,17 @@ function LineEditor({ line: l, index, count, editable, isSelection, img, limit, 
                   <div className="mb-2 flex items-center gap-2 text-xs">
                     <span className="font-semibold">Set {si + 1}</span>
                     <span className="text-ms-muted">for</span>
-                    <input value={s.qty} disabled={!editable} inputMode="decimal"
+                    <input value={s.qty} disabled={!matEdit} inputMode="decimal"
                       onChange={(e) => onChange({ sets: l.sets.map((x, j) => (j === si ? { ...x, qty: e.target.value.replace(/[^\d.]/g, '') } : x)) })}
                       className="h-7 w-14 rounded-ms border border-ms-line bg-ms-surface px-1.5 text-xs" />
                     <span className="text-ms-muted">pcs</span>
-                    {editable && <button className="ml-auto text-ms-muted hover:text-ms-bad" onClick={() => onChange({ sets: l.sets.filter((_, j) => j !== si) })}>Remove set</button>}
+                    {matEdit && <button className="ml-auto text-ms-muted hover:text-ms-bad" onClick={() => onChange({ sets: l.sets.filter((_, j) => j !== si) })}>Remove set</button>}
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {shownSlots.map((slot) => {
                       const f = s.choices[slot.key] ? finishes[s.choices[slot.key]] : undefined;
                       return (
-                        <button key={slot.key} disabled={!editable} onClick={() => onPick(si, slot)}
+                        <button key={slot.key} disabled={!matEdit} onClick={() => onPick(si, slot)}
                           className="flex items-center gap-2 rounded-ms border border-ms-line bg-ms-surface p-1.5 text-left hover:border-ms-ink disabled:hover:border-ms-line">
                           <span className="h-8 w-8 shrink-0 overflow-hidden rounded-full border border-ms-line bg-ms-surface-2">
                             {f?.image_path && imgs[f.image_path] && <img src={imgs[f.image_path]} alt="" className="h-full w-full object-cover" />}
@@ -497,7 +527,7 @@ function LineEditor({ line: l, index, count, editable, isSelection, img, limit, 
                       );
                     })}
                   </div>
-                  {editable && extraSlots.length > 0 && (
+                  {matEdit && extraSlots.length > 0 && (
                     <select value="" onChange={(e) => { const sl = slots.find((x) => x.key === e.target.value); if (sl) onPick(si, sl); }}
                       className="mt-2 h-7 rounded-ms border border-ms-line bg-ms-surface px-2 text-xs text-ms-muted">
                       <option value="">+ Another material…</option>
@@ -506,7 +536,7 @@ function LineEditor({ line: l, index, count, editable, isSelection, img, limit, 
                   )}
                 </div>
               ))}
-              {editable && (
+              {matEdit && (
                 <div className="flex items-center gap-3">
                   <Button size="sm" variant="ghost" onClick={() => onChange({
                     sets: [...l.sets, { qty: String(Math.max((Number(l.qty) || 1) - setQty, 1)), note: '', choices: l.sets.length ? { ...l.sets[l.sets.length - 1].choices } : {} }],

@@ -343,7 +343,8 @@ export default function LeadPage() {
                     <Link href={`/sales/quotes/${q.id}`} className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="truncate text-sm font-semibold">{q.number || q.legacy_number}</div>
-                        <div className="text-xs text-ms-muted">{QUOTE_TYPE[q.quote_type || ''] || 'Quote'} · {when(q.quote_date, false)}</div>
+                        <div className="text-xs text-ms-muted">{QUOTE_TYPE[q.quote_type || ''] || 'Quote'} · {when(q.quote_date, false)}
+                          {(q as QuoteRow & { order_ref?: string | null }).order_ref && <span className="font-semibold text-ms-ok"> · Order {(q as QuoteRow & { order_ref?: string | null }).order_ref}</span>}</div>
                       </div>
                       <div className="text-right">
                         <div className="text-sm">{money(q.amount_total)}</div>
