@@ -12,6 +12,7 @@ const NAV = [
   { href: '/studio/roles', label: 'Role templates', module: 'studio.users' },
   { href: '/studio/organisation', label: 'Brands & plants', module: 'studio.settings' },
   { href: '/studio/numbering', label: 'Document numbering', module: 'studio.settings' },
+  { href: '/studio/sales', label: 'Sales settings', module: 'studio.settings' },
   { href: '/studio/features', label: 'Feature switches', module: 'studio.settings' },
   { href: '/studio/notifications', label: 'Notifications', module: 'studio.settings' },
   { href: '/studio/catalogue', label: 'Catalogue & finishes', module: 'catalogue' },
