@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en" data-dir="a" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minimal Stroke OS demo</title>
+<meta name="claude:search" content="A clickable design prototype of an in-house furniture-company ERP, showing role home screens, a sales pipeline, a product configurator with fabric and wicker swatches, a costing queue, an order tracker, a factory kiosk, a partner portal and a sales catalogue. Viewers switch between three visual directions and light or dark themes. It looks like a modern business web app with a sidebar.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Figtree:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="demo" role="region" aria-label="Demo controls">
+  <b>Design demo</b>
+  <div class="grp" id="dirs" aria-label="Visual direction">
+    <button data-dir="a" aria-pressed="true">A · Studio mono</button>
+    <button data-dir="b" aria-pressed="false">B · Warm natural</button>
+    <button data-dir="c" aria-pressed="false">C · Deep teal</button>
+  </div>
+  <div class="grp" id="themes" aria-label="Theme">
+    <button data-theme="light" aria-pressed="true">Light</button>
+    <button data-theme="dark" aria-pressed="false">Dark</button>
+  </div>
+  <span class="note">Real catalogue and swatches from Odoo · customers, people and figures are made up</span>
+</div>
+<div class="app">
+  <nav class="side" id="side" aria-label="Workspaces"></nav>
+  <main id="main"><p>Loading…</p></main>
+</div>
+<nav class="bottom" id="bottom" aria-label="Workspaces"></nav>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
