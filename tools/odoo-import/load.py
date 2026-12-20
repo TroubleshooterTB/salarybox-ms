@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Load an import bundle (made by extract.py) into the STAGING Minimal Stroke OS project.
+
+* Talks to the Supabase REST and Storage APIs only. The staging secret key is never read by this script: it is
+  saved once in the session's secure credential store, and the network proxy adds it (apikey header) to requests
+  for the staging host. Locally you can instead export OS_IMPORT_APIKEY.
+* Refuses any project other than staging. Live SalaryBox (gxekdcwwzebvtxdlddkb) can never be a target.
+* Upserts on stable ids, so it can be re-run safely. Prints a reconciliation table and records an import_runs row.
+
+Usage:
+  python3 -I tools/odoo-import/load.py --bundle /path/to/bundle [--skip-images] [--only products,leads]
+"""
+import argparse
+import json
+import os
+import sys
+import time
+from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
+
+import requests
+
+STAGING = 'https://yydqivpfxzkwyienapyy.supabase.co'
+LIVE_REF = 'gxekdcwwzebvtxdlddkb'
+ORDER = [
+    ('product_categories', 'id'),
+    ('finish_options', 'id'),
+    ('products', 'id'),
+    ('contacts', 'id'),
+    ('leads', 'id'),
+    ('quotes', 'id'),
+    ('quote_lines', 'id'),
+    ('quote_line_material_sets', 'id'),
+    ('quote_material_choices', 'set_id,slot_key'),
+]
+BATCH = 500
+
+
+class Api:
+    def __init__(self, base):
+        if base.rstrip('/') != STAGING or LIVE_REF in base:
+            sys.exit(f'Refusing to load into {base}: only the staging project is allowed.')
+        self.base = base.rstrip('/')
+        self.s = requests.Session()
+        key = os.environ.get('OS_IMPORT_APIKEY')
+        if key:
+            self.s.headers['apikey'] = key
+        self.s.headers['Content-Type'] = 'application/json'
+
+    def _check(self, r, what):
+        if r.status_code >= 300:
+            sys.exit(f'{what} failed: HTTP {r.status_code} {r.text[:500]}')
+        return r
+
+    def upsert(self, table, rows, conflict):
+        for i in range(0, len(rows), BATCH):
+            chunk = rows[i:i + BATCH]
+            for attempt in range(4):
+                r = self.s.post(f'{self.base}/rest/v1/{table}', params={'on_conflict': conflict},
+                                headers={'Prefer': 'resolution=merge-duplicates,return=minimal'},
+                                data=json.dumps(chunk, default=str), timeout=120)
+                if r.status_code < 500 and r.status_code != 429:
+                    break
+                time.sleep(2 ** attempt)
+            self._check(r, f'upsert {table} rows {i}-{i + len(chunk)}')
+            print(f'  {table}: {min(i + BATCH, len(rows))}/{len(rows)}', end='\r')
+        print()
+
+    def count(self, table, flt=None):
+        r = self._check(self.s.get(f'{self.base}/rest/v1/{table}', params={'select': '*', **(flt or {})},
+                                   headers={'Prefer': 'count=exact', 'Range': '0-0'}, timeout=60), f'count {table}')
+        return int(r.headers.get('content-range', '*/0').split('/')[-1])
+
+    def insert_one(self, table, row):
+        r = self._check(self.s.post(f'{self.base}/rest/v1/{table}', data=json.dumps(row),
+                                    headers={'Prefer': 'return=representation'}, timeout=60), f'insert {table}')
+        return r.json()[0]
+
+    def patch(self, table, flt, row):
+        self._check(self.s.patch(f'{self.base}/rest/v1/{table}', params=flt, data=json.dumps(row), timeout=60),
+                    f'update {table}')
+
+    def upload(self, bucket, path, local):
+        with open(local, 'rb') as f:
+            body = f.read()
+        for attempt in range(4):
+            r = self.s.post(f'{self.base}/storage/v1/object/{bucket}/{path}', data=body,
+                            headers={'Content-Type': 'image/webp', 'x-upsert': 'true', 'cache-control': '86400'},
+                            timeout=120)
+            if r.status_code < 300:
+                return True
+            if r.status_code < 500 and r.status_code != 429:
+                print(f'  upload {path}: HTTP {r.status_code} {r.text[:200]}', file=sys.stderr)
+                return False
+            time.sleep(2 ** attempt)
+        return False
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--bundle', required=True)
+    ap.add_argument('--url', default=STAGING)
+    ap.add_argument('--skip-images', action='store_true')
+    ap.add_argument('--only', help='comma-separated tables')
+    a = ap.parse_args()
+
+    api = Api(a.url)
+    src = json.load(open(os.path.join(a.bundle, 'counts.json')))
+    only = set(a.only.split(',')) if a.only else None
+
+    # Writing an import_runs row needs the service role: it proves the key is the right one before loading anything.
+    run = api.insert_one('import_runs', {'source': 'odoo', 'label': 'Odoo 19 backup (staging rehearsal)',
+                                         'masked': bool(src.get('masked'))})
+    print(f'import run {run["id"]} (masked={src.get("masked")})')
+
+    try:
+        if not a.skip_images and (only is None or 'images' in only):
+            root = os.path.join(a.bundle, 'images')
+            files = [os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs]
+            print(f'uploading {len(files)} images to os-catalogue …')
+            with ThreadPoolExecutor(6) as ex:
+                ok = sum(ex.map(lambda p: api.upload('os-catalogue', p, os.path.join(root, p)), files))
+            print(f'  images uploaded: {ok}/{len(files)}')
+            src['images.uploaded'] = ok
+
+        for table, conflict in ORDER:
+            if only and table not in only:
+                continue
+            rows = json.load(open(os.path.join(a.bundle, 'data', f'{table}.json')))
+            print(f'{table}: {len(rows)} rows')
+            api.upsert(table, rows, conflict)
+
+        # Reconciliation: source count vs rows now in staging that came from Odoo.
+        recon, ok = {}, True
+        for table, _ in ORDER:
+            flt = {} if table == 'quote_material_choices' else {'legacy_odoo_id': 'not.is.null'}
+            written = api.count(table, flt)
+            expected = src.get(table)
+            recon[table] = {'source': expected, 'written': written}
+            ok &= expected == written
+        recon['quotes.value_by_state'] = src.get('quotes.value_by_state')
+        recon['images'] = src.get('images')
+        print('\n  {:<28} {:>8} {:>8}'.format('table', 'odoo', 'staging'))
+        for t, v in recon.items():
+            if isinstance(v, dict) and 'written' in v:
+                mark = '' if v['source'] == v['written'] else '  ← check'
+                print('  {:<28} {:>8} {:>8}{}'.format(t, v['source'], v['written'], mark))
+        api.patch('import_runs', {'id': f'eq.{run["id"]}'},
+                  {'status': 'ok' if ok else 'mismatch', 'finished_at': datetime.now(timezone.utc).isoformat(), 'counts': recon})
+        print('\nresult:', 'OK — all counts match' if ok else 'MISMATCH — see the table above')
+    except SystemExit as e:
+        api.patch('import_runs', {'id': f'eq.{run["id"]}'}, {'status': 'failed', 'notes': str(e)[:900]})
+        raise
+
+
+if __name__ == '__main__':
+    main()
