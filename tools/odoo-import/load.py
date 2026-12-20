@@ -142,7 +142,7 @@ def main():
         recon['images'] = src.get('images')
         print('\n  {:<28} {:>8} {:>8}'.format('table', 'odoo', 'staging'))
         for t, v in recon.items():
-            if isinstance(v, dict) and 'written' in v:
+            if isinstance(v, dict) and 'source' in v:
                 mark = '' if v['source'] == v['written'] else '  ← check'
                 print('  {:<28} {:>8} {:>8}{}'.format(t, v['source'], v['written'], mark))
         api.patch('import_runs', {'id': f'eq.{run["id"]}'},
