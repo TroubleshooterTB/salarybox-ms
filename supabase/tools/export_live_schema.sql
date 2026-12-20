@@ -99,7 +99,7 @@ stmts(ord, sub, stmt) as (
   select 6, c.relname,
          format('alter sequence public.%I owned by public.%I.%I;', c.relname, tc.relname, a.attname)
   from pg_class c
-  join pg_depend d on d.objid = c.oid and d.deptype = 'a' and d.classid = 'pg_class'::regclass
+  join pg_depend d on d.objid = c.oid and d.deptype = 'a' and d.classid = 1259  -- pg_class
   join pg_class tc on tc.oid = d.refobjid
   join pg_attribute a on a.attrelid = tc.oid and a.attnum = d.refobjsubid, cfg
   where c.relnamespace = cfg.nsp and c.relkind = 'S' and tc.relnamespace = cfg.nsp
@@ -120,11 +120,11 @@ stmts(ord, sub, stmt) as (
 
   -- 9: indexes not created by constraints
   union all
-  select 9, i.indexname, i.indexdef || ';'
-  from pg_indexes i
-  where i.schemaname = 'public'
-    and i.tablename in (select relname from tbls)
-    and not exists (select 1 from pg_constraint co where co.conindid = (quote_ident(i.schemaname) || '.' || quote_ident(i.indexname))::regclass)
+  select 9, ic.relname, pg_get_indexdef(ix.indexrelid) || ';'
+  from pg_index ix
+  join tbls t on t.oid = ix.indrelid
+  join pg_class ic on ic.oid = ix.indexrelid
+  where not exists (select 1 from pg_constraint co where co.conindid = ix.indexrelid)
 
   -- 10: functions that use table row types
   union all
