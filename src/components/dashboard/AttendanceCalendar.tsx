@@ -5,6 +5,7 @@ import { isWeeklyOffDate } from '../../lib/leaveDays';
 import { ArrowLeft, ChevronDown, Loader2, ChevronLeft, ChevronRight, Clock, MapPin, X, FileText, Palmtree, Edit2, MessageSquare, Send, Trash2, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
+import { StorageImg, StorageLink } from '../../lib/storageUrl';
 export default function AttendanceCalendar({ onBack, userId, userName, onRegularize, onApplyLeave }: { 
   onBack: () => void, 
   userId?: string, 
@@ -567,9 +568,9 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
                       )}
 
                       {p.selfie_url && (
-                        <a href={p.selfie_url} target="_blank" rel="noreferrer" className="shrink-0 ml-2">
-                          <img src={p.selfie_url} alt="Selfie" className="w-12 h-12 rounded-xl object-cover border-2 border-white shadow" />
-                        </a>
+                        <StorageLink href={p.selfie_url} target="_blank" rel="noreferrer" className="shrink-0 ml-2">
+                          <StorageImg src={p.selfie_url} alt="Selfie" className="w-12 h-12 rounded-xl object-cover border-2 border-white shadow" />
+                        </StorageLink>
                       )}
                     </div>
                   ))}

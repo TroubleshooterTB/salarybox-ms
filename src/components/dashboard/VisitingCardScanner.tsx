@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import useStore from '../../store';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
+import { StorageImg, openStorageUrl } from '../../lib/storageUrl';
 interface VisitingCardScannerProps {
   onBack: () => void;
   onScan?: (data: any, images: any) => void;
@@ -322,13 +323,13 @@ export default function VisitingCardScanner({ onBack, onScan, prefillStage = 'Vi
                    className="bg-slate-900 border border-slate-800 p-4 rounded-3xl flex items-center space-x-4"
                  >
                     <div className="w-16 h-16 bg-slate-950 rounded-2xl overflow-hidden shrink-0 border border-slate-800">
-                       <img src={item.photo_url} className="w-full h-full object-cover" />
+                       <StorageImg src={item.photo_url} className="w-full h-full object-cover" />
                     </div>
                     <div className="flex-1 min-w-0">
                        <h4 className="font-bold text-white text-sm truncate">{item.note.split('\n')[0].replace('Scanned: ', '')}</h4>
                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-1">{new Date(item.timestamp).toLocaleDateString()}</p>
                     </div>
-                    <button onClick={() => window.open(item.photo_url, '_blank')} className="p-2 text-slate-500 hover:text-white transition">
+                    <button onClick={() => openStorageUrl(item.photo_url)} className="p-2 text-slate-500 hover:text-white transition">
                        <ImageIcon className="w-5 h-5" />
                     </button>
                  </motion.div>

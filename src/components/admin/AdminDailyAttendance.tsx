@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { Clock, Search, Loader2, AlertTriangle, ShieldCheck, RefreshCw, Timer, Calendar, FileText, Plus, X, UserPlus } from 'lucide-react';
 import AttendanceCalendar from '../dashboard/AttendanceCalendar';
 
+import { StorageImg, StorageLink } from '../../lib/storageUrl';
 interface PunchGroup {
   profile: any;
   punches: any[];
@@ -521,9 +522,9 @@ export default function AdminDailyAttendance({ selectedBranch }: { selectedBranc
                   {/* Selfie - show latest */}
                   <td className="px-6 py-4 text-right">
                     {g.inPunch?.selfie_url ? (
-                      <a href={g.inPunch.selfie_url} target="_blank" rel="noreferrer" className="inline-block group">
-                        <img src={g.inPunch.selfie_url} alt="Selfie" className="w-10 h-10 rounded-xl object-cover border-2 border-slate-200 shadow-sm group-hover:scale-150 group-hover:shadow-2xl transition duration-300 origin-right" />
-                      </a>
+                      <StorageLink href={g.inPunch.selfie_url} target="_blank" rel="noreferrer" className="inline-block group">
+                        <StorageImg src={g.inPunch.selfie_url} alt="Selfie" className="w-10 h-10 rounded-xl object-cover border-2 border-slate-200 shadow-sm group-hover:scale-150 group-hover:shadow-2xl transition duration-300 origin-right" />
+                      </StorageLink>
                     ) : (
                       <span className="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded-md">No Image</span>
                     )}

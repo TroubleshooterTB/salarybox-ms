@@ -8,6 +8,7 @@ import OdooProjectList from './OdooProjectList';
 import VisitingCardScanner from './VisitingCardScanner';
 import { Globe, ScanLine } from 'lucide-react';
 
+import { StorageImg, playStorageAudio } from '../../lib/storageUrl';
 export default function FieldVisit({ onBack }: { onBack: () => void }) {
   const { session, userProfile } = useStore();
   const [activeVisit, setActiveVisit] = useState<any>(null);
@@ -721,11 +722,11 @@ export default function FieldVisit({ onBack }: { onBack: () => void }) {
                       {log.distance_from_last > 0 && <p className="text-[9px] font-black text-brand-400 uppercase tracking-widest mt-1">+{log.distance_from_last.toFixed(2)} KM</p>}
                     </div>
                         {log.selfie_url && (
-                          <img src={log.selfie_url} className="w-10 h-10 rounded-lg object-cover border border-slate-700" />
+                          <StorageImg src={log.selfie_url} className="w-10 h-10 rounded-lg object-cover border border-slate-700" />
                         )}
                         {log.audio_url && (
                           <button 
-                            onClick={() => new Audio(log.audio_url).play()}
+                            onClick={() => playStorageAudio(log.audio_url)}
                             className="w-10 h-10 bg-brand-500/10 text-brand-400 rounded-lg flex items-center justify-center border border-brand-500/20"
                           >
                              <Volume2 className="w-4 h-4" />

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
+import { StorageImg, StorageLink } from '../../lib/storageUrl';
 import { 
   MapPin, Calendar, User, 
   Navigation, Camera, Clock,
@@ -162,14 +163,14 @@ export default function AdminFieldVisits() {
                   
                   <div className="flex items-center space-x-3">
                     {log.selfie_url && (
-                      <a 
+                      <StorageLink 
                         href={log.selfie_url} 
                         target="_blank" 
                         rel="noreferrer"
                         className="w-12 h-12 rounded-xl overflow-hidden border-2 border-brand-500 shadow-lg hover:scale-110 transition cursor-pointer"
                       >
-                        <img src={log.selfie_url} className="w-full h-full object-cover" />
-                      </a>
+                        <StorageImg src={log.selfie_url} className="w-full h-full object-cover" />
+                      </StorageLink>
                     )}
                     <a 
                       href={`https://www.google.com/maps?q=${log.latitude},${log.longitude}`} 

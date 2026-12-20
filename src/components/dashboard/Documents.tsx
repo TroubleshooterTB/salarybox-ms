@@ -14,28 +14,18 @@ export default function Documents({ onBack }: { onBack: () => void }) {
     async function fetchPayslips() {
       if (!session) return;
       
-      const { data } = await supabase
-        .from('payroll_runs')
-        .select('*')
-        .eq('is_locked', true)
-        .order('month_year', { ascending: false });
-        
+      // Only this employee's own finalised payslips (never other people's pay).
+      const { data } = await supabase.rpc('my_payslips');
+
       if (data) {
-        // Find user's specific data in each run
-        const userPayslips = data.map(run => {
-          const personalData = run.data.find((p: any) => p.id === session.user.id);
-          if (personalData) {
-            return {
-              id: run.month_year,
-              name: `Payslip_${run.month_year}.pdf`,
-              date: run.month_year,
-              size: 'Locked',
-              type: 'Payroll',
-              details: personalData.payroll
-            };
-          }
-          return null;
-        }).filter(Boolean);
+        const userPayslips = (data as { month_year: string; payroll: any }[]).map(run => ({
+          id: run.month_year,
+          name: `Payslip_${run.month_year}.pdf`,
+          date: run.month_year,
+          size: 'Locked',
+          type: 'Payroll',
+          details: run.payroll
+        }));
         setPayslips(userPayslips);
       }
       setLoading(false);

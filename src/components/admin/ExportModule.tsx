@@ -6,6 +6,7 @@ import { fetchInChunks } from '../../lib/chunkedFetch';
 import { isOnRollsInMonth } from '../../lib/employeeFilters';
 import { Download, FileSpreadsheet, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 
+import { getSignedUrls } from '../../lib/storageUrl';
 export default function ExportModule({ selectedBranch }: { selectedBranch: string }) {
   const [loading, setLoading] = useState(false);
   const now = new Date();
@@ -217,6 +218,8 @@ export default function ExportModule({ selectedBranch }: { selectedBranch: strin
       const endDate = new Date(exportYear, exportMonth + 1, 0, 23, 59, 59).toISOString();
       const { data: visits } = await supabase.from('field_visits').select('*, profiles(full_name, employee_id, petrol_allowance_rate)').gte('start_time', startDate).lte('start_time', endDate);
       const { data: logs } = await supabase.from('field_visit_logs').select('*');
+      // Photo links in the sheet open for 7 days (the photos are private).
+      const photoLinks = await getSignedUrls((logs || []).map(l => l.selfie_url), 7 * 24 * 60 * 60);
       
       const rows = visits?.map(v => {
         const vLogs = logs?.filter(l => l.visit_id === v.id) || [];
@@ -236,7 +239,7 @@ export default function ExportModule({ selectedBranch }: { selectedBranch: strin
           'Status': v.status,
           'Has Report': hasReport ? 'Yes' : 'No',
           'Checkpoints': vLogs.filter(l => l.action !== 'Auto').length,
-          'Photos': vLogs.filter(l => l.selfie_url).map(l => l.selfie_url).join(', ')
+          'Photos': vLogs.filter(l => l.selfie_url).map(l => photoLinks.get(l.selfie_url) || l.selfie_url).join(', ')
         };
       }) || [];
       

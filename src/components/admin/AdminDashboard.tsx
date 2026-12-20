@@ -32,6 +32,7 @@ import iconMarkerSrc from 'leaflet/dist/images/marker-icon.png';
 import iconRetinaSrc from 'leaflet/dist/images/marker-icon-2x.png';
 import iconShadowSrc from 'leaflet/dist/images/marker-shadow.png';
 
+import { getSignedUrls } from '../../lib/storageUrl';
 const iconMarkerURL = typeof iconMarkerSrc === 'string' ? iconMarkerSrc : (iconMarkerSrc as any).src;
 const iconRetinaURL = typeof iconRetinaSrc === 'string' ? iconRetinaSrc : (iconRetinaSrc as any).src;
 const iconShadowURL = typeof iconShadowSrc === 'string' ? iconShadowSrc : (iconShadowSrc as any).src;
@@ -116,6 +117,14 @@ export default function AdminDashboard() {
   const [branches, setBranches] = useState<any[]>([]);
   const [activeFieldVisits, setActiveFieldVisits] = useState<any[]>([]);
   const [liveProfiles, setLiveProfiles] = useState<any[]>([]);
+  const [photoLinks, setPhotoLinks] = useState<globalThis.Map<string, string>>(new globalThis.Map());
+  // Map markers show selfies through short-lived private links.
+  useEffect(() => {
+    const urls = [...attendance.map((p: any) => p.selfie_url), ...activeFieldVisits.map((v: any) => v.lastLog?.selfie_url)];
+    let alive = true;
+    getSignedUrls(urls).then((m) => { if (alive) setPhotoLinks(m); });
+    return () => { alive = false; };
+  }, [attendance, activeFieldVisits]);
   
   // Logic: If Branch Admin, force their assigned branch strictly.
   let initialBranch = localStorage.getItem('admin_branch') || 'All Branches';
@@ -375,7 +384,7 @@ export default function AdminDashboard() {
                    <Marker 
                      key={punch.id} 
                      position={[punch.latitude, punch.longitude]} 
-                     icon={punch.selfie_url ? createSelfieIcon(punch.selfie_url) : DefaultIcon}
+                     icon={photoLinks.get(punch.selfie_url) ? createSelfieIcon(photoLinks.get(punch.selfie_url)!) : DefaultIcon}
                    >
                      <Popup className="premium-popup">
                        <div className="text-center font-sans tracking-tight min-w-[140px]">
@@ -394,7 +403,7 @@ export default function AdminDashboard() {
                     <Marker 
                       key={`field-${v.id}`} 
                       position={[v.lastLog.latitude, v.lastLog.longitude]} 
-                      icon={v.lastLog.selfie_url ? createSelfieIcon(v.lastLog.selfie_url) : FieldIcon}
+                      icon={photoLinks.get(v.lastLog.selfie_url) ? createSelfieIcon(photoLinks.get(v.lastLog.selfie_url)!) : FieldIcon}
                     >
                       <Popup className="premium-popup">
                         <div className="text-center font-sans tracking-tight min-w-[140px]">
