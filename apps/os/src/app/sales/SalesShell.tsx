@@ -1,0 +1,15 @@
+'use client';
+
+import WorkspaceShell, { type NavItem } from '@/components/os/WorkspaceShell';
+
+const NAV: NavItem[] = [
+  { href: '/sales', label: 'My day', module: 'sales.leads', exact: true },
+  { href: '/sales/pipeline', label: 'Pipeline', module: 'sales.leads' },
+  { href: '/sales/leads/new', label: 'New enquiry', module: 'sales.leads', action: 'create' },
+  { href: '/sales/quotes', label: 'Quotations', module: 'sales.quotes' },
+  { href: '/sales/approvals', label: 'Approvals', module: 'sales.quotes', action: 'approve' },
+];
+
+export default function SalesShell({ children }: { children: React.ReactNode }) {
+  return <WorkspaceShell title="Sales" feature="module_sales" nav={NAV}>{children}</WorkspaceShell>;
+}

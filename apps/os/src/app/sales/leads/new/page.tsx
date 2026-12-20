@@ -1,0 +1,179 @@
+'use client';
+
+// New enquiry: the short form (name, mobile, city, brand, segment, source, interest, value, owner, follow-up),
+// with a "possible duplicate" warning that never blocks.
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
+import { supabase } from '@/lib/supabase';
+import useStore from '@/store';
+import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
+import { inDays, rpcError, toLocalInput, useSalesSettings } from '@/lib/sales';
+
+interface Dup { contact_id: string; contact_name: string; lead_id: string | null; lead_title: string | null; owner_name: string | null; stage_code: string | null; match: string }
+interface Person { id: string; full_name: string }
+
+export default function NewLead() {
+  const router = useRouter();
+  const { session } = useStore();
+  const me = session?.user?.id;
+  const access = useWorkspaceAccess();
+  const settings = useSalesSettings();
+  const [f, setF] = useState({
+    name: '', phone: '', email: '', city: '', is_company: false, brand_id: '', segment_code: 'showroom', source_code: '',
+    product_interest: '', expected_value: '', temperature: '', owner_id: '', note: '', next: toLocalInput(inDays(1)),
+  });
+  const [dups, setDups] = useState<Dup[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
+
+  useEffect(() => {
+    if (!f.brand_id && settings.brands.length) set('brand_id', settings.brands[0].id);
+  }, [settings.brands, f.brand_id]);
+
+  // Team members this person may give leads to
+  useEffect(() => {
+    if (!access.can('sales.leads', 'approve')) return;
+    (async () => {
+      const { data } = await supabase.rpc('os_sales_people', { p_module: 'sales.leads' });
+      setPeople((data as Person[]) || []);
+    })();
+  }, [access]);
+
+  // Duplicate check as they type the phone or email
+  useEffect(() => {
+    const phone = f.phone.replace(/\D/g, '');
+    const email = f.email.trim();
+    if (phone.length < 10 && !/^\S+@\S+\.\S+$/.test(email)) { setDups([]); return; }
+    const t = setTimeout(async () => {
+      const { data } = await supabase.rpc('os_contact_duplicates', { p_phone: phone.length >= 10 ? phone : null, p_email: email || null });
+      setDups((data as Dup[]) || []);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [f.phone, f.email]);
+
+  const save = async () => {
+    setError('');
+    if (!f.name.trim()) return setError('Enter the customer name.');
+    if (f.phone.replace(/\D/g, '').length < 10 && !f.email.trim()) return setError('Enter a 10-digit mobile number or an email.');
+    if (!f.source_code) return setError('Choose where the enquiry came from.');
+    setSaving(true);
+    const { data, error: e } = await supabase.rpc('os_lead_save', {
+      p_id: null,
+      p: {
+        contact: { name: f.name, phone: f.phone, email: f.email, city: f.city, is_company: f.is_company },
+        brand_id: f.brand_id || null, segment_code: f.segment_code, source_code: f.source_code,
+        product_interest: f.product_interest, expected_value: f.expected_value || null, temperature: f.temperature || null,
+        owner_id: f.owner_id || null, note: f.note, next_followup_at: new Date(f.next).toISOString(),
+      },
+    });
+    setSaving(false);
+    if (e) return setError(rpcError(e));
+    router.push(`/sales/leads/${data}`);
+  };
+
+  return (
+    <>
+      <PageHeader title="New enquiry" subtitle="Seven quick fields. Everything else can be added later." />
+      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+        <Card>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Customer or company name *">
+              <Input value={f.name} onChange={(e) => set('name', e.target.value)} autoFocus />
+            </Field>
+            <Field label="Mobile *" hint="10-digit number; +91 is added automatically">
+              <Input value={f.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" />
+            </Field>
+            <Field label="Email">
+              <Input value={f.email} onChange={(e) => set('email', e.target.value)} type="email" />
+            </Field>
+            <Field label="City">
+              <Input value={f.city} onChange={(e) => set('city', e.target.value)} />
+            </Field>
+            <Field label="Brand">
+              <Select value={f.brand_id} onChange={(e) => set('brand_id', e.target.value)}>
+                {settings.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Segment *">
+              <Select value={f.segment_code} onChange={(e) => set('segment_code', e.target.value)}>
+                {settings.segments.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Source *">
+              <Select value={f.source_code} onChange={(e) => set('source_code', e.target.value)}>
+                <option value="">Choose…</option>
+                {settings.sources.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Interested in">
+              <Input value={f.product_interest} onChange={(e) => set('product_interest', e.target.value)} placeholder="e.g. 3+1+1 sofa set, swing" />
+            </Field>
+            <Field label="Estimated value (₹)">
+              <Input value={f.expected_value} onChange={(e) => set('expected_value', e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" />
+            </Field>
+            <Field label="How hot?">
+              <Select value={f.temperature} onChange={(e) => set('temperature', e.target.value)}>
+                <option value="">Not sure yet</option>
+                <option value="hot">Hot: buying soon</option>
+                <option value="warm">Warm</option>
+                <option value="cold">Cold: just looking</option>
+              </Select>
+            </Field>
+            {access.can('sales.leads', 'approve') && (
+              <Field label="Owner" hint="Leave as yourself, or give it to someone in your team">
+                <Select value={f.owner_id} onChange={(e) => set('owner_id', e.target.value)}>
+                  <option value="">Me</option>
+                  {people.filter((p) => p.id !== me).map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+                </Select>
+              </Field>
+            )}
+            <Field label="First follow-up *">
+              <Input type="datetime-local" value={f.next} onChange={(e) => set('next', e.target.value)} />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="Note">
+                <textarea value={f.note} onChange={(e) => set('note', e.target.value)} rows={3}
+                  className="w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2 text-sm outline-none focus:border-ms-ink" />
+              </Field>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-ms-muted">
+              <input type="checkbox" checked={f.is_company} onChange={(e) => set('is_company', e.target.checked)} /> This is a company (B2B)
+            </label>
+          </div>
+          {error && <div className="mt-4"><Notice tone="bad">{error}</Notice></div>}
+          <div className="mt-5 flex gap-2">
+            <Button variant="accent" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save enquiry'}</Button>
+            <Link href="/sales/pipeline"><Button variant="ghost">Cancel</Button></Link>
+          </div>
+        </Card>
+        <div className="space-y-4">
+          {dups.length > 0 && (
+            <Card title="Possible duplicate">
+              <p className="mb-2 text-xs text-ms-muted">
+                This {dups[0].match === 'phone' ? 'number' : 'email'} is already on file. You can still save. If two people claim the same customer, the Sales Head decides.
+              </p>
+              <ul className="space-y-2 text-sm">
+                {dups.map((d) => (
+                  <li key={d.contact_id} className="rounded-ms border border-ms-line p-2">
+                    <div className="font-semibold">{d.contact_name}</div>
+                    <div className="text-xs text-ms-muted">
+                      {d.lead_title ? `${d.lead_title} · ${settings.stageName(d.stage_code)} · ${d.owner_name || 'Unassigned'}` : 'No lead yet'}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          <Notice>
+            The customer&apos;s number is visible only to you, your managers, Accounts and the Super Admin. Others see it masked.
+          </Notice>
+        </div>
+      </div>
+    </>
+  );
+}

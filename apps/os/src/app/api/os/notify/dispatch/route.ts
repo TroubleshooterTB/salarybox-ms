@@ -32,13 +32,18 @@ async function handle(req: NextRequest) {
   const url = env('SUPABASE_URL') || env('NEXT_PUBLIC_SUPABASE_URL');
   const key = env('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !key) return NextResponse.json({ error: 'Server is missing Supabase settings' }, { status: 500 });
+  const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  // Sales reminders (SLA missed, follow-up overdue, quote expiring) are raised here; their bell alerts appear at once.
+  const sweep = await db.rpc('os_sales_sweep');
+  const raised = sweep.error ? { error: sweep.error.message } : sweep.data;
+
   if (!pushReady() && !emailReady()) {
     // Nothing can be delivered yet: leave every alert queued instead of burning its retries.
-    return NextResponse.json({ ok: true, sent: 0, note: 'Push and email are not set up yet; alerts stay queued.' });
+    return NextResponse.json({ ok: true, sent: 0, raised, note: 'Push and email are not set up yet; alerts stay queued.' });
   }
   if (pushReady()) webpush.setVapidDetails(env('VAPID_SUBJECT'), env('VAPID_PUBLIC_KEY'), env('VAPID_PRIVATE_KEY'));
 
-  const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await db.rpc('os_outbox_claim', { p_limit: 200 });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const rows = (data || []) as Row[];
@@ -69,7 +74,7 @@ async function handle(req: NextRequest) {
       retried += ids.length;
     }
   }
-  return NextResponse.json({ ok: true, claimed: rows.length, sent, retried });
+  return NextResponse.json({ ok: true, raised, claimed: rows.length, sent, retried });
 }
 
 function summary(group: Row[]) {

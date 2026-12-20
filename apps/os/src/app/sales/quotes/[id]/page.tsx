@@ -1,0 +1,598 @@
+'use client';
+
+// Quote builder: catalogue items, custom items, sections and notes, options (Selection quotes), quantity, MRP and
+// discount, material sets with swatches, print options, discount approval, send, revise, Selection → Primary.
+// The server works out every amount and decides whether approval is needed.
+
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Toggle } from '@ms/ui/components';
+import { supabase } from '@/lib/supabase';
+import { useSignedUrls } from '@/lib/files';
+import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
+import Attachments from '@/components/os/Attachments';
+import FinishPicker, { type FinishLite } from '@/components/sales/FinishPicker';
+import { type QuoteRow, APPROVAL, QUOTE_STATE, QUOTE_TYPE, money, rpcError, useSalesSettings, when } from '@/lib/sales';
+
+interface Product { id: string; name: string; code: string | null; legacy_code: string | null; mrp: number | null; image_path: string | null; brand_id: string | null }
+interface Slot { key: string; family_code: string; name: string; sort: number }
+interface MSet { qty: string; note: string; choices: Record<string, string> }
+interface Line {
+  key: string; line_kind: 'product' | 'section' | 'note'; product: Product | null; description: string; qty: string;
+  unit_mrp: string; discount_pct: string; option_group: string; customisation_note: string; placement: string;
+  sets: MSet[]; open: boolean;
+}
+interface Approval { id: string; status: string; requested_pct: number; request_note: string | null; decision_note: string | null; decided_at: string | null; created_at: string }
+
+let seq = 0;
+const k = () => `l${++seq}`;
+const num = (s: string) => (s.trim() === '' ? NaN : Number(s));
+const lineAmount = (l: Line) => {
+  const q = num(l.qty) || 0, m = num(l.unit_mrp) || 0, d = num(l.discount_pct) || 0;
+  return Math.round(q * m * (1 - d / 100));
+};
+
+export default function QuotePage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const access = useWorkspaceAccess();
+  const settings = useSalesSettings();
+  const [quote, setQuote] = useState<QuoteRow & Record<string, unknown> | null>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [opts, setOpts] = useState({ show_gst: false, show_total: true, show_unit_discounted: true, show_discount_total: false, cover_page: false, advance_pct: '50', valid_until: '', site_city: '', notes: '' });
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [productSlots, setProductSlots] = useState<Record<string, string[]>>({});
+  const [finishes, setFinishes] = useState<Record<string, FinishLite>>({});
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [limit, setLimit] = useState<number | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [notFound, setNotFound] = useState(false);
+  const [picker, setPicker] = useState<{ line: number; set: number; slot: Slot } | null>(null);
+  const [approvalNote, setApprovalNote] = useState('');
+  const [pickPrimary, setPickPrimary] = useState<Set<string> | null>(null);
+
+  const load = useCallback(async () => {
+    const [q, ln, sl, ap, lim] = await Promise.all([
+      supabase.from('sales_quote_list').select('*').eq('id', id).maybeSingle(),
+      supabase.from('quote_lines').select('*, product:products(id, name, code, legacy_code, mrp, image_path, brand_id)').eq('quote_id', id).order('sort'),
+      supabase.from('material_slots').select('*').order('sort'),
+      supabase.from('quote_approvals').select('*').eq('quote_id', id).order('created_at', { ascending: false }),
+      supabase.rpc('os_discount_limit'),
+    ]);
+    if (!q.data) { setNotFound(true); return; }
+    const qq = q.data as QuoteRow & Record<string, unknown>;
+    setQuote(qq);
+    setOpts({
+      show_gst: !!qq.show_gst, show_total: !!qq.show_total, show_unit_discounted: !!qq.show_unit_discounted,
+      show_discount_total: !!qq.show_discount_total, cover_page: !!qq.cover_page,
+      advance_pct: qq.advance_pct != null ? String(qq.advance_pct) : '50', valid_until: qq.valid_until || '',
+      site_city: (qq.site_city as string) || '', notes: (qq.notes as string) || '',
+    });
+    setSlots((sl.data as Slot[]) || []);
+    setApprovals((ap.data as Approval[]) || []);
+    setLimit(lim.data != null ? Number(lim.data) : null);
+
+    type DbLine = { id: string; line_kind: Line['line_kind']; product: Product | null; description: string | null; qty: number; unit_mrp: number | null; discount_pct: number; option_group: string | null; customisation_note: string | null; placement: string | null };
+    const dbLines = (ln.data as DbLine[]) || [];
+    const ids = dbLines.map((l) => l.id);
+    const setsRes = ids.length
+      ? await supabase.from('quote_line_material_sets').select('id, line_id, qty, sort, note, choices:quote_material_choices(slot_key, finish_option_id)').in('line_id', ids).order('sort')
+      : { data: [] };
+    type DbSet = { line_id: string; qty: number; note: string | null; choices: { slot_key: string; finish_option_id: string }[] };
+    const sets = (setsRes.data as DbSet[]) || [];
+    const finishIds = new Set<string>();
+    sets.forEach((s) => s.choices.forEach((c) => finishIds.add(c.finish_option_id)));
+    await loadFinishes([...finishIds]);
+    const prodIds = [...new Set(dbLines.map((l) => l.product?.id).filter(Boolean))] as string[];
+    if (prodIds.length) await loadProductSlots(prodIds);
+
+    setLines(dbLines.map((l) => ({
+      key: k(), line_kind: l.line_kind, product: l.product, description: l.description || '',
+      qty: String(Number(l.qty)), unit_mrp: l.unit_mrp != null ? String(Number(l.unit_mrp)) : '',
+      discount_pct: String(Number(l.discount_pct)), option_group: l.option_group || '',
+      customisation_note: l.customisation_note || '', placement: l.placement || '', open: false,
+      sets: sets.filter((s) => s.line_id === l.id).map((s) => ({
+        qty: String(Number(s.qty)), note: s.note || '',
+        choices: Object.fromEntries(s.choices.map((c) => [c.slot_key, c.finish_option_id])),
+      })),
+    })));
+    setDirty(false);
+  }, [id]);
+
+  const loadFinishes = async (ids: string[]) => {
+    if (!ids.length) return;
+    const { data } = await supabase.from('finish_options').select('id, family_code, code, name, maker, image_path').in('id', ids);
+    setFinishes((f) => ({ ...f, ...Object.fromEntries(((data as FinishLite[]) || []).map((x) => [x.id, x])) }));
+  };
+  const loadProductSlots = async (ids: string[]) => {
+    const { data } = await supabase.from('product_material_slots').select('product_id, slot_key').in('product_id', ids);
+    const map: Record<string, string[]> = {};
+    for (const r of (data as { product_id: string; slot_key: string }[]) || []) (map[r.product_id] ||= []).push(r.slot_key);
+    setProductSlots((m) => ({ ...m, ...map }));
+  };
+
+  useEffect(() => { load(); }, [load]);
+
+  const imgs = useSignedUrls('os-catalogue', [
+    ...lines.map((l) => l.product?.image_path),
+    ...Object.values(finishes).map((f) => f.image_path),
+  ]);
+
+  const editable = !!quote && !!quote.number && quote.state === 'draft' && quote.approval_status !== 'pending' && access.can('sales.quotes', 'edit');
+  const isSelection = quote?.quote_type === 'selection';
+  const productLines = lines.filter((l) => l.line_kind === 'product');
+  const totalMrp = productLines.reduce((a, l) => a + (num(l.qty) || 0) * (num(l.unit_mrp) || 0), 0);
+  const total = productLines.reduce((a, l) => a + lineAmount(l), 0);
+  const maxDisc = productLines.reduce((a, l) => ((num(l.unit_mrp) || 0) > 0 ? Math.max(a, num(l.discount_pct) || 0) : a), 0);
+  const groups = useMemo(() => [...new Set(lines.map((l) => l.option_group).filter(Boolean))], [lines]);
+
+  const change = (i: number, patch: Partial<Line>) => { setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l))); setDirty(true); };
+  const add = (l: Partial<Line>) => {
+    setLines((ls) => [...ls, {
+      key: k(), line_kind: 'product', product: null, description: '', qty: '1', unit_mrp: '', discount_pct: '0',
+      option_group: isSelection ? (groups[groups.length - 1] || 'Option A') : '', customisation_note: '', placement: '',
+      sets: [], open: false, ...l,
+    }]);
+    setDirty(true);
+  };
+  const move = (i: number, d: -1 | 1) => {
+    setLines((ls) => { const c = [...ls]; const j = i + d; if (j < 0 || j >= c.length) return ls; [c[i], c[j]] = [c[j], c[i]]; return c; });
+    setDirty(true);
+  };
+
+  const payload = () => ({
+    ...opts,
+    advance_pct: opts.advance_pct,
+    lines: lines.map((l) => ({
+      line_kind: l.line_kind, product_id: l.product?.id || null, description: l.description, qty: l.qty,
+      unit_mrp: l.unit_mrp, discount_pct: l.discount_pct, option_group: l.option_group,
+      customisation_note: l.customisation_note, placement: l.placement,
+      sets: l.sets.map((s) => ({ qty: s.qty, note: s.note, choices: s.choices })),
+    })),
+  });
+
+  const save = async (quiet = false) => {
+    setBusy(true); setError(''); setInfo('');
+    const { data, error: e } = await supabase.rpc('os_quote_save', { p_quote: id, p: payload() });
+    setBusy(false);
+    if (e) { setError(rpcError(e)); return null; }
+    if (!quiet) setInfo(data === 'needed' ? 'Saved. The discount is above your limit, so ask for approval before sending.' : 'Saved.');
+    await load();
+    return data as string;
+  };
+
+  const rpc = async (fn: string, args: Record<string, unknown>, ok?: string) => {
+    setBusy(true); setError(''); setInfo('');
+    const { data, error: e } = await supabase.rpc(fn, args);
+    setBusy(false);
+    if (e) { setError(rpcError(e)); return null; }
+    if (ok) setInfo(ok);
+    return data ?? true;
+  };
+
+  const send = async () => {
+    if (dirty) { const s = await save(true); if (!s) return; if (s === 'needed') { setError('The discount needs approval before the quote is sent.'); return; } }
+    if (await rpc('os_quote_mark_sent', { p_quote: id }, 'Marked as sent. The lead moved to "Quote sent" and a follow-up is set for 3 days.')) await load();
+  };
+
+  if (notFound) return <Notice>This quote doesn&apos;t exist or you can&apos;t see it.</Notice>;
+  if (!quote) return <p className="text-sm text-ms-muted">Loading…</p>;
+
+  const statusTone = quote.approval_status === 'approved' || quote.approval_status === 'not_needed' ? 'ok'
+    : quote.approval_status === 'rejected' ? 'bad' : 'warn';
+
+  return (
+    <>
+      <div className="mb-2 text-xs text-ms-muted">
+        <Link href="/sales/quotes" className="hover:underline">Quotations</Link>
+        {quote.lead_id && <> / <Link href={`/sales/leads/${quote.lead_id}`} className="hover:underline">{quote.contact_name || quote.lead_title}</Link></>}
+      </div>
+      <PageHeader
+        title={<span className="flex flex-wrap items-center gap-2">{quote.number || quote.legacy_number}
+          <Badge tone="accent">{QUOTE_TYPE[quote.quote_type || ''] || 'Quote'}{quote.revision ? ` · rev ${quote.revision}` : ''}</Badge>
+          <Badge tone={quote.state === 'sent' ? 'accent' : quote.state === 'confirmed' ? 'ok' : quote.state === 'cancelled' ? 'bad' : 'neutral'}>{QUOTE_STATE[quote.state]}</Badge>
+          {quote.state === 'draft' && <Badge tone={statusTone}>{APPROVAL[quote.approval_status]}</Badge>}</span>}
+        subtitle={[quote.brand_name, quote.contact_name, quote.city, settings.segmentName(quote.segment_code),
+          quote.salesperson_name, `Valid till ${when(quote.valid_until, false)}`].filter(Boolean).join(' · ')}
+        actions={<>
+          <Link href={`/sales/quotes/${id}/print`} target="_blank"><Button variant="ghost">Print / PDF</Button></Link>
+          {editable && <Button variant="ghost" onClick={() => save()} disabled={busy || !dirty}>{dirty ? 'Save' : 'Saved'}</Button>}
+          {quote.state === 'draft' && !!quote.number && access.can('sales.quotes', 'edit') && ['not_needed', 'approved'].includes(quote.approval_status) && (
+            <Button variant="accent" onClick={send} disabled={busy || productLines.length === 0}>Mark as sent</Button>
+          )}
+        </>}
+      />
+      {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
+      {info && <div className="mb-3"><Notice tone="ok">{info}</Notice></div>}
+      {quote.legacy_number && !quote.number && (
+        <div className="mb-3"><Notice>Imported from Odoo ({quote.legacy_number}). Read-only here; make a revision to change it.</Notice></div>
+      )}
+
+      <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
+        <div className="space-y-4">
+          <Card title={`Items (${productLines.length})`}>
+            {lines.length === 0 && <p className="mb-3 text-sm text-ms-muted">No items yet. Search the catalogue below, or add a custom item.</p>}
+            <div className="space-y-3">
+              {lines.map((l, i) => (
+                <LineEditor key={l.key} line={l} index={i} count={lines.length} editable={editable} isSelection={isSelection}
+                  img={l.product?.image_path ? imgs[l.product.image_path] : undefined} limit={limit}
+                  slots={slots} productSlots={l.product ? productSlots[l.product.id] : undefined}
+                  finishes={finishes} imgs={imgs}
+                  onChange={(p) => change(i, p)} onMove={(d) => move(i, d)}
+                  onRemove={() => { setLines((ls) => ls.filter((_, j) => j !== i)); setDirty(true); }}
+                  onPick={(set, slot) => setPicker({ line: i, set, slot })}
+                  selectable={pickPrimary} onSelect={(on) => setPickPrimary((s) => { const n = new Set(s); if (on) n.add(l.key); else n.delete(l.key); return n; })} />
+              ))}
+            </div>
+            {editable && <AddBar onAdd={add} isSelection={isSelection} groups={groups} onProducts={loadProductSlots} />}
+          </Card>
+
+          {quote.lead_id && (
+            <Attachments entityType="quote" entityId={quote.id} canAdd={access.can('sales.quotes', 'edit')} canRemove={access.can('sales.quotes', 'delete')} title="Files on this quote" />
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <Card title="Summary">
+            <dl className="space-y-1.5 text-sm">
+              <Row k="Total MRP" v={money(totalMrp)} />
+              <Row k="Discount" v={totalMrp ? `${(100 - (total / totalMrp) * 100).toFixed(1)}% · ${money(totalMrp - total)}` : '—'} />
+              <Row k="Highest line discount" v={<span className={limit != null && maxDisc > limit ? 'font-semibold text-ms-warn' : ''}>{maxDisc}%</span>} />
+              <Row k={isSelection ? 'Sum of options (not printed)' : 'Total incl. GST'} v={<span className="font-bold">{money(total)}</span>} />
+              <Row k="Booking advance" v={`${opts.advance_pct || 0}% · ${money(total * (Number(opts.advance_pct) || 0) / 100)}`} />
+            </dl>
+            {limit != null && <p className="mt-2 text-xs text-ms-muted">Your discount limit: {limit}%. Above it, the quote needs approval.</p>}
+            {dirty && <p className="mt-2 text-xs font-semibold text-ms-warn">Unsaved changes</p>}
+          </Card>
+
+          {quote.state === 'draft' && quote.approval_status !== 'not_needed' && (
+            <Card title="Discount approval">
+              {quote.approval_status === 'pending' ? (
+                <>
+                  <p className="text-sm">Waiting for approval of {quote.max_line_discount}%. Editing is locked meanwhile.</p>
+                  <Button size="sm" variant="ghost" className="mt-2" disabled={busy}
+                    onClick={async () => { if (await rpc('os_quote_withdraw_approval', { p_quote: id }, 'Request withdrawn.')) load(); }}>Withdraw request</Button>
+                </>
+              ) : quote.approval_status === 'approved' ? (
+                <p className="text-sm text-ms-ok">Approved up to {quote.approved_discount_pct}%. You can send it.</p>
+              ) : (
+                <>
+                  <p className="mb-2 text-sm">{quote.approval_status === 'rejected' ? 'Declined. Lower the discount, or ask again with a reason.' : `A line has ${quote.max_line_discount}% off, above your limit.`}</p>
+                  <Input placeholder="Reason (repeat customer, project size…)" value={approvalNote} onChange={(e) => setApprovalNote(e.target.value)} />
+                  <Button size="sm" className="mt-2" disabled={busy || dirty}
+                    onClick={async () => { if (await rpc('os_quote_request_approval', { p_quote: id, p_note: approvalNote }, 'Sent for approval.')) { setApprovalNote(''); load(); } }}>
+                    Ask for approval
+                  </Button>
+                  {dirty && <p className="mt-1 text-xs text-ms-muted">Save first.</p>}
+                </>
+              )}
+              {approvals.length > 0 && (
+                <ul className="mt-3 space-y-1 border-t border-ms-line pt-2 text-xs text-ms-muted">
+                  {approvals.map((a) => (
+                    <li key={a.id}>{when(a.created_at)} · {a.requested_pct}% · {a.status}{a.decision_note ? ` · “${a.decision_note}”` : ''}</li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+
+          <Card title="On the printed quote">
+            <div className="space-y-2.5 text-sm">
+              {([
+                ['show_total', 'Show the grand total'], ['show_unit_discounted', 'Show discounted unit price'],
+                ['show_discount_total', 'Show total discount'], ['show_gst', 'Show GST separately'], ['cover_page', 'Cover page'],
+              ] as const).map(([key, label]) => (
+                <label key={key} className="flex items-center justify-between gap-2">
+                  <span>{label}</span>
+                  <Toggle checked={opts[key]} disabled={!editable} onChange={(v) => { setOpts({ ...opts, [key]: v }); setDirty(true); }} />
+                </label>
+              ))}
+              <Field label="Booking advance %">
+                <Input value={opts.advance_pct} disabled={!editable} inputMode="numeric"
+                  onChange={(e) => { setOpts({ ...opts, advance_pct: e.target.value.replace(/[^\d.]/g, '') }); setDirty(true); }} />
+              </Field>
+              <Field label="Valid until">
+                <Input type="date" value={opts.valid_until} disabled={!editable}
+                  onChange={(e) => { setOpts({ ...opts, valid_until: e.target.value }); setDirty(true); }} />
+              </Field>
+              <Field label="Site city">
+                <Input value={opts.site_city} disabled={!editable} onChange={(e) => { setOpts({ ...opts, site_city: e.target.value }); setDirty(true); }} />
+              </Field>
+              <Field label="Note to customer">
+                <textarea value={opts.notes} disabled={!editable} rows={3}
+                  onChange={(e) => { setOpts({ ...opts, notes: e.target.value }); setDirty(true); }}
+                  className="w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2 text-sm outline-none focus:border-ms-ink disabled:opacity-60" />
+              </Field>
+            </div>
+          </Card>
+
+          {access.can('sales.quotes', 'create') && quote.state !== 'confirmed' && (
+            <Card title="Next steps">
+              <div className="space-y-2">
+                {isSelection && productLines.length > 0 && (pickPrimary ? (
+                  <>
+                    <p className="text-xs text-ms-muted">Tick the items the customer chose, then create the Primary quote.</p>
+                    <div className="flex gap-2">
+                      <Button size="sm" disabled={busy || pickPrimary.size === 0} onClick={async () => {
+                        const ids = await primaryLineIds(id, lines, pickPrimary);
+                        const nid = await rpc('os_quote_derive', { p_quote: id, p_type: 'primary', p_line_ids: ids });
+                        if (nid) router.push(`/sales/quotes/${nid}`);
+                      }}>Create Primary ({pickPrimary.size})</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setPickPrimary(null)}>Cancel</Button>
+                    </div>
+                  </>
+                ) : (
+                  <Button size="sm" variant="ghost" className="w-full" disabled={dirty} onClick={() => setPickPrimary(new Set())}>Selection → Primary quote</Button>
+                ))}
+                {(quote.state !== 'draft' || !quote.number) && (
+                  <Button size="sm" variant="ghost" className="w-full" disabled={busy} onClick={async () => {
+                    const nid = await rpc('os_quote_derive', { p_quote: id, p_type: quote.quote_type === 'selection' ? 'selection' : 'primary', p_line_ids: null });
+                    if (nid) router.push(`/sales/quotes/${nid}`);
+                  }}>Make a revision</Button>
+                )}
+                {quote.state !== 'cancelled' && access.can('sales.quotes', 'edit') && (
+                  <Button size="sm" variant="danger" className="w-full" disabled={busy} onClick={async () => {
+                    if (!confirm('Cancel this quote?')) return;
+                    if (await rpc('os_quote_cancel', { p_quote: id }, 'Quote cancelled.')) load();
+                  }}>Cancel quote</Button>
+                )}
+              </div>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      {picker && (
+        <FinishPicker family={picker.slot.family_code} title={picker.slot.name} onClose={() => setPicker(null)}
+          onPick={(f) => {
+            const l = lines[picker.line];
+            const sets = l.sets.map((s, j) => {
+              if (j !== picker.set) return s;
+              const choices = { ...s.choices };
+              if (f) choices[picker.slot.key] = f.id; else delete choices[picker.slot.key];
+              return { ...s, choices };
+            });
+            if (f) setFinishes((m) => ({ ...m, [f.id]: f }));
+            change(picker.line, { sets });
+            setPicker(null);
+          }} />
+      )}
+    </>
+  );
+}
+
+// Line ids for the chosen items: saved lines are matched by position among product lines
+async function primaryLineIds(quoteId: string, lines: Line[], chosen: Set<string>) {
+  const { data } = await supabase.from('quote_lines').select('id, sort, line_kind').eq('quote_id', quoteId).eq('line_kind', 'product').order('sort');
+  const saved = (data as { id: string }[]) || [];
+  const products = lines.filter((l) => l.line_kind === 'product');
+  return products.map((l, i) => (chosen.has(l.key) ? saved[i]?.id : null)).filter(Boolean);
+}
+
+function Row({ k, v }: { k: string; v: React.ReactNode }) {
+  return <div className="flex justify-between gap-3"><dt className="text-ms-muted">{k}</dt><dd className="text-right">{v}</dd></div>;
+}
+
+function LineEditor({ line: l, index, count, editable, isSelection, img, limit, slots, productSlots, finishes, imgs, onChange, onMove, onRemove, onPick, selectable, onSelect }: {
+  line: Line; index: number; count: number; editable: boolean; isSelection: boolean; img?: string; limit: number | null;
+  slots: Slot[]; productSlots?: string[]; finishes: Record<string, FinishLite>; imgs: Record<string, string>;
+  onChange: (p: Partial<Line>) => void; onMove: (d: -1 | 1) => void; onRemove: () => void;
+  onPick: (set: number, slot: Slot) => void; selectable: Set<string> | null; onSelect: (on: boolean) => void;
+}) {
+  const tools = editable && (
+    <div className="flex shrink-0 gap-1 text-ms-muted">
+      <button disabled={index === 0} onClick={() => onMove(-1)} className="px-1 hover:text-ms-ink disabled:opacity-30" aria-label="Move up">↑</button>
+      <button disabled={index === count - 1} onClick={() => onMove(1)} className="px-1 hover:text-ms-ink disabled:opacity-30" aria-label="Move down">↓</button>
+      <button onClick={onRemove} className="px-1 hover:text-ms-bad" aria-label="Remove">✕</button>
+    </div>
+  );
+  if (l.line_kind !== 'product') {
+    return (
+      <div className={`flex items-center gap-2 ${l.line_kind === 'section' ? 'border-b border-ms-ink pb-1' : ''}`}>
+        <input value={l.description} disabled={!editable} onChange={(e) => onChange({ description: e.target.value })}
+          placeholder={l.line_kind === 'section' ? 'Section heading (e.g. Living room)' : 'Note'}
+          className={`flex-1 bg-transparent outline-none ${l.line_kind === 'section' ? 'text-sm font-bold uppercase tracking-wide' : 'text-sm italic text-ms-muted'}`} />
+        {tools}
+      </div>
+    );
+  }
+  const over = limit != null && (Number(l.discount_pct) || 0) > limit && (Number(l.unit_mrp) || 0) > 0;
+  const shownSlots = (productSlots?.length ? slots.filter((s) => productSlots.includes(s.key))
+    : slots.filter((s) => l.sets.some((st) => st.choices[s.key])));
+  const extraSlots = slots.filter((s) => !shownSlots.includes(s));
+  const chosenCount = l.sets.reduce((a, s) => a + Object.keys(s.choices).length, 0);
+  const setQty = l.sets.reduce((a, s) => a + (Number(s.qty) || 0), 0);
+
+  return (
+    <div className="rounded-ms border border-ms-line p-3">
+      <div className="flex gap-3">
+        {selectable && (
+          <input type="checkbox" className="mt-1" checked={selectable.has(l.key)} onChange={(e) => onSelect(e.target.checked)} aria-label="Customer chose this" />
+        )}
+        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-ms border border-ms-line bg-ms-surface-2">
+          {img ? <img src={img} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-[10px] text-ms-muted">{l.product ? 'No photo' : 'Custom'}</div>}
+        </div>
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="text-xs text-ms-muted">{l.product ? (l.product.code || l.product.legacy_code || 'Catalogue item') : 'Custom item'}</div>
+              <textarea value={l.description} disabled={!editable} rows={2} onChange={(e) => onChange({ description: e.target.value })}
+                placeholder="Description and specification"
+                className="w-full resize-y rounded-ms border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold outline-none hover:border-ms-line focus:border-ms-ink disabled:opacity-100" />
+            </div>
+            {tools}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {isSelection && (
+              <label className="text-[11px] text-ms-muted">Option
+                <input value={l.option_group} disabled={!editable} onChange={(e) => onChange({ option_group: e.target.value })}
+                  className="mt-0.5 h-8 w-full rounded-ms border border-ms-line bg-ms-surface px-2 text-sm text-ms-ink" />
+              </label>
+            )}
+            <label className="text-[11px] text-ms-muted">Qty
+              <input value={l.qty} disabled={!editable} inputMode="decimal" onChange={(e) => onChange({ qty: e.target.value.replace(/[^\d.]/g, '') })}
+                className="mt-0.5 h-8 w-full rounded-ms border border-ms-line bg-ms-surface px-2 text-sm text-ms-ink" />
+            </label>
+            <label className="text-[11px] text-ms-muted">MRP / unit
+              <input value={l.unit_mrp} disabled={!editable} inputMode="decimal" onChange={(e) => onChange({ unit_mrp: e.target.value.replace(/[^\d.]/g, '') })}
+                className="mt-0.5 h-8 w-full rounded-ms border border-ms-line bg-ms-surface px-2 text-sm text-ms-ink" />
+            </label>
+            <label className={`text-[11px] ${over ? 'font-semibold text-ms-warn' : 'text-ms-muted'}`}>Disc %{over ? ' (above limit)' : ''}
+              <input value={l.discount_pct} disabled={!editable} inputMode="decimal" onChange={(e) => onChange({ discount_pct: e.target.value.replace(/[^\d.]/g, '') })}
+                className={`mt-0.5 h-8 w-full rounded-ms border bg-ms-surface px-2 text-sm text-ms-ink ${over ? 'border-ms-warn' : 'border-ms-line'}`} />
+            </label>
+            <div className="text-[11px] text-ms-muted">Amount
+              <div className="mt-0.5 flex h-8 items-center text-sm font-bold text-ms-ink">{money(lineAmount(l))}</div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <button className="font-semibold text-ms-accent hover:underline" onClick={() => onChange({ open: !l.open })}>
+              {l.open ? 'Hide materials' : `Materials${chosenCount ? ` (${chosenCount} chosen${l.sets.length > 1 ? `, ${l.sets.length} sets` : ''})` : ''}`}
+            </button>
+            {l.product?.mrp != null && Number(l.unit_mrp) !== Number(l.product.mrp) && (
+              <span className="text-ms-warn">Catalogue MRP is {money(l.product.mrp)}</span>
+            )}
+          </div>
+          {(l.open || l.customisation_note) && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input value={l.customisation_note} disabled={!editable} onChange={(e) => onChange({ customisation_note: e.target.value })}
+                placeholder="Customisation note (size change, extra pillows…)"
+                className="h-8 rounded-ms border border-ms-line bg-ms-surface px-2 text-xs" />
+              <input value={l.placement} disabled={!editable} onChange={(e) => onChange({ placement: e.target.value })}
+                placeholder="Placement (balcony, lobby…)" className="h-8 rounded-ms border border-ms-line bg-ms-surface px-2 text-xs" />
+            </div>
+          )}
+          {l.open && (
+            <div className="space-y-2">
+              {l.sets.length === 0 && <p className="text-xs text-ms-muted">No materials chosen yet.</p>}
+              {l.sets.map((s, si) => (
+                <div key={si} className="rounded-ms bg-ms-surface-2 p-2">
+                  <div className="mb-2 flex items-center gap-2 text-xs">
+                    <span className="font-semibold">Set {si + 1}</span>
+                    <span className="text-ms-muted">for</span>
+                    <input value={s.qty} disabled={!editable} inputMode="decimal"
+                      onChange={(e) => onChange({ sets: l.sets.map((x, j) => (j === si ? { ...x, qty: e.target.value.replace(/[^\d.]/g, '') } : x)) })}
+                      className="h-7 w-14 rounded-ms border border-ms-line bg-ms-surface px-1.5 text-xs" />
+                    <span className="text-ms-muted">pcs</span>
+                    {editable && <button className="ml-auto text-ms-muted hover:text-ms-bad" onClick={() => onChange({ sets: l.sets.filter((_, j) => j !== si) })}>Remove set</button>}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {shownSlots.map((slot) => {
+                      const f = s.choices[slot.key] ? finishes[s.choices[slot.key]] : undefined;
+                      return (
+                        <button key={slot.key} disabled={!editable} onClick={() => onPick(si, slot)}
+                          className="flex items-center gap-2 rounded-ms border border-ms-line bg-ms-surface p-1.5 text-left hover:border-ms-ink disabled:hover:border-ms-line">
+                          <span className="h-8 w-8 shrink-0 overflow-hidden rounded-full border border-ms-line bg-ms-surface-2">
+                            {f?.image_path && imgs[f.image_path] && <img src={imgs[f.image_path]} alt="" className="h-full w-full object-cover" />}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-[10px] text-ms-muted">{slot.name}</span>
+                            <span className="block truncate text-xs font-semibold">{f ? f.name : 'Choose…'}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {editable && extraSlots.length > 0 && (
+                    <select value="" onChange={(e) => { const sl = slots.find((x) => x.key === e.target.value); if (sl) onPick(si, sl); }}
+                      className="mt-2 h-7 rounded-ms border border-ms-line bg-ms-surface px-2 text-xs text-ms-muted">
+                      <option value="">+ Another material…</option>
+                      {extraSlots.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+                    </select>
+                  )}
+                </div>
+              ))}
+              {editable && (
+                <div className="flex items-center gap-3">
+                  <Button size="sm" variant="ghost" onClick={() => onChange({
+                    sets: [...l.sets, { qty: String(Math.max((Number(l.qty) || 1) - setQty, 1)), note: '', choices: l.sets.length ? { ...l.sets[l.sets.length - 1].choices } : {} }],
+                  })}>+ Material set</Button>
+                  {l.sets.length > 0 && setQty !== (Number(l.qty) || 0) && (
+                    <span className="text-xs text-ms-warn">Sets cover {setQty} of {l.qty} pcs</span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AddBar({ onAdd, isSelection, groups, onProducts }: {
+  onAdd: (l: Partial<Line>) => void; isSelection: boolean; groups: string[]; onProducts: (ids: string[]) => Promise<void>;
+}) {
+  const [q, setQ] = useState('');
+  const [rows, setRows] = useState<Product[]>([]);
+  const [all, setAll] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const urls = useSignedUrls('os-catalogue', rows.map((r) => r.image_path));
+
+  useEffect(() => {
+    const s = q.trim().replace(/[%,()]/g, ' ');
+    if (s.length < 2) { setRows([]); return; }
+    const t = setTimeout(async () => {
+      let query = supabase.from('products').select('id, name, code, legacy_code, mrp, image_path, brand_id')
+        .or(`name.ilike.%${s}%,code.ilike.%${s}%,legacy_code.ilike.%${s}%`).order('use_count', { ascending: false }).limit(12);
+      if (!all) query = query.eq('is_catalogue', true).eq('archived', false);
+      const { data } = await query;
+      setRows((data as Product[]) || []);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q, all]);
+
+  const nextGroup = () => {
+    const last = groups[groups.length - 1];
+    if (!last) return 'Option A';
+    const m = last.match(/^(.*?)([A-Z])$/);
+    return m ? m[1] + String.fromCharCode(m[2].charCodeAt(0) + 1) : last + ' 2';
+  };
+
+  return (
+    <div ref={box} className="mt-4 border-t border-ms-line pt-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input placeholder="Add from catalogue: name or code…" value={q} onChange={(e) => setQ(e.target.value)} className="min-w-[220px] flex-1" />
+        <label className="flex items-center gap-1 text-xs text-ms-muted">
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Include past one-off items
+        </label>
+        <Button size="sm" variant="ghost" onClick={() => onAdd({ description: '' })}>+ Custom item</Button>
+        <Button size="sm" variant="ghost" onClick={() => onAdd({ line_kind: 'section', description: '', qty: '0' })}>+ Section</Button>
+        <Button size="sm" variant="ghost" onClick={() => onAdd({ line_kind: 'note', description: '', qty: '0' })}>+ Note</Button>
+        {isSelection && (
+          <Select className="w-auto" value="" onChange={(e) => e.target.value && onAdd({ line_kind: 'section', description: e.target.value, option_group: e.target.value, qty: '0' })}>
+            <option value="">+ New option…</option>
+            <option value={nextGroup()}>{nextGroup()}</option>
+          </Select>
+        )}
+      </div>
+      {rows.length > 0 && (
+        <ul className="mt-2 max-h-80 divide-y divide-ms-line overflow-y-auto rounded-ms border border-ms-line">
+          {rows.map((p) => (
+            <li key={p.id}>
+              <button className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-ms-surface-2"
+                onClick={async () => {
+                  await onProducts([p.id]);
+                  onAdd({ product: p, description: p.name, unit_mrp: p.mrp != null ? String(p.mrp) : '', option_group: isSelection ? (groups[groups.length - 1] || 'Option A') : '' });
+                  setQ(''); setRows([]);
+                }}>
+                <span className="h-10 w-10 shrink-0 overflow-hidden rounded-ms border border-ms-line bg-ms-surface-2">
+                  {p.image_path && urls[p.image_path] && <img src={urls[p.image_path]} alt="" className="h-full w-full object-cover" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{p.name}</span>
+                  <span className="block text-xs text-ms-muted">{p.code || p.legacy_code || '—'}</span>
+                </span>
+                <span className="text-sm">{money(p.mrp)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

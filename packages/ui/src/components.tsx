@@ -82,12 +82,14 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
-const inputCls = 'h-9 w-full rounded-ms border border-ms-line bg-ms-surface px-3 text-sm text-ms-ink outline-none focus:border-ms-ink disabled:opacity-60';
+// Full width unless the caller gives its own width (cx only joins classes, it does not resolve conflicts)
+const widthCls = (c?: string) => (c && /(^|\s)(w-|min-w-|max-w-)/.test(c) ? '' : 'w-full');
+const inputCls = 'h-9 rounded-ms border border-ms-line bg-ms-surface px-3 text-sm text-ms-ink outline-none focus:border-ms-ink disabled:opacity-60';
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...rest} className={cx(inputCls, className)} />;
+  return <input {...rest} className={cx(inputCls, widthCls(className), className)} />;
 }
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...rest} className={cx(inputCls, 'pr-8', className)}>{children}</select>;
+  return <select {...rest} className={cx(inputCls, widthCls(className), 'pr-8', className)}>{children}</select>;
 }
 
 export function Toggle({ checked, onChange, disabled, label }:
