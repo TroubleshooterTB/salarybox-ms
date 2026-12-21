@@ -19,6 +19,7 @@ import OutsideWorkStatus from '@/components/purchase/OutsideWorkStatus';
 import OrderProgress from '@/components/production/OrderProgress';
 import OrderRealCost from '@/components/production/OrderRealCost';
 import OrderPlanPanel from '@/components/production/OrderPlanPanel';
+import OrderDispatchPanel from '@/components/dispatch/OrderDispatchPanel';
 import {
   type Gate, type OrderRow, type PaymentRow, HANGING, MAT_METHOD, ORDER_STATUS, PAY_KIND, PAY_MODE, PO_STATUS,
   STATUS_TONE, orderRef } from '@/lib/orders';
@@ -249,6 +250,8 @@ export default function OrderPage() {
         </div>
 
         <div className="space-y-4">
+          {live && ['in_production', 'ready', 'dispatched', 'delivered'].includes(o.status) && (
+            <OrderDispatchPanel orderId={o.id} customerPhone={o.phone_visible ? o.site_contact_phone : null} />)}
           {live && <OrderPlanPanel orderId={o.id} />}
           {o.bom_status === 'locked' && <OrderRealCost orderId={o.id} />}
           <Card title="Money">
@@ -259,7 +262,7 @@ export default function OrderPage() {
               {!o.imported && <>
                 <Row k="Received (verified)" v={<span className="text-ms-ok">{money(o.paid_verified)}</span>} />
                 {o.paid_pending > 0 && <Row k="Waiting for Accounts" v={<span className="text-ms-warn">{money(o.paid_pending)}</span>} />}
-                <Row k="Balance" v={money(o.balance_due)} />
+                <Row k="Left of the order value" v={money(o.balance_due)} />
               </>}
             </dl>
           </Card>

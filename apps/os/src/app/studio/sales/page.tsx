@@ -84,23 +84,30 @@ async function saveSetting(key: string, value: unknown, description: string) {
   return supabase.from('os_settings').upsert({ key, value, description, updated_at: new Date().toISOString(), updated_by: u.user?.id ?? null });
 }
 
-interface Company { legal_name: string; gstin: string | null; address: string | null; city: string | null; phone: string | null; email: string | null }
-const EMPTY_CO: Company = { legal_name: '', gstin: null, address: null, city: null, phone: null, email: null };
+interface Bank { name?: string; account?: string; ifsc?: string; branch?: string }
+interface Company { legal_name: string; gstin: string | null; pan?: string | null; address: string | null; city: string | null; phone: string | null;
+  email: string | null; upi?: string | null; bank?: Bank | null; [k: string]: unknown }
+const EMPTY_CO: Company = { legal_name: '', gstin: null, pan: null, address: null, city: null, phone: null, email: null, upi: null, bank: null };
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 function CompanyTab({ canEdit, report }: { canEdit: boolean; report: Report }) {
   const [saved, setSaved] = useState<Company>(EMPTY_CO);
   const [f, setF] = useState<Company>(EMPTY_CO);
   useEffect(() => { loadSetting<Company>('company.profile').then((v) => { const c = { ...EMPTY_CO, ...(v || {}) }; setSaved(c); setF(c); }); }, []);
-  const set = (k: keyof Company, v: string) => setF((p) => ({ ...p, [k]: k === 'gstin' ? v.toUpperCase().replace(/\s/g, '') : v }));
+  const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: k === 'gstin' || k === 'pan' ? v.toUpperCase().replace(/\s/g, '') : v }));
+  const setBank = (k: keyof Bank, v: string) => setF((p) => ({ ...p, bank: { ...(p.bank || {}), [k]: k === 'ifsc' ? v.toUpperCase().replace(/\s/g, '') : v } }));
+  const ifscBad = !!f.bank?.ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(f.bank.ifsc);
   const gstinBad = !!f.gstin && !GSTIN_RE.test(f.gstin);
   const emailBad = !!f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email);
   const dirty = JSON.stringify(f) !== JSON.stringify(saved);
   const missing = (['gstin', 'address', 'phone', 'email'] as const).filter((k) => !saved[k]);
 
   const save = async () => {
+    const bank = f.bank && Object.values(f.bank).some((v) => String(v || '').trim())
+      ? { name: f.bank.name?.trim() || '', account: f.bank.account?.trim() || '', ifsc: f.bank.ifsc?.trim() || '', branch: f.bank.branch?.trim() || '' } : null;
     const clean: Company = {
-      legal_name: f.legal_name.trim(),
+      ...f,
+      legal_name: f.legal_name.trim(), pan: f.pan?.trim() || null, upi: f.upi?.trim() || null, bank,
       gstin: f.gstin?.trim() || null, address: f.address?.trim() || null, city: f.city?.trim() || null,
       phone: f.phone?.trim() || null, email: f.email?.trim().toLowerCase() || null,
     };
@@ -129,10 +136,18 @@ function CompanyTab({ canEdit, report }: { canEdit: boolean; report: Report }) {
           <Field label="Office email" hint={emailBad ? 'Check the email address.' : undefined}>
             <Input disabled={!canEdit} type="email" value={f.email || ''} onChange={(e) => set('email', e.target.value)} placeholder="hello@minimalstroke.com" />
           </Field>
+          <Field label="PAN"><Input disabled={!canEdit} className="font-mono" maxLength={10} value={f.pan || ''} onChange={(e) => set('pan', e.target.value)} /></Field>
+          <Field label="UPI ID" hint="Printed as a QR on invoices for the balance."><Input disabled={!canEdit} value={f.upi || ''} onChange={(e) => set('upi', e.target.value)} placeholder="name@bank" /></Field>
+          <div className="sm:col-span-2 mt-2 text-xs font-semibold uppercase tracking-wider text-ms-muted">Bank account printed on invoices</div>
+          <Field label="Bank"><Input disabled={!canEdit} value={f.bank?.name || ''} onChange={(e) => setBank('name', e.target.value)} /></Field>
+          <Field label="Branch"><Input disabled={!canEdit} value={f.bank?.branch || ''} onChange={(e) => setBank('branch', e.target.value)} /></Field>
+          <Field label="Account number"><Input disabled={!canEdit} className="font-mono" value={f.bank?.account || ''} onChange={(e) => setBank('account', e.target.value.replace(/\s/g, ''))} /></Field>
+          <Field label="IFSC" hint={ifscBad ? 'An IFSC is 11 characters, e.g. PUNB0014110.' : undefined}>
+            <Input disabled={!canEdit} className={ifscBad ? 'border-ms-bad font-mono' : 'font-mono'} maxLength={11} value={f.bank?.ifsc || ''} onChange={(e) => setBank('ifsc', e.target.value)} /></Field>
         </div>
         {canEdit && (
           <div className="mt-4 flex items-center gap-3">
-            <Button disabled={!dirty || gstinBad || emailBad} onClick={save}>Save company details</Button>
+            <Button disabled={!dirty || gstinBad || emailBad || ifscBad} onClick={save}>Save company details</Button>
             {dirty && <span className="text-xs text-ms-warn">Unsaved changes</span>}
           </div>
         )}

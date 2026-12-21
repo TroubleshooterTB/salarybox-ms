@@ -47,7 +47,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   return (
     <span
       className={cx(
-        'inline-flex items-center rounded-ms px-2 py-0.5 text-[11px] font-semibold',
+        'inline-flex items-center rounded-ms px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap',
         tone === 'neutral' && 'bg-ms-surface-2 text-ms-muted',
         tone === 'ok' && 'bg-ms-surface-2 text-ms-ok',
         tone === 'warn' && 'bg-ms-surface-2 text-ms-warn',
