@@ -20,6 +20,7 @@ import OrderProgress from '@/components/production/OrderProgress';
 import OrderRealCost from '@/components/production/OrderRealCost';
 import OrderPlanPanel from '@/components/production/OrderPlanPanel';
 import OrderDispatchPanel from '@/components/dispatch/OrderDispatchPanel';
+import OrderCustomerPanel from '@/components/dispatch/OrderCustomerPanel';
 import {
   type Gate, type OrderRow, type PaymentRow, HANGING, MAT_METHOD, ORDER_STATUS, PAY_KIND, PAY_MODE, PO_STATUS,
   STATUS_TONE, orderRef } from '@/lib/orders';
@@ -252,6 +253,9 @@ export default function OrderPage() {
         <div className="space-y-4">
           {live && ['in_production', 'ready', 'dispatched', 'delivered'].includes(o.status) && (
             <OrderDispatchPanel orderId={o.id} customerPhone={o.phone_visible ? o.site_contact_phone : null} />)}
+          {live && !['booked', 'cancelled'].includes(o.status) && (
+            <OrderCustomerPanel orderId={o.id} status={o.status} number={o.number} contactName={o.contact_name}
+              phone={o.phone_visible ? o.site_contact_phone : null} />)}
           {live && <OrderPlanPanel orderId={o.id} />}
           {o.bom_status === 'locked' && <OrderRealCost orderId={o.id} />}
           <Card title="Money">
