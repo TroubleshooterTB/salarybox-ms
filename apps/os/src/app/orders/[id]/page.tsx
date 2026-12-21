@@ -18,6 +18,7 @@ import MaterialStatus from '@/components/purchase/MaterialStatus';
 import OutsideWorkStatus from '@/components/purchase/OutsideWorkStatus';
 import OrderProgress from '@/components/production/OrderProgress';
 import OrderRealCost from '@/components/production/OrderRealCost';
+import OrderPlanPanel from '@/components/production/OrderPlanPanel';
 import {
   type Gate, type OrderRow, type PaymentRow, HANGING, MAT_METHOD, ORDER_STATUS, PAY_KIND, PAY_MODE, PO_STATUS,
   STATUS_TONE, orderRef } from '@/lib/orders';
@@ -248,6 +249,7 @@ export default function OrderPage() {
         </div>
 
         <div className="space-y-4">
+          {live && <OrderPlanPanel orderId={o.id} />}
           {o.bom_status === 'locked' && <OrderRealCost orderId={o.id} />}
           <Card title="Money">
             <dl className="space-y-1.5 text-sm">

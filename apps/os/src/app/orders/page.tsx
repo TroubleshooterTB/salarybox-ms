@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import GateChips from '@/components/orders/GateChips';
+import { PriorityRequests } from '@/components/production/PlanCards';
 import { type OrderRow, orderRef } from '@/lib/orders';
 import { ago, money, moneyShort } from '@/lib/sales';
 
@@ -48,6 +49,7 @@ export default function Kickoff() {
           <Select value={who} onChange={(e) => setWho(e.target.value as 'mine' | 'all')} className="w-auto">
             <option value="mine">My orders</option><option value="all">Everyone I can see</option>
           </Select>} />
+      <div className="mb-4"><PriorityRequests /></div>
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       {!rows ? <p className="text-sm text-ms-muted">Loading…</p> : (
         <div className="space-y-5">

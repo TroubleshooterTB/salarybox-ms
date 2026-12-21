@@ -95,7 +95,7 @@ export default function ProductionPage() {
 
 // Factory floor at a glance: links to what needs someone now
 function FloorStrip() {
-  const [n, setN] = useState<{ checks: number; rework: number; problems: number; late: number } | null>(null);
+  const [n, setN] = useState<{ checks: number; rework: number; problems: number; late: number; down: number; skills: number } | null>(null);
   useEffect(() => {
     const count = (v: string, f: (q: any) => any) => f(supabase.from(v).select('id', { count: 'exact', head: true })).then((r: { count: number | null }) => r.count || 0); // eslint-disable-line @typescript-eslint/no-explicit-any
     Promise.all([
@@ -103,12 +103,15 @@ function FloorStrip() {
       count('rework_request_list', (q) => q.eq('status', 'to_approve')),
       count('production_problem_list', (q) => q.eq('status', 'open')),
       count('job_card_list', (q) => q.eq('late', true)),
-    ]).then(([checks, rework, problems, late]) => setN({ checks, rework, problems, late }));
+      count('machine_list', (q) => q.eq('status', 'down')),
+      count('worker_skill_list', (q) => q.not('proposed_level', 'is', null).eq('can_approve', true)),
+    ]).then(([checks, rework, problems, late, down, skills]) => setN({ checks, rework, problems, late, down, skills }));
   }, []);
-  if (!n || n.checks + n.rework + n.problems + n.late === 0) return null;
+  if (!n || n.checks + n.rework + n.problems + n.late + n.down + n.skills === 0) return null;
   const items: [string, number, string][] = [
     ['Problems on the floor', n.problems, '/production/floor'], ['Late job cards', n.late, '/production/floor'],
     ['Pieces to check', n.checks, '/production/checks'], ['Failed pieces to decide', n.rework, '/production/rework'],
+    ['Machines down', n.down, '/production/machines'], ['Skill levels to approve', n.skills, '/production/skills'],
   ];
   return (
     <div className="mb-5 flex flex-wrap gap-2">

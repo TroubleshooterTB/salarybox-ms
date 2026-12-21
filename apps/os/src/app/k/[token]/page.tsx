@@ -11,11 +11,12 @@ type Lang = 'en' | 'hi' | 'mr';
 interface KCard {
   id: string; number: string; kind: 'make' | 'rework'; order_number: string | null; description: string; note: string | null; step: string;
   qty: number; done: number; available: number; status: string; due_date: string | null; late: boolean; mine: boolean; priority: number;
-  waiting_for: string | null; working: string[]; since?: string;
+  waiting_for: string | null; working: string[]; since?: string; trained?: 'trainee' | 'skilled' | 'expert' | null;
 }
 interface View {
   kiosk: { name: string; lang: Lang; idle?: number; centres?: string[] };
   worker?: { name: string }; open?: KCard | null; cards?: KCard[]; today?: { minutes: number; pieces: number };
+  machines?: { id: string; name: string; code: string; down: boolean }[];
 }
 
 const T = {
@@ -30,6 +31,7 @@ const T = {
     note: 'Write a few words (optional)', photo: 'Add a photo', reported: 'The supervisor has been told', logout: 'Log out',
     wrong: 'Badge not recognised', noCamera: 'Camera not available. Type the code.', notSet: 'This tablet is not set up. Ask the supervisor.',
     forCard: 'For job', noCard: 'No job card',
+    untrained: 'Not trained here: ask the supervisor', learning: 'Learning', whichMachine: 'Which machine?',
   },
   hi: {
     scan: 'अपना बैज स्कैन करें', scanHint: 'बैज को कैमरे के सामने रखें', orType: 'या बैज पर लिखा कोड डालें', go: 'खोलें',
@@ -42,6 +44,7 @@ const T = {
     note: 'थोड़ा लिखें (ज़रूरी नहीं)', photo: 'फोटो जोड़ें', reported: 'सुपरवाइज़र को बता दिया', logout: 'बाहर निकलें',
     wrong: 'बैज पहचाना नहीं गया', noCamera: 'कैमरा नहीं चल रहा। कोड डालें।', notSet: 'यह टैबलेट सेट नहीं है। सुपरवाइज़र से पूछें।',
     forCard: 'किस काम के लिए', noCard: 'कोई जॉब कार्ड नहीं',
+    untrained: 'यहाँ की ट्रेनिंग नहीं: सुपरवाइज़र से पूछें', learning: 'सीख रहे हैं', whichMachine: 'कौन सी मशीन?',
   },
   mr: {
     scan: 'तुमचा बॅज स्कॅन करा', scanHint: 'बॅज कॅमेऱ्यासमोर धरा', orType: 'किंवा बॅजवरचा कोड टाका', go: 'उघडा',
@@ -54,6 +57,7 @@ const T = {
     note: 'थोडक्यात लिहा (गरज नसल्यास सोडा)', photo: 'फोटो जोडा', reported: 'सुपरवायझरला कळवले', logout: 'बाहेर पडा',
     wrong: 'बॅज ओळखला नाही', noCamera: 'कॅमेरा चालत नाही. कोड टाका.', notSet: 'हा टॅबलेट सेट केलेला नाही. सुपरवायझरला विचारा.',
     forCard: 'कोणत्या कामासाठी', noCard: 'जॉब कार्ड नाही',
+    untrained: 'इथले प्रशिक्षण नाही: सुपरवायझरला विचारा', learning: 'शिकत आहे', whichMachine: 'कोणते मशीन?',
   },
 };
 type Words = typeof T.en;
@@ -137,7 +141,7 @@ export default function KioskPage() {
             onSave={async (pieces) => { if (await act({ action: 'stop', pieces })) { say('ok', w.done); setScreen({ kind: 'home' }); refresh(); } }} />}
           {screen.kind === 'material' && <MaterialForm w={w} cards={view.cards || []} open={view.open} busy={busy} onBack={() => setScreen({ kind: 'home' })}
             onSend={async (b) => { if (await act({ action: 'material', ...b })) { say('ok', w.sent); setScreen({ kind: 'home' }); } }} />}
-          {screen.kind === 'problem' && <ProblemForm w={w} cards={view.cards || []} open={view.open} busy={busy} onBack={() => setScreen({ kind: 'home' })}
+          {screen.kind === 'problem' && <ProblemForm w={w} cards={view.cards || []} machines={view.machines || []} open={view.open} busy={busy} onBack={() => setScreen({ kind: 'home' })}
             onSend={async (b, file) => {
               const res = await act({ action: 'problem', ...b });
               if (!res) return;
@@ -221,7 +225,9 @@ function CardLine({ w, c }: { w: Words; c: KCard }) {
         {c.mine && <Tag tone="accent">{w.forYou}</Tag>}
         {c.priority > 0 && <Tag tone="warn">{w.urgent}</Tag>}
         {c.late && <Tag tone="bad">{w.late}</Tag>}
+        {c.trained === 'trainee' && <Tag tone="warn">{w.learning}</Tag>}
       </div>
+      {'trained' in c && !c.trained && <div className="text-base font-semibold text-ms-warn">⚠️ {w.untrained}</div>}
       <div className="text-base text-ms-muted">{c.step} · {c.number}{c.order_number ? ` · ${c.order_number}` : ''}</div>
       {c.note && <div className="text-base font-semibold">{c.note}</div>}
       <div className="mt-1 text-lg"><b>{n(c.done)}</b> {w.of} {n(c.qty)} {w.made} · <b>{n(Math.max(c.available - c.done, 0))}</b> {w.ready}</div>
@@ -321,10 +327,11 @@ function MaterialForm({ w, cards, open, busy, onBack, onSend }: { w: Words; card
   );
 }
 
-function ProblemForm({ w, cards, open, busy, onBack, onSend }: { w: Words; cards: KCard[]; open?: KCard | null; busy: boolean; onBack: () => void; onSend: (b: Record<string, unknown>, file: File | null) => void }) {
+function ProblemForm({ w, cards, machines, open, busy, onBack, onSend }: { w: Words; cards: KCard[]; machines: { id: string; name: string; code: string; down: boolean }[]; open?: KCard | null; busy: boolean; onBack: () => void; onSend: (b: Record<string, unknown>, file: File | null) => void }) {
   const [kind, setKind] = useState('');
   const [note, setNote] = useState('');
   const [card, setCard] = useState(open?.id || '');
+  const [machine, setMachine] = useState('');
   const [file, setFile] = useState<File | null>(null);
   return (
     <section className="space-y-4 rounded-ms bg-ms-surface p-5">
@@ -334,6 +341,16 @@ function ProblemForm({ w, cards, open, busy, onBack, onSend }: { w: Words; cards
           <button key={k} onClick={() => setKind(k)} className={`${big} border-2 ${kind === k ? 'border-ms-bad bg-ms-bad text-white' : 'border-ms-line'}`}>{label}</button>
         ))}
       </div>
+      {kind === 'machine' && machines.length > 0 && (
+        <div>
+          <div className="mb-2 text-lg font-bold">{w.whichMachine}</div>
+          <div className="grid grid-cols-2 gap-3">
+            {machines.filter((m) => !m.down).map((m) => (
+              <button key={m.id} onClick={() => setMachine(m.id)} className={`${big} border-2 ${machine === m.id ? 'border-ms-bad bg-ms-bad text-white' : 'border-ms-line'}`}>{m.name}<span className="block text-sm opacity-70">{m.code}</span></button>
+            ))}
+          </div>
+        </div>
+      )}
       <input className="block w-full rounded-ms border-2 border-ms-line bg-ms-bg p-4 text-xl" placeholder={w.note} value={note} onChange={(e) => setNote(e.target.value)} />
       <CardPick w={w} cards={cards} open={open} value={card} onChange={setCard} />
       <label className={`${big} block cursor-pointer border-2 border-dashed border-ms-line text-center`}>
@@ -342,7 +359,7 @@ function ProblemForm({ w, cards, open, busy, onBack, onSend }: { w: Words; cards
       </label>
       <div className="grid grid-cols-2 gap-3">
         <button onClick={onBack} className={`${big} border-2 border-ms-line`}>{w.cancel}</button>
-        <button disabled={busy || !kind} onClick={() => onSend({ kind, note, card_id: card }, file)} className={`${big} bg-ms-bad text-white`}>{w.send}</button>
+        <button disabled={busy || !kind} onClick={() => onSend({ kind, note, card_id: card, machine_id: kind === 'machine' ? machine : '' }, file)} className={`${big} bg-ms-bad text-white`}>{w.send}</button>
       </div>
     </section>
   );

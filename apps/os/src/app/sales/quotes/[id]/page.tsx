@@ -13,6 +13,7 @@ import { useSignedUrls } from '@/lib/files';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
 import FinishPicker, { type FinishLite } from '@/components/sales/FinishPicker';
+import QuotePromise from '@/components/sales/QuotePromise';
 import { type QuoteRow, APPROVAL, QUOTE_STATE, QUOTE_TYPE, money, rpcError, useSalesSettings, when } from '@/lib/sales';
 
 interface Product { id: string; name: string; code: string | null; legacy_code: string | null; mrp: number | null; image_path: string | null; brand_id: string | null }
@@ -281,6 +282,8 @@ export default function QuotePage() {
             {limit != null && <p className="mt-2 text-xs text-ms-muted">Your discount limit: {limit}%. Above it, the quote needs approval.</p>}
             {dirty && <p className="mt-2 text-xs font-semibold text-ms-warn">Unsaved changes</p>}
           </Card>
+
+          {quote.number && !isSelection && quote.state !== 'cancelled' && <QuotePromise quoteId={quote.id} open={quote.state === 'draft' || quote.state === 'sent'} />}
 
           {quote.state === 'draft' && quote.approval_status !== 'not_needed' && (
             <Card title={pricing && pricing !== 'discount' ? 'Approval (pricing)' : 'Discount approval'}>

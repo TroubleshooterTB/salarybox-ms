@@ -11,6 +11,7 @@ import useStore from '@/store';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import ContactButtons from '@/components/sales/ContactButtons';
 import GateChips from '@/components/orders/GateChips';
+import { DelaysToSend } from '@/components/production/PlanCards';
 import { type OrderRow, orderRef } from '@/lib/orders';
 import {
   type LeadRow, type QuoteRow, APPROVAL, QUOTE_TYPE, TEMP_TONE, isOverdue, money, moneyShort,
@@ -83,6 +84,7 @@ export default function MyDay() {
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
       {!d ? <p className="text-sm text-ms-muted">Loading…</p> : (
         <div className="space-y-5">
+          {me && <DelaysToSend me={me} />}
           {d.inboxReview > 0 && (
             <Notice tone="warn">
               <Link href="/sales/inbox" className="font-semibold hover:underline">

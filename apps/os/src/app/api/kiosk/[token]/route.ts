@@ -21,7 +21,7 @@ const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(0
 const badgeOf = (req: NextRequest) => (req.headers.get('x-badge') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
 
 // Database messages that are safe to show on the floor; anything else becomes a general message.
-const SAFE = /^(Waiting for|Only|Badge not recognised|Too many|Pick|Say|This job card|You are not|File not found|Upload a photo|Files can be|This tablet|Enter|Pieces)/;
+const SAFE = /^(Waiting for|Only|Badge not recognised|Too many|Pick|Say|This job card|You are not|File not found|Upload a photo|Files can be|This tablet|This machine|Enter|Pieces)/;
 function dbError(e: { message?: string } | null) {
   const m = (e?.message || '').replace(/^.*?ERROR:\s*/, '');
   return SAFE.test(m) ? m : 'Something went wrong. Please try again, or tell the supervisor.';
@@ -75,9 +75,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
 
   if (!['start', 'stop', 'material', 'problem'].includes(action)) return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
   const card = str(body.card_id, 40);
+  const machine = str(body.machine_id, 40);
   const num = (v: unknown) => ((typeof v === 'number' || typeof v === 'string') && String(v).trim() !== '' && Number.isFinite(Number(v)) ? String(Number(v)) : null);
   const p = {
-    card_id: UUID.test(card) ? card : null, pieces: num(body.pieces), qty: num(body.qty), unit: str(body.unit, 20) || null,
+    card_id: UUID.test(card) ? card : null, machine_id: UUID.test(machine) ? machine : null, pieces: num(body.pieces), qty: num(body.qty), unit: str(body.unit, 20) || null,
     description: str(body.description, 300) || null, kind: str(body.kind, 20) || null, note: str(body.note, 500) || null,
   };
   const { data, error } = await db.rpc('os_kiosk_act', { p_token: token, p_badge: badge, p_action: action, p });
