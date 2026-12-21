@@ -21,7 +21,7 @@ interface MSet { qty: string; note: string; choices: Record<string, string> }
 interface Line {
   key: string; line_kind: 'product' | 'section' | 'note'; product: Product | null; description: string; qty: string;
   unit_mrp: string; discount_pct: string; option_group: string; customisation_note: string; placement: string;
-  sets: MSet[]; open: boolean; dbId?: string;
+  sets: MSet[]; open: boolean; dbId?: string; cost_sheet_id?: string | null; costing_request_id?: string | null;
 }
 interface Approval { id: string; status: string; requested_pct: number; request_note: string | null; decision_note: string | null; decided_at: string | null; created_at: string }
 
@@ -76,7 +76,7 @@ export default function QuotePage() {
     setApprovals((ap.data as Approval[]) || []);
     setLimit(lim.data != null ? Number(lim.data) : null);
 
-    type DbLine = { id: string; line_kind: Line['line_kind']; product: Product | null; description: string | null; qty: number; unit_mrp: number | null; discount_pct: number; option_group: string | null; customisation_note: string | null; placement: string | null };
+    type DbLine = { id: string; line_kind: Line['line_kind']; product: Product | null; description: string | null; qty: number; unit_mrp: number | null; discount_pct: number; option_group: string | null; customisation_note: string | null; placement: string | null; cost_sheet_id: string | null; costing_request_id: string | null };
     const dbLines = (ln.data as DbLine[]) || [];
     const ids = dbLines.map((l) => l.id);
     const setsRes = ids.length
@@ -95,6 +95,7 @@ export default function QuotePage() {
       qty: String(Number(l.qty)), unit_mrp: l.unit_mrp != null ? String(Number(l.unit_mrp)) : '',
       discount_pct: String(Number(l.discount_pct)), option_group: l.option_group || '',
       customisation_note: l.customisation_note || '', placement: l.placement || '', open: false, dbId: l.id,
+      cost_sheet_id: l.cost_sheet_id, costing_request_id: l.costing_request_id,
       sets: sets.filter((s) => s.line_id === l.id).map((s) => ({
         qty: String(Number(s.qty)), note: s.note || '',
         choices: Object.fromEntries(s.choices.map((c) => [c.slot_key, c.finish_option_id])),
@@ -158,6 +159,7 @@ export default function QuotePage() {
       line_kind: l.line_kind, product_id: l.product?.id || null, description: l.description, qty: l.qty,
       unit_mrp: l.unit_mrp, discount_pct: l.discount_pct, option_group: l.option_group,
       customisation_note: l.customisation_note, placement: l.placement,
+      cost_sheet_id: l.cost_sheet_id || null, costing_request_id: l.costing_request_id || null,
       sets: l.sets.map((s) => ({ qty: s.qty, note: s.note, choices: s.choices })),
     })),
   });
@@ -203,6 +205,7 @@ export default function QuotePage() {
   if (notFound) return <Notice>This quote doesn&apos;t exist or you can&apos;t see it.</Notice>;
   if (!quote) return <p className="text-sm text-ms-muted">Loading…</p>;
 
+  const pricing = (quote.approval_reason as string | null) || null;
   const statusTone = quote.approval_status === 'approved' || quote.approval_status === 'not_needed' ? 'ok'
     : quote.approval_status === 'rejected' ? 'bad' : 'warn';
 
@@ -221,6 +224,7 @@ export default function QuotePage() {
           quote.salesperson_name, `Valid till ${when(quote.valid_until, false)}`].filter(Boolean).join(' · ')}
         actions={<>
           <Link href={`/sales/quotes/${id}/print`} target="_blank"><Button variant="ghost">Print / PDF</Button></Link>
+          {editable && <Link href={`/sales/costing/new?quote=${id}`}><Button variant="ghost">Request costing</Button></Link>}
           {editable && <Button variant="ghost" onClick={() => save()} disabled={busy || !dirty}>{dirty ? 'Save' : 'Saved'}</Button>}
           {matEditable && <Button variant="ghost" onClick={saveMaterials} disabled={busy || !dirty}>{dirty ? 'Save materials' : 'Materials saved'}</Button>}
           {orderId && <Link href={`/orders/${orderId}`}><Button variant="accent">Order {String(quote.order_ref || '')}</Button></Link>}
@@ -279,10 +283,10 @@ export default function QuotePage() {
           </Card>
 
           {quote.state === 'draft' && quote.approval_status !== 'not_needed' && (
-            <Card title="Discount approval">
+            <Card title={pricing && pricing !== 'discount' ? 'Approval (pricing)' : 'Discount approval'}>
               {quote.approval_status === 'pending' ? (
                 <>
-                  <p className="text-sm">Waiting for approval of {quote.max_line_discount}%. Editing is locked meanwhile.</p>
+                  <p className="text-sm">{pricing === 'pricing' ? 'Waiting for the GM / MD to approve the prices.' : `Waiting for approval of ${quote.max_line_discount}%.`} Editing is locked meanwhile.</p>
                   <Button size="sm" variant="ghost" className="mt-2" disabled={busy}
                     onClick={async () => { if (await rpc('os_quote_withdraw_approval', { p_quote: id }, 'Request withdrawn.')) load(); }}>Withdraw request</Button>
                 </>
@@ -290,7 +294,10 @@ export default function QuotePage() {
                 <p className="text-sm text-ms-ok">Approved up to {quote.approved_discount_pct}%. You can send it.</p>
               ) : (
                 <>
-                  <p className="mb-2 text-sm">{quote.approval_status === 'rejected' ? 'Declined. Lower the discount, or ask again with a reason.' : `A line has ${quote.max_line_discount}% off, above your limit.`}</p>
+                  <p className="mb-2 text-sm">{quote.approval_status === 'rejected' ? 'Declined. Change the price or discount, or ask again with a reason.'
+                    : pricing === 'pricing' ? 'Needs approval (pricing). The GM or MD must approve these prices before you send it.'
+                    : pricing === 'both' ? `A line has ${quote.max_line_discount}% off, above your limit, and the prices need GM / MD approval.`
+                    : `A line has ${quote.max_line_discount}% off, above your limit.`}</p>
                   <Input placeholder="Reason (repeat customer, project size…)" value={approvalNote} onChange={(e) => setApprovalNote(e.target.value)} />
                   <Button size="sm" className="mt-2" disabled={busy || dirty}
                     onClick={async () => { if (await rpc('os_quote_request_approval', { p_quote: id, p_note: approvalNote }, 'Sent for approval.')) { setApprovalNote(''); load(); } }}>
@@ -449,7 +456,8 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <div className="text-xs text-ms-muted">{l.product ? (l.product.code || l.product.legacy_code || 'Catalogue item') : 'Custom item'}</div>
+              <div className="text-xs text-ms-muted">{l.product ? (l.product.code || l.product.legacy_code || 'Catalogue item') : 'Custom item'}
+                {l.costing_request_id && <Link href={`/sales/costing/${l.costing_request_id}`} className="ml-2 font-semibold text-ms-ok hover:underline">Costed by Costing</Link>}</div>
               <textarea value={l.description} disabled={!editable} rows={2} onChange={(e) => onChange({ description: e.target.value })}
                 placeholder="Description and specification"
                 className="w-full resize-y rounded-ms border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold outline-none hover:border-ms-line focus:border-ms-ink disabled:opacity-100" />

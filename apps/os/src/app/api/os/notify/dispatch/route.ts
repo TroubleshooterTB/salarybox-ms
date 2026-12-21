@@ -39,10 +39,13 @@ async function handle(req: NextRequest) {
   const sweep = await db.rpc('os_sales_sweep');
   const inbox = await db.rpc('os_inbox_sweep');
   const kickoff = await db.rpc('os_kickoff_sweep');
+  // Costing: overdue requests escalate (owner + GM, then MD), approved rates and MRP changes take effect on their date.
+  const costing = await db.rpc('os_costing_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
     kickoff: kickoff.error ? { error: kickoff.error.message } : kickoff.data,
+    costing: costing.error ? { error: costing.error.message } : costing.data,
   };
 
   if (!pushReady() && !emailReady()) {

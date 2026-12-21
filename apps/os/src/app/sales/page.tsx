@@ -1,6 +1,7 @@
 'use client';
 
-// My day (sales): follow-ups due, new leads waiting for a first call, quotes waiting on approval or expiring.
+// My day (sales): follow-ups due, new leads waiting for a first call, quotes waiting on approval or expiring,
+// costing prices ready to use and questions from Costing.
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -17,7 +18,7 @@ import {
 
 interface Data {
   due: LeadRow[]; fresh: LeadRow[]; drafts: QuoteRow[]; expiring: QuoteRow[]; orders: OrderRow[];
-  approvals: number; inboxReview: number; drawings: { id: string; order_id: string; order_ref: string | null; contact_name: string | null; waiting_customer: number }[]; openCount: number; openValue: number; wonMonth: number;
+  approvals: number; inboxReview: number; costing: { id: string; number: string; title: string; status: string; unit_mrp: number | null; contact_name: string | null }[]; drawings: { id: string; order_id: string; order_ref: string | null; contact_name: string | null; waiting_customer: number }[]; openCount: number; openValue: number; wonMonth: number;
 }
 
 export default function MyDay() {
@@ -35,7 +36,7 @@ export default function MyDay() {
       const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
       const in3 = new Date(); in3.setDate(in3.getDate() + 3);
       const open = ['new', 'qualified', 'site_visit', 'quote_sent', 'negotiation'];
-      const [due, fresh, drafts, expiring, appr, openAgg, won, orders, inbox, drawings] = await Promise.all([
+      const [due, fresh, drafts, expiring, appr, openAgg, won, orders, inbox, drawings, costing] = await Promise.all([
         supabase.from('sales_lead_list').select('*').eq('owner_id', me).in('stage_code', open).is('deleted_at', null)
           .lte('next_followup_at', endToday.toISOString()).order('next_followup_at').limit(50),
         supabase.from('sales_lead_list').select('*').eq('owner_id', me).eq('stage_code', 'new').is('first_response_at', null)
@@ -55,6 +56,8 @@ export default function MyDay() {
           : Promise.resolve({ count: 0, error: null }),
         supabase.from('design_job_list').select('id, order_id, order_ref, contact_name, waiting_customer')
           .eq('salesperson_id', me).gt('waiting_customer', 0).limit(20),
+        supabase.from('costing_request_list').select('id, number, title, status, unit_mrp, contact_name, used_at')
+          .eq('requested_by', me).in('status', ['costed', 'approved', 'need_info']).is('used_at', null).order('updated_at', { ascending: false }).limit(20),
       ]);
       const err = [due, fresh, drafts, expiring, openAgg, won].find((r) => r.error)?.error;
       if (err) setError(err.message);
@@ -64,7 +67,7 @@ export default function MyDay() {
         drafts: (drafts.data as QuoteRow[]) || [], expiring: (expiring.data as QuoteRow[]) || [],
         orders: (orders.data as OrderRow[]) || [],
         approvals: ((appr.data as unknown[]) || []).length, inboxReview: inbox.count || 0,
-        drawings: (drawings.data as Data['drawings']) || [],
+        drawings: (drawings.data as Data['drawings']) || [], costing: (costing.data as Data['costing']) || [],
         openCount: (openAgg.data || []).length, openValue: sum(openAgg.data), wonMonth: sum(won.data),
       });
     })();
@@ -152,6 +155,25 @@ export default function MyDay() {
                 </ul>
               )}
             </Card>
+
+            {d.costing.length > 0 && (
+              <Card title={`Costing: prices ready and questions (${d.costing.length})`}>
+                <ul className="divide-y divide-ms-line">
+                  {d.costing.map((c) => (
+                    <li key={c.id} className="py-2.5">
+                      <Link href={`/sales/costing/${c.id}`} className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold">{c.number} · {c.title}</div>
+                          <div className="text-xs text-ms-muted">{c.contact_name || 'No lead'}</div>
+                        </div>
+                        {c.status === 'need_info' ? <Badge tone="warn">Costing asked you</Badge>
+                          : <Badge tone="ok">{money(c.unit_mrp)} · use in quote</Badge>}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
 
             <Card title="My quotes needing action">
               {d.drafts.length === 0 ? <Empty text="No drafts waiting on approval." /> : (

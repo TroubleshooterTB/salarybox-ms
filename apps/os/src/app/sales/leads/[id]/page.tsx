@@ -334,6 +334,7 @@ export default function LeadPage() {
               <>
                 <Button size="sm" variant="ghost" onClick={() => newQuote('selection')}>+ Selection</Button>
                 <Button size="sm" variant="ghost" onClick={() => newQuote('primary')}>+ Primary</Button>
+                <Link href={`/sales/costing/new?lead=${lead.id}`}><Button size="sm" variant="ghost">Request costing</Button></Link>
               </>
             )}>
             {quotes.length === 0 ? <p className="text-sm text-ms-muted">No quotes yet.</p> : (
