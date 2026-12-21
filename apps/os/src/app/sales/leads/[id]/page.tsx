@@ -304,7 +304,7 @@ export default function LeadPage() {
               </div>
               <div className="text-ms-muted">{email || lead.contact_email || 'No email'}</div>
               <div className="text-ms-muted">{lead.city || '—'}</div>
-              {lead.architect_name && <div className="text-ms-muted">Architect / ID: {lead.architect_name}</div>}
+              {lead.architect_name && <div className="text-ms-muted">Architect / interior designer: {lead.architect_name}</div>}
             </div>
             {phone && (
               <div className="mt-3 flex gap-2">

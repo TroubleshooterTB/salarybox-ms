@@ -45,7 +45,7 @@ export default function ChangeRequests({ orderId, lines, canRaise, frozen, onCha
           <li key={r.id} className="border-b border-ms-line pb-3 text-sm last:border-0 last:pb-0">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={r.status === 'open' ? 'warn' : r.status === 'approved' ? 'ok' : 'neutral'}>{CHANGE_STATUS[r.status]}</Badge>
-              {r.after_freeze && <Badge tone="bad">After freeze</Badge>}
+              {r.after_freeze && <Badge tone="bad">After final sign-off</Badge>}
               {r.line_description && <span className="text-xs text-ms-muted">{r.line_description}</span>}
             </div>
             <p className="mt-1">{r.description}</p>
@@ -61,7 +61,7 @@ export default function ChangeRequests({ orderId, lines, canRaise, frozen, onCha
       </ul>
       {canRaise && (
         <div className="mt-3 space-y-2 border-t border-ms-line pt-3">
-          <div className="text-xs font-semibold text-ms-muted">Raise a change{frozen ? ' (design is frozen: Operations will weigh the cost)' : ''}</div>
+          <div className="text-xs font-semibold text-ms-muted">Raise a change{frozen ? ' (design is signed off: Operations will weigh the cost)' : ''}</div>
           <Select value={line} onChange={(e) => setLine(e.target.value)}>
             <option value="">Whole order</option>
             {lines.map((l) => <option key={l.id} value={l.id}>{l.description}</option>)}

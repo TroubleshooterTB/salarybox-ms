@@ -77,7 +77,7 @@ export default function DesignJobPage() {
           {job.brand_code && <Badge>{job.brand_code}</Badge>}
           {job.reopened_count > 0 && <Badge tone="warn">Reopened ×{job.reopened_count}</Badge>}</span>}
         subtitle={[job.contact_name, job.site_city, job.salesperson_name && `Sales: ${job.salesperson_name}`,
-          `Designer: ${job.designer_name || 'none'}`, frozen ? `Frozen ${when(job.frozen_at)}` : dueLabel(job.due_at)].filter(Boolean).join(' · ')}
+          `Designer: ${job.designer_name || 'none'}`, frozen ? `Signed off ${when(job.frozen_at)}` : dueLabel(job.due_at)].filter(Boolean).join(' · ')}
         actions={access.can('sales.orders', 'view') && <Link href={`/orders/${job.order_id}`}><Button variant="ghost">Open order</Button></Link>} />
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       {info && <div className="mb-3"><Notice tone="ok">{info}</Notice></div>}
@@ -95,9 +95,9 @@ export default function DesignJobPage() {
         </div>
 
         <div className="space-y-4">
-          <Card title="Design freeze">
+          <Card title="Final design sign-off">
             {frozen ? (
-              <p className="text-sm text-ms-ok">Frozen {when(job.frozen_at)}{job.frozen_by_name ? ` by ${job.frozen_by_name}` : ''}. The factory works from the approved technical drawings. Any change now needs a change request.</p>
+              <p className="text-sm text-ms-ok">Signed off {when(job.frozen_at)}{job.frozen_by_name ? ` by ${job.frozen_by_name}` : ''}. The factory works from the approved technical drawings. Any change now needs a change request.</p>
             ) : (
               <>
                 {job.freeze_missing.length === 0 ? <p className="text-sm text-ms-ok">Everything is approved. Ready to freeze.</p> : (
@@ -107,11 +107,11 @@ export default function DesignJobPage() {
                 )}
                 {job.is_lead ? (
                   <Button className="mt-3 w-full" variant="accent" disabled={busy || job.freeze_missing.length > 0}
-                    onClick={() => confirm('Freeze this design? The order moves to production planning and drawings are locked.')
+                    onClick={() => confirm('Sign off the final design? The order moves to production planning and drawings are locked.')
                       && rpc('os_design_freeze', { p_job: job.id }, 'Design frozen. Production planning has been told.')}>
-                    Freeze design
+                    Sign off final design
                   </Button>
-                ) : <p className="mt-3 text-xs text-ms-muted">The Design Lead freezes the design once everything is approved.</p>}
+                ) : <p className="mt-3 text-xs text-ms-muted">The Design Lead signs off the final design once everything is approved.</p>}
               </>
             )}
           </Card>
@@ -156,7 +156,7 @@ function LineCard({ job, line: l, outputs, swatches, busy, onRpc, onReload, setI
         <div className="mt-3 space-y-2">
           {l.material_sets.map((s, i) => (
             <div key={i}>
-              <div className="text-[11px] font-bold uppercase tracking-wide text-ms-muted">Materials{l.material_sets.length > 1 ? ` · set ${i + 1} (${Number(s.qty)} pcs)` : ''}</div>
+              <div className="text-[11px] font-bold uppercase tracking-wide text-ms-muted">{l.material_sets.length > 1 ? `Finish choice ${i + 1} — ${Number(s.qty)} piece${Number(s.qty) === 1 ? '' : 's'}` : 'Materials'}</div>
               <div className="mt-1 flex flex-wrap gap-2">
                 {s.choices.map((c) => (
                   <div key={c.slot} className="flex items-center gap-1.5 rounded-ms border border-ms-line px-1.5 py-1 text-xs">
@@ -198,10 +198,10 @@ function LineCard({ job, line: l, outputs, swatches, busy, onRpc, onReload, setI
 
       {job.is_lead && job.status !== 'frozen' && (
         <div className="mt-3 flex flex-wrap gap-4 border-t border-ms-line pt-3 text-sm">
-          <Toggle checked={l.needs_customer_drawing} disabled={busy} label="Needs customer drawing"
-            onChange={(v) => onRpc('os_design_line_set', { p_job: job.id, p_line: l.order_line_id, p_customer: v, p_technical: l.needs_technical_drawing, p_note: l.note }, 'Saved.')} />
-          <Toggle checked={l.needs_technical_drawing} disabled={busy} label="Needs technical drawing"
-            onChange={(v) => onRpc('os_design_line_set', { p_job: job.id, p_line: l.order_line_id, p_customer: l.needs_customer_drawing, p_technical: v, p_note: l.note }, 'Saved.')} />
+          <label className="flex items-center gap-2 text-sm"><Toggle checked={l.needs_customer_drawing} disabled={busy} label="Needs customer drawing"
+            onChange={(v) => onRpc('os_design_line_set', { p_job: job.id, p_line: l.order_line_id, p_customer: v, p_technical: l.needs_technical_drawing, p_note: l.note }, 'Saved.')} /> Needs customer drawing</label>
+          <label className="flex items-center gap-2 text-sm"><Toggle checked={l.needs_technical_drawing} disabled={busy} label="Needs technical drawing"
+            onChange={(v) => onRpc('os_design_line_set', { p_job: job.id, p_line: l.order_line_id, p_customer: l.needs_customer_drawing, p_technical: v, p_note: l.note }, 'Saved.')} /> Needs technical drawing</label>
         </div>
       )}
     </Card>

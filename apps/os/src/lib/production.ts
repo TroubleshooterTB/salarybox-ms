@@ -87,7 +87,7 @@ export interface NpdSignoff {
 }
 
 export const BOM_STATUS: Record<string, string> = {
-  none: 'No BOM', draft: 'To check', checked: 'Checked', locked: 'Locked', superseded: 'Replaced',
+  none: 'No materials list', draft: 'To check', checked: 'Checked', locked: 'Locked', superseded: 'Replaced',
 };
 export const BOM_TONE: Record<string, 'neutral' | 'ok' | 'warn' | 'bad' | 'accent'> = {
   none: 'neutral', draft: 'warn', checked: 'accent', locked: 'ok', superseded: 'neutral',

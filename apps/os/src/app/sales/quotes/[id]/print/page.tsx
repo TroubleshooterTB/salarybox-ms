@@ -204,7 +204,7 @@ export default function PrintQuote() {
                         <div className="mt-0.5 text-[10px] text-neutral-600">
                           {lsets.map((s, i) => (
                             <div key={s.id}>
-                              {lsets.length > 1 ? `Set ${i + 1} (${Number(s.qty)} pcs): ` : 'Materials: '}
+                              {lsets.length > 1 ? `Finish choice ${i + 1} (${Number(s.qty)} piece${Number(s.qty) === 1 ? '' : 's'}): ` : 'Materials: '}
                               {s.choices.sort((a, b) => (slotSort[a.slot_key] || 0) - (slotSort[b.slot_key] || 0))
                                 .map((c) => `${slotName[c.slot_key] || c.slot_key} ${c.finish?.name || ''}`).join(' · ')}
                             </div>
@@ -267,7 +267,7 @@ export default function PrintQuote() {
             <div>
               <div className="text-[10px] uppercase tracking-wider text-neutral-500">Material selection</div>
               <div className="text-base font-bold">{line.description || line.product?.name}</div>
-              <div className="text-neutral-600">{of > 1 ? `Set ${n} of ${of} · ` : ''}{Number(set.qty)} pcs{line.placement ? ` · ${line.placement}` : ''}</div>
+              <div className="text-neutral-600">{of > 1 ? `Finish choice ${n} — ` : ''}{Number(set.qty)} piece{Number(set.qty) === 1 ? '' : 's'}{line.placement ? ` · ${line.placement}` : ''}</div>
             </div>
             <div className="text-right text-[10px] text-neutral-600">
               <div>{q.number || q.legacy_number}</div><div>{q.contact_name}</div><div>{q.salesperson_name}</div>
@@ -302,7 +302,7 @@ export default function PrintQuote() {
           </div>
         </div>
       ))}
-      <div className="no-print text-center text-xs text-ms-muted">{QUOTE_TYPE[q.quote_type || ''] || 'Quote'} · {materialPages.length} material page(s)</div>
+      <div className="no-print text-center text-xs text-ms-muted">{QUOTE_TYPE[q.quote_type || ''] || 'Quote'} · {materialPages.length} finish choice page{materialPages.length === 1 ? '' : 's'}</div>
     </div>
   );
 }

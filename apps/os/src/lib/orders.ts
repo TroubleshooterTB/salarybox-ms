@@ -42,7 +42,7 @@ export interface Gate {
 }
 
 export const ORDER_STATUS: Record<string, string> = {
-  booked: 'Waiting for kickoff', released: 'Released', in_design: 'In design', in_production: 'In production',
+  booked: 'Waiting for start-up checks', released: 'Released', in_design: 'In design', in_production: 'In production',
   ready: 'Ready', dispatched: 'Dispatched', delivered: 'Delivered', closed: 'Closed', cancelled: 'Cancelled',
 };
 export const STATUS_TONE: Record<string, 'neutral' | 'ok' | 'warn' | 'bad' | 'accent'> = {

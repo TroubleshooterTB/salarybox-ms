@@ -40,7 +40,7 @@ export default function MyTasksPage() {
 
   return (
     <>
-      <PageHeader title="My tasks" subtitle="Kickoff work for released orders. Mark each task done when it is, so Operations sees the order move." />
+      <PageHeader title="My tasks" subtitle="Start-up work for orders that have started. Mark each task done when it is, so Operations sees the order move." />
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Stat label="Mine, open" value={lists.mine.length} />
         <Stat label="Overdue" value={lists.mine.filter((r) => r.overdue).length} />
@@ -62,7 +62,7 @@ export default function MyTasksPage() {
       </div>
       {msg && <div className="mb-3"><Notice tone="ok">{msg}</Notice></div>}
       {!loaded ? <p className="text-sm text-ms-muted">Loading…</p> : shown.length === 0 ? (
-        <Notice>{tab === 'mine' ? 'Nothing waiting on you. New tasks arrive here when an order is released or its design is frozen.' : 'Nothing here.'}</Notice>
+        <Notice>{tab === 'mine' ? 'Nothing waiting on you. New tasks arrive here when an order is released or its final design is signed off.' : 'Nothing here.'}</Notice>
       ) : (
         <ul className="space-y-2">
           {shown.map((t) => <TaskItem key={t.id} t={t} showOrder onChanged={(m) => { setMsg(m); load(); }} />)}

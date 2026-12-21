@@ -11,7 +11,7 @@ interface Perm { role_template_id: string; module_code: string; action: Action; 
 
 const USER_TYPES = [
   ['staff', 'Staff'], ['partner_owner', 'Partner owner'], ['partner_staff', 'Partner staff'],
-  ['architect', 'Architect / ID'], ['external', 'External (e.g. CA)'],
+  ['architect', 'Architect / interior designer'], ['external', 'External (e.g. CA)'],
 ];
 
 export default function RolesPage() {

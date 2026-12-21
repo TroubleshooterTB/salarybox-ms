@@ -163,7 +163,7 @@ function VendorItems({ vendorId, canEdit }: { vendorId: string; canEdit: boolean
             <Field label="Agreed rate before GST" hint="Per stock unit"><Input type="number" min="0" step="any" value={String(edit.rate)} onChange={(e) => setEdit({ ...edit, rate: e.target.value })} /></Field>
             <Field label="Smallest order"><Input type="number" min="0" step="any" value={String(edit.min_qty)} onChange={(e) => setEdit({ ...edit, min_qty: e.target.value })} /></Field>
             <Field label="Delivery time (days)"><Input type="number" min="0" value={String(edit.lead_days)} onChange={(e) => setEdit({ ...edit, lead_days: e.target.value })} /></Field>
-            <div className="flex items-end pb-2"><Toggle checked={!!edit.preferred} onChange={(v) => setEdit({ ...edit, preferred: v })} label="Buy from them first" /></div>
+            <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><Toggle checked={!!edit.preferred} onChange={(v) => setEdit({ ...edit, preferred: v })} label="Buy from them first" /> Buy from them first</label></div>
           </div>
           <p className="mt-2 text-xs text-ms-muted">A new agreed rate for the first-choice vendor is sent to Costing to approve as the material rate.</p>
           {error && <div className="mt-2"><Notice tone="bad">{error}</Notice></div>}

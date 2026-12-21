@@ -50,7 +50,7 @@ export default function Attachments({ entityType, entityId, canAdd, canRemove, t
       <input ref={input} type="file" multiple className="hidden" accept="image/*,application/pdf,.dwg,.xlsx,.xls,.docx,.doc"
         onChange={(e) => onFiles(e.target.files)} />
       {error && <div className="mb-2"><Notice tone="bad">{error}</Notice></div>}
-      {rows.length === 0 ? <p className="text-sm text-ms-muted">{emptyText || 'No files yet. Add photos, drawings or the customer\u2019s PO.'}</p> : (
+      {rows.length === 0 ? <p className="text-sm text-ms-muted">{emptyText || 'No files yet. Add photos, drawings or the customer\u2019s purchase order.'}</p> : (
         <ul className="divide-y divide-ms-line">
           {rows.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-2 py-2">

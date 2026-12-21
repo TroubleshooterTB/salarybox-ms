@@ -112,12 +112,12 @@ export default function BomPage() {
   };
 
   const redraft = () => {
-    if (!confirm('Throw away this draft and rebuild it from the cost sheet and material sets?')) return;
+    if (!confirm('Throw away this draft and rebuild it from the cost sheet and finish choices?')) return;
     run(async () => supabase.rpc('os_bom_redraft', { p_bom: id }), 'Rebuilt from the cost sheet.');
   };
   const check = () => run(async () => supabase.rpc('os_bom_check', { p_bom: id, p_note: checkNote || null }), 'Checked.');
   const reopen = async () => {
-    const reason = prompt('Why does this locked BOM need to change?');
+    const reason = prompt('Why does this locked materials list need to change?');
     if (!reason) return;
     setBusy(true);
     const { data, error } = await supabase.rpc('os_bom_reopen', { p_bom: id, p_reason: reason });
@@ -140,7 +140,7 @@ export default function BomPage() {
   }, [shown, bom?.line_qty]);
 
   if (!loaded) return <p className="text-sm text-ms-muted">Loading…</p>;
-  if (!bom) return <Notice tone="bad">This BOM is not current any more, or you cannot see production planning.</Notice>;
+  if (!bom) return <Notice tone="bad">This materials list is not current any more, or you cannot see production planning.</Notice>;
 
   const patch = (key: string, p: Partial<LineDraft>) => setDl((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)));
   const addLine = (label: string | null, setQty: number, kind: 'material' | 'bought') => {
@@ -165,8 +165,8 @@ export default function BomPage() {
       <div className="mb-2 text-sm"><Link href={`/production/orders/${bom.order_id}`} className="text-ms-muted hover:text-ms-ink">← {[bom.order_number, bom.order_kind === 'prototype' ? 'Prototype' : bom.contact_name].filter(Boolean).join(' · ')}</Link></div>
       <PageHeader
         title={<>{bom.line_qty} × {bom.product_name || bom.line_description || 'Line'}</>}
-        subtitle={[bom.product_code, dimsText(bom.line_dims), bom.sheet_name ? `from sheet ${bom.sheet_name}${bom.sheet_type ? ' (' + bom.sheet_type + ')' : ''}` : 'no cost sheet found',
-          bom.route_template_name && 'route template: ' + bom.route_template_name].filter(Boolean).join(' · ')}
+        subtitle={[bom.product_code, dimsText(bom.line_dims), bom.sheet_name ? `from cost sheet ${bom.sheet_name}${bom.sheet_type ? ' (' + bom.sheet_type + ')' : ''}` : 'no cost sheet found',
+          bom.route_template_name && 'making steps from: ' + bom.route_template_name].filter(Boolean).join(' · ')}
         actions={<div className="flex flex-wrap items-center gap-2">
           <Badge tone={BOM_TONE[bom.status]}>{BOM_STATUS[bom.status]} · v{bom.version}</Badge>
           {canEdit && !editing && <Button variant="ghost" size="sm" onClick={startEdit}>Edit</Button>}
@@ -186,7 +186,7 @@ export default function BomPage() {
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <div className="space-y-5">
           {groups.map((g) => (
-            <Card key={g.label || 'all'} title={g.label ? `${g.label} · ${g.qty} unit${g.qty === 1 ? '' : 's'}` : `All ${g.qty} unit${g.qty === 1 ? '' : 's'}`}
+            <Card key={g.label || 'all'} title={g.label ? (/piece/.test(g.label) ? g.label : `${g.label} — ${g.qty} piece${g.qty === 1 ? '' : 's'}`) : `All ${g.qty} piece${g.qty === 1 ? '' : 's'}`}
               actions={editing ? <div className="flex gap-1">
                 <Button size="sm" variant="ghost" onClick={() => addLine(g.label, g.qty, 'material')}>+ Material</Button>
                 <Button size="sm" variant="ghost" onClick={() => addLine(g.label, g.qty, 'bought')}>+ Bought item</Button>
@@ -219,7 +219,7 @@ export default function BomPage() {
                         {!editing && l.kind !== 'shade' && (
                           <div className="text-right text-sm">
                             <div className="font-semibold">{qty(l.total_qty, l.unit)}</div>
-                            {l.qty_per_unit != null && <div className="text-xs text-ms-muted">{qty(l.qty_per_unit)} each{l.wastage_pct ? ` + ${l.wastage_pct}%` : ''} × {l.set_qty}</div>}
+                            {l.qty_per_unit != null && <div className="text-xs text-ms-muted">{qty(l.qty_per_unit)} each{l.wastage_pct ? ` + ${l.wastage_pct}% waste` : ''} × {l.set_qty}</div>}
                           </div>
                         )}
                       </li>
@@ -230,7 +230,7 @@ export default function BomPage() {
             </Card>
           ))}
 
-          <Card title="Route">
+          <Card title="Making steps">
             {editing ? (
               <div className="space-y-2">
                 {ds.map((s, i) => (
@@ -264,7 +264,7 @@ export default function BomPage() {
                   {centres.filter((c) => c.is_active).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </Select>
               </div>
-            ) : steps.length === 0 ? <p className="text-sm text-ms-muted">No route steps yet.</p> : (
+            ) : steps.length === 0 ? <p className="text-sm text-ms-muted">No making steps yet.</p> : (
               <ol className="space-y-2">
                 {steps.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center gap-2 text-sm">
@@ -293,7 +293,7 @@ export default function BomPage() {
         <div className="space-y-5">
           {current && bom.status === 'draft' && bom.can_edit && !editing && (
             <Card title="Check">
-              <p className="mb-3 text-sm text-ms-muted">Quantities, shades and route are right for the floor and for purchase.</p>
+              <p className="mb-3 text-sm text-ms-muted">Quantities, shades and making steps are right for the floor and for purchase.</p>
               <Field label="Note (optional)"><Input value={checkNote} onChange={(e) => setCheckNote(e.target.value)} /></Field>
               <Button className="mt-3" onClick={check} disabled={busy}>Mark checked</Button>
             </Card>

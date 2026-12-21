@@ -41,7 +41,7 @@ export default function WorkCentresPage() {
     const { error } = await supabase.rpc('os_work_centre_save', { p: { ...draft, sort: draft.sort } });
     setBusy(false);
     if (error) { setMsg({ tone: 'bad', text: rpcError(error) }); return; }
-    setMsg({ tone: 'ok', text: 'Saved. New BOMs use it; BOMs already drafted keep their steps.' });
+    setMsg({ tone: 'ok', text: 'Saved. New materials lists use it; lists already drafted keep their steps.' });
     setDraft(null);
     load();
   };
@@ -53,7 +53,7 @@ export default function WorkCentresPage() {
 
   return (
     <>
-      <PageHeader title="Work centres" subtitle="Processes in route order. The mode is the default for new route steps; each order's route can still differ."
+      <PageHeader title="Work centres" subtitle="Processes in the order they happen. The mode is the default for new making steps; each order's steps can still differ."
         actions={canEdit && !draft ? <Button onClick={() => setDraft(blank)}>Add a work centre</Button> : undefined} />
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       {draft && (
@@ -74,9 +74,9 @@ export default function WorkCentresPage() {
                 </Select>
               </Field>
               <Field label="Process"><Input value={draft.process} onChange={(e) => setDraft({ ...draft, process: e.target.value })} /></Field>
-              <Field label="Order in the route" hint="Lower comes first"><Input type="number" value={draft.sort} onChange={(e) => setDraft({ ...draft, sort: e.target.value })} /></Field>
+              <Field label="Position in the making steps" hint="Lower comes first"><Input type="number" value={draft.sort} onChange={(e) => setDraft({ ...draft, sort: e.target.value })} /></Field>
               <div className="sm:col-span-2"><Field label="Notes"><Input value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></Field></div>
-              {draft.id && <div className="pt-6"><Toggle checked={draft.is_active} onChange={(v) => setDraft({ ...draft, is_active: v })} label="In use" /></div>}
+              {draft.id && <div className="pt-6"><label className="flex items-center gap-2 text-sm"><Toggle checked={draft.is_active} onChange={(v) => setDraft({ ...draft, is_active: v })} label="In use" /> In use</label></div>}
             </div>
             <div className="mt-4 flex gap-2">
               <Button onClick={save} disabled={busy}>Save</Button>

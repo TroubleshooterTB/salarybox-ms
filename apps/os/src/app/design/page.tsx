@@ -39,16 +39,16 @@ export default function DesignJobsPage() {
 
   const s = q.trim().toLowerCase();
   const shown = lists[tab].filter((r) => !s || [r.order_ref, r.contact_name, r.site_city, r.designer_name].some((x) => x?.toLowerCase().includes(s)));
-  const tabs: [Tab, string][] = [['mine', 'Mine'], ['open', 'All open'], ['customer', 'With the customer'], ['freeze', 'Ready to freeze'], ['frozen', 'Frozen']];
+  const tabs: [Tab, string][] = [['mine', 'Mine'], ['open', 'All open'], ['customer', 'With the customer'], ['freeze', 'Ready for final sign-off'], ['frozen', 'Signed off']];
 
   return (
     <>
-      <PageHeader title="Design jobs" subtitle="Custom lines from released orders. Drawings go to the customer, technical drawings to the Design Lead, then freeze." />
+      <PageHeader title="Design jobs" subtitle="Custom lines from released orders. Drawings go to the customer, technical drawings to the Design Lead, then the final design sign-off." />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Mine, open" value={lists.mine.length} />
         <Stat label="Overdue" value={(lead ? active : lists.mine).filter((r) => r.overdue).length} />
         <Stat label="With the customer" value={lists.customer.length} />
-        <Stat label={lead ? 'Technical drawings to approve' : 'Ready to freeze'} value={lead ? active.reduce((n, r) => n + r.waiting_lead, 0) : lists.freeze.length} />
+        <Stat label={lead ? 'Technical drawings to approve' : 'Ready for final sign-off'} value={lead ? active.reduce((n, r) => n + r.waiting_lead, 0) : lists.freeze.length} />
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {tabs.map(([k, label]) => (

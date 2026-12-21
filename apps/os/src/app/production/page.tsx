@@ -42,12 +42,12 @@ export default function ProductionPage() {
 
   return (
     <>
-      <PageHeader title="BOMs and routes"
-        subtitle="Every released order gets a draft bill of materials and route per line, from its cost sheet and material sets. Check them; design freeze (or a lock for standard orders) locks them." />
+      <PageHeader title="Materials and making steps"
+        subtitle="Every order that starts gets a draft materials list and making steps for each item, from its cost sheet and finish choices. Check them; the final design sign-off (or a lock for standard orders) locks them." />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Orders to check" value={lists.check.length} note={lists.check.filter((r) => r.check_assigned_to === me).length + ' on you'} />
         <Stat label="Overdue checks" value={overdue} />
-        <Stat label="Lines with issues" value={rows.reduce((n, r) => n + r.issue_count, 0)} />
+        <Stat label="Items with problems" value={rows.reduce((n, r) => n + r.issue_count, 0)} />
         <Stat label="Locked orders" value={lists.locked.length} />
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -76,9 +76,9 @@ export default function ProductionPage() {
                     <Badge tone={BOM_TONE[o.bom_status]}>{BOM_STATUS[o.bom_status]}</Badge>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                    <span>{o.bom_count} line{o.bom_count === 1 ? '' : 's'}</span>
+                    <span>{o.bom_count} item{o.bom_count === 1 ? '' : 's'}</span>
                     {o.draft_count > 0 && <span className="text-ms-warn">{o.draft_count} to check</span>}
-                    {o.issue_count > 0 && <span className="font-semibold text-ms-bad">{o.issue_count} with issues</span>}
+                    {o.issue_count > 0 && <span className="font-semibold text-ms-bad">{o.issue_count} with problems</span>}
                     {o.draft_count > 0 && <span className={late ? 'font-semibold text-ms-bad' : 'text-ms-muted'}>{dueLabel(o.check_due_at)}</span>}
                     {o.check_assigned_to === me && o.draft_count > 0 && <span className="font-semibold">On you</span>}
                   </div>

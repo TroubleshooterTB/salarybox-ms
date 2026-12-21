@@ -43,7 +43,7 @@ export default function Kickoff() {
 
   return (
     <>
-      <PageHeader title="Kickoff" subtitle="Booked orders wait here until the advance, client PO, materials and site details are all done."
+      <PageHeader title="Order start-up" subtitle="Booked orders wait here until the advance, client PO, materials and site details are all done."
         actions={
           <Select value={who} onChange={(e) => setWho(e.target.value as 'mine' | 'all')} className="w-auto">
             <option value="mine">My orders</option><option value="all">Everyone I can see</option>

@@ -196,7 +196,7 @@ export default function MyDay() {
             </Card>
 
             {(d.orders.length > 0 || access.can('sales.orders', 'view')) && (
-              <Card title={`My orders waiting for kickoff (${d.orders.length})`}>
+              <Card title={`My orders waiting for start-up checks (${d.orders.length})`}>
                 {d.orders.length === 0 ? <Empty text="No booked orders waiting." /> : (
                   <ul className="divide-y divide-ms-line">
                     {d.orders.map((o) => (

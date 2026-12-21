@@ -3,9 +3,9 @@
 import WorkspaceShell, { type NavItem } from '@/components/os/WorkspaceShell';
 
 const NAV: NavItem[] = [
-  { href: '/production', label: 'BOMs and routes', module: 'production', exact: true },
+  { href: '/production', label: 'Materials and making steps', module: 'production', exact: true },
   { href: '/production/work-centres', label: 'Work centres', module: 'production' },
-  { href: '/production/templates', label: 'Route templates', module: 'production' },
+  { href: '/production/templates', label: 'Making-step templates', module: 'production' },
   { href: '/orders/tasks', label: 'My tasks' },
 ];
 

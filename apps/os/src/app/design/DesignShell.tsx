@@ -5,7 +5,7 @@ import WorkspaceShell, { type NavItem } from '@/components/os/WorkspaceShell';
 const NAV: NavItem[] = [
   { href: '/design', label: 'Design jobs', module: 'design', exact: true },
   { href: '/design/team', label: 'Team board', module: 'design', action: 'approve' },
-  { href: '/design/npd', label: 'New products', module: 'design' },
+  { href: '/design/npd', label: 'New product ideas', module: 'design' },
   { href: '/orders/tasks', label: 'My tasks' },
 ];
 

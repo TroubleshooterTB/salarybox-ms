@@ -107,20 +107,20 @@ export default function OrderPage() {
   return (
     <>
       <div className="mb-2 text-xs text-ms-muted">
-        <Link href={booked ? '/orders' : '/orders/all'} className="hover:underline">{booked ? 'Kickoff' : 'All orders'}</Link>
+        <Link href={booked ? '/orders' : '/orders/all'} className="hover:underline">{booked ? 'Order start-up' : 'All orders'}</Link>
         {o.lead_id && <> / <Link href={`/sales/leads/${o.lead_id}`} className="hover:underline">{o.contact_name || o.lead_title}</Link></>}
       </div>
       <PageHeader
         title={<span className="flex flex-wrap items-center gap-2">{orderRef(o)}
           <Badge tone={STATUS_TONE[o.status]}>{ORDER_STATUS[o.status] || o.status}</Badge>
-          {o.release_override && <Badge tone="warn">Released with checks open</Badge>}
+          {o.release_override && <Badge tone="warn">Started before all checks were done</Badge>}
           {o.brand_code && <Badge>{o.brand_code}</Badge>}
           {o.order_kind === 'prototype' && <Badge tone="accent">Prototype</Badge>}
-          {o.bom_status && o.bom_status !== 'none' && <Badge tone={BOM_TONE[o.bom_status]}>BOM: {BOM_STATUS[o.bom_status]}</Badge>}</span>}
+          {o.bom_status && o.bom_status !== 'none' && <Badge tone={BOM_TONE[o.bom_status]}>Materials list: {BOM_STATUS[o.bom_status]}</Badge>}</span>}
         subtitle={[o.contact_name, o.site_city, settings.segmentName(o.segment_code), o.salesperson_name,
           `Booked ${when(o.order_date, false)}`].filter(Boolean).join(' · ')}
         actions={<div className="flex flex-wrap gap-2">
-          {o.bom_status && o.bom_status !== 'none' && access.can('production', 'view') && <Link href={`/production/orders/${o.id}`}><Button variant="ghost">BOM and route</Button></Link>}
+          {o.bom_status && o.bom_status !== 'none' && access.can('production', 'view') && <Link href={`/production/orders/${o.id}`}><Button variant="ghost">Materials and making steps</Button></Link>}
           {o.quote_id && <Link href={`/sales/quotes/${o.quote_id}`}><Button variant="ghost">Quote {o.quote_ref}</Button></Link>}
         </div>} />
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
@@ -136,7 +136,7 @@ export default function OrderPage() {
           )}
 
           {live && gate && (
-            <Fold folded={!booked} title={`Kickoff checks${gate.all_ok ? ' · all done' : ` · ${gate.open} open`} (payments, PO, materials, site)`}>
+            <Fold folded={!booked} title={`Start-up checks${gate.all_ok ? ' · all done' : ` · ${gate.open} open`} (advance, customer's purchase order, materials, site)`}>
               <Check n={1} title="Advance" ok={gate.advance.ok}
                 status={gate.advance.ok ? `Received ${money(gate.advance.verified)} of ${money(gate.advance.due)} due`
                   : `${money(gate.advance.verified)} verified of ${money(gate.advance.due)} due${gate.advance.pending ? ` · ${money(gate.advance.pending)} waiting for Accounts` : ''}`}>
@@ -169,7 +169,7 @@ export default function OrderPage() {
               <Check n={3} title="Materials approved by the customer" ok={gate.materials.ok}
                 status={o.materials_status === 'approved'
                   ? `Approved ${when(o.materials_approved_at)} · ${MAT_METHOD[o.materials_method || ''] || ''}`
-                  : gate.materials.gaps.length ? `${gate.materials.gaps.length} item(s) still need material sets for every piece` : 'Sets complete · customer approval not recorded yet'}>
+                  : gate.materials.gaps.length ? `${gate.materials.gaps.length} item(s) still need a finish choice for every piece` : 'Finish choices complete · customer approval not recorded yet'}>
                 <MaterialSummary lines={lines} sets={sets} slotNames={slotNames} gaps={gate.materials.gaps} />
                 {o.materials_proof_id && <div className="mt-2">{open(o.materials_proof_id)}</div>}
                 {booked && salesSide && o.materials_status === 'open' && (
@@ -261,7 +261,7 @@ export default function OrderPage() {
               {gate.all_ok ? (
                 <p className="mb-3 text-sm text-ms-ok">All four checks are done.</p>
               ) : (
-                <p className="mb-3 text-sm text-ms-muted">{gate.open} check{gate.open === 1 ? ' is' : 's are'} still open. The OM releases once all are done.</p>
+                <p className="mb-3 text-sm text-ms-muted">{gate.open} check{gate.open === 1 ? ' is' : 's are'} still open. The Operations Manager starts the order once all are done.</p>
               )}
               {access.can('sales.orders', 'approve') && gate.all_ok && (
                 <Button className="w-full" variant="accent" disabled={busy}
@@ -271,15 +271,15 @@ export default function OrderPage() {
               )}
               {topExec && !gate.all_ok && (
                 <Reason busy={busy} button="Release with checks open" placeholder="Reason (GM/MD override, recorded)" danger
-                  onSave={(r) => rpc('os_order_release', { p_order: o.id, p_override_reason: r }, 'Released with checks open. The reason is on the timeline.')} />
+                  onSave={(r) => rpc('os_order_release', { p_order: o.id, p_override_reason: r }, 'Started before all checks were done. The reason is on the timeline.')} />
               )}
             </Card>
           )}
 
           {o.released_at && !o.imported && (
-            <Card title="Released">
+            <Card title="Started">
               <p className="text-sm">{when(o.released_at)}</p>
-              {o.release_reason && <p className="mt-1 text-sm text-ms-warn">Override: {o.release_reason}</p>}
+              {o.release_reason && <p className="mt-1 text-sm text-ms-warn">Started before all checks were done: {o.release_reason}</p>}
             </Card>
           )}
 
@@ -483,12 +483,12 @@ function MaterialSummary({ lines, sets, slotNames, gaps }: {
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold">{l.description}</span>
               <span className={`shrink-0 text-xs ${gapIds.has(l.id) ? 'font-semibold text-ms-warn' : 'text-ms-muted'}`}>
-                {ls.length ? `${covered} of ${Number(l.qty)} pcs in ${ls.length} set${ls.length > 1 ? 's' : ''}` : gapIds.has(l.id) ? 'No materials yet' : 'No materials needed'}
+                {ls.length ? `${covered} of ${Number(l.qty)} pieces in ${ls.length} finish choice${ls.length > 1 ? 's' : ''}` : gapIds.has(l.id) ? 'No materials yet' : 'No materials needed'}
               </span>
             </div>
             {ls.map((s, i) => (
               <div key={s.id} className="text-xs text-ms-muted">
-                Set {i + 1} · {Number(s.qty)} pc{Number(s.qty) === 1 ? '' : 's'}: {s.choices.length
+                Finish choice {i + 1} — {Number(s.qty)} piece{Number(s.qty) === 1 ? '' : 's'}: {s.choices.length
                   ? s.choices.map((c) => `${slotNames[c.slot_key] || c.slot_key} ${c.finish?.name || ''}${c.finish?.code ? ` (${c.finish.code})` : ''}`).join(' · ')
                   : <span className="text-ms-warn">nothing chosen</span>}
               </div>
@@ -521,7 +521,7 @@ function MaterialApprove({ orderId, busy, disabled, onSave }: {
       </div>
       <Input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
       <Button size="sm" disabled={busy || disabled || !file} onClick={() => file && onSave(method, file.id, note)}>Record customer approval</Button>
-      {disabled && <p className="text-xs text-ms-warn">Finish the material sets on the quote first.</p>}
+      {disabled && <p className="text-xs text-ms-warn">Finish the finish choices on the quote first.</p>}
     </div>
   );
 }

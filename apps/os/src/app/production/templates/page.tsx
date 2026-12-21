@@ -60,7 +60,7 @@ export default function RouteTemplatesPage() {
     });
     setBusy(false);
     if (error) { setMsg({ tone: 'bad', text: rpcError(error) }); return; }
-    setMsg({ tone: 'ok', text: 'Saved. New BOMs use it; rebuild a draft to apply it to an order.' });
+    setMsg({ tone: 'ok', text: 'Saved. New materials lists use it; rebuild a draft to apply it to an order.' });
     setDraft(null);
     load();
   };
@@ -74,7 +74,7 @@ export default function RouteTemplatesPage() {
 
   return (
     <>
-      <PageHeader title="Route templates" subtitle="The lowest priority number wins among templates that match a line. The default template catches everything else."
+      <PageHeader title="Making-step templates" subtitle="The lowest priority number wins among templates that match a line. The default template catches everything else."
         actions={canEdit && !draft ? <Button onClick={() => setDraft(blank)}>Add a template</Button> : undefined} />
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       {draft && (
@@ -102,8 +102,8 @@ export default function RouteTemplatesPage() {
               <Field label="Priority"><Input type="number" value={draft.priority} onChange={(e) => setDraft({ ...draft, priority: e.target.value })} /></Field>
               <div className="sm:col-span-2"><Field label="Notes"><Input value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></Field></div>
               <div className="flex flex-wrap gap-4 sm:col-span-3">
-                <Toggle checked={draft.is_default} onChange={(v) => setDraft({ ...draft, is_default: v })} label="Default when nothing else matches" />
-                <Toggle checked={draft.is_active} onChange={(v) => setDraft({ ...draft, is_active: v })} label="In use" />
+                <label className="flex items-center gap-2 text-sm"><Toggle checked={draft.is_default} onChange={(v) => setDraft({ ...draft, is_default: v })} label="Default when nothing else matches" /> Default when nothing else matches</label>
+                <label className="flex items-center gap-2 text-sm"><Toggle checked={draft.is_active} onChange={(v) => setDraft({ ...draft, is_active: v })} label="In use" /> In use</label>
               </div>
             </div>
             <div className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-ms-muted">Steps</div>

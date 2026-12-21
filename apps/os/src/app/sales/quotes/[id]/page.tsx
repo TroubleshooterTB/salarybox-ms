@@ -510,12 +510,12 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
               {l.sets.map((s, si) => (
                 <div key={si} className="rounded-ms bg-ms-surface-2 p-2">
                   <div className="mb-2 flex items-center gap-2 text-xs">
-                    <span className="font-semibold">Set {si + 1}</span>
+                    <span className="font-semibold">Finish choice {si + 1}</span>
                     <span className="text-ms-muted">for</span>
                     <input value={s.qty} disabled={!matEdit} inputMode="decimal"
                       onChange={(e) => onChange({ sets: l.sets.map((x, j) => (j === si ? { ...x, qty: e.target.value.replace(/[^\d.]/g, '') } : x)) })}
                       className="h-7 w-14 rounded-ms border border-ms-line bg-ms-surface px-1.5 text-xs" />
-                    <span className="text-ms-muted">pcs</span>
+                    <span className="text-ms-muted">pieces</span>
                     {matEdit && <button className="ml-auto text-ms-muted hover:text-ms-bad" onClick={() => onChange({ sets: l.sets.filter((_, j) => j !== si) })}>Remove set</button>}
                   </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -548,9 +548,9 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
                 <div className="flex items-center gap-3">
                   <Button size="sm" variant="ghost" onClick={() => onChange({
                     sets: [...l.sets, { qty: String(Math.max((Number(l.qty) || 1) - setQty, 1)), note: '', choices: l.sets.length ? { ...l.sets[l.sets.length - 1].choices } : {} }],
-                  })}>+ Material set</Button>
+                  })}>+ Finish choice</Button>
                   {l.sets.length > 0 && setQty !== (Number(l.qty) || 0) && (
-                    <span className="text-xs text-ms-warn">Sets cover {setQty} of {l.qty} pcs</span>
+                    <span className="text-xs text-ms-warn">Finish choices cover {setQty} of {l.qty} pieces</span>
                   )}
                 </div>
               )}

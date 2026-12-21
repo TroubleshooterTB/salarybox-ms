@@ -176,7 +176,7 @@ export default function IdeaView({ id, backHref, backLabel }: { id: string; back
 
           {developing && idea.stage === 'prototype' && (
             <Prototype idea={idea} busy={busy} canAct={leadOrOwner}
-              onCreate={(q, note) => run(() => supabase.rpc('os_npd_prototype_create', { p_idea: id, p_qty: q, p_note: note || null }), 'Prototype order created. Production checks its BOM and route.')} />
+              onCreate={(q, note) => run(() => supabase.rpc('os_npd_prototype_create', { p_idea: id, p_qty: q, p_note: note || null }), 'Prototype order created. Production checks its materials list and route.')} />
           )}
 
           {developing && idea.stage === 'costing' && (
@@ -295,7 +295,7 @@ function Prototype({ idea, busy, canAct, onCreate }: { idea: NpdIdea; busy: bool
     <Card title="Prototype">
       {idea.prototype_order_id ? (
         <p className="text-sm">Prototype order <Link className="font-semibold underline" href={`/production/orders/${idea.prototype_order_id}`}>{idea.prototype_number}</Link> ·
-          BOM {BOM_STATUS[idea.prototype_bom_status || 'none']}. Production checks and locks its BOM and route; the cost is tracked like any order.</p>
+          Materials list: {BOM_STATUS[idea.prototype_bom_status || 'none']}. Production checks and locks its materials list and making steps; the cost is tracked like any order.</p>
       ) : canAct ? (
         <div className="grid gap-3 sm:grid-cols-[100px_1fr_auto] sm:items-end">
           <Field label="Pieces"><Input type="number" min={1} value={q} onChange={(e) => setQ(e.target.value)} /></Field>
@@ -325,7 +325,7 @@ function Costing({ idea, busy, onLink }: { idea: NpdIdea; busy: boolean; onLink:
       {idea.cost_sheet_status ? (
         <p className="mb-3 text-sm">Linked sheet: {idea.cost_sheet_name || 'cost sheet'} · {idea.cost_sheet_status}{idea.sheet_mrp ? ' · suggested MRP ' + money(idea.sheet_mrp) : ''}.
           {idea.cost_sheet_status !== 'approved' && ' The GM or MD approves it in Costing.'}</p>
-      ) : <p className="mb-3 text-sm text-ms-muted">The Cost Accountant makes a standard cost sheet from the prototype's BOM, then links it here.</p>}
+      ) : <p className="mb-3 text-sm text-ms-muted">The Cost Accountant makes a standard cost sheet from the prototype's materials list, then links it here.</p>}
       {idea.can_link_sheet ? (
         <>
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search standard cost sheets by name" />

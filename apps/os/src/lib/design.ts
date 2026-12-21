@@ -56,7 +56,7 @@ export const DEPARTMENT: Record<string, string> = {
   installation: 'Installation', design: 'Design', sales: 'Sales', finance: 'Accounts',
 };
 export const JOB_STATUS: Record<string, string> = {
-  open: 'Not started', in_progress: 'In progress', customer_review: 'With the customer', frozen: 'Frozen', cancelled: 'Cancelled',
+  open: 'Not started', in_progress: 'In progress', customer_review: 'With the customer', frozen: 'Signed off', cancelled: 'Cancelled',
 };
 export const JOB_TONE: Record<string, 'neutral' | 'ok' | 'warn' | 'bad' | 'accent'> = {
   open: 'neutral', in_progress: 'accent', customer_review: 'warn', frozen: 'ok', cancelled: 'bad',

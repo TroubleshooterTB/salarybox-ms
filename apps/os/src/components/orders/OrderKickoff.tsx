@@ -47,8 +47,8 @@ export default function OrderKickoff({ orderId, lines, canRaise, canOpenDesign, 
 
   return (
     <>
-      <Card title={`Kickoff tasks${tasks.length ? ` · ${tasks.length - open.length} of ${tasks.length} done` : ''}`}>
-        {tasks.length === 0 ? <p className="text-sm text-ms-muted">No kickoff tasks on this order.</p> : (
+      <Card title={`Order start-up tasks${tasks.length ? ` · ${tasks.length - open.length} of ${tasks.length} done` : ''}`}>
+        {tasks.length === 0 ? <p className="text-sm text-ms-muted">No start-up tasks on this order.</p> : (
           <ul className="space-y-2">{tasks.map((t) => <TaskItem key={t.id} t={t} onChanged={changed} />)}</ul>
         )}
         {msg && <p className="mt-2 text-xs text-ms-ok">{msg}</p>}

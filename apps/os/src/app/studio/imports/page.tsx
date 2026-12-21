@@ -12,7 +12,7 @@ interface Run {
 const TONE = { ok: 'ok', mismatch: 'warn', failed: 'bad', running: 'neutral' } as const;
 const LABEL: Record<string, string> = {
   product_categories: 'Product categories', finish_options: 'Finish options', products: 'Products', contacts: 'Contacts',
-  leads: 'Leads', quotes: 'Quotes', quote_lines: 'Quote lines', quote_line_material_sets: 'Material sets',
+  leads: 'Leads', quotes: 'Quotes', quote_lines: 'Quote lines', quote_line_material_sets: 'Finish choices',
   quote_material_choices: 'Material choices',
 };
 

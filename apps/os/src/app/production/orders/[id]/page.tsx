@@ -39,13 +39,13 @@ export default function ProductionOrderPage() {
     setBusy(true);
     setMsg(null);
     const { error } = await supabase.rpc('os_bom_lock_order', { p_order: id });
-    setMsg(error ? { tone: 'bad', text: rpcError(error) } : { tone: 'ok', text: 'BOMs and routes locked. Purchase and the floor work from them now.' });
+    setMsg(error ? { tone: 'bad', text: rpcError(error) } : { tone: 'ok', text: 'Materials lists and making steps locked. Purchase and the factory work from them now.' });
     setBusy(false);
     load();
   };
 
   if (!loaded) return <p className="text-sm text-ms-muted">Loading…</p>;
-  if (!order) return <Notice tone="bad">This order has no BOMs, or you cannot see production planning.</Notice>;
+  if (!order) return <Notice tone="bad">This order has no materials lists, or you cannot see production planning.</Notice>;
 
   const canEdit = boms.some((b) => b.can_edit);
   const drafts = boms.filter((b) => b.status === 'draft').length;
@@ -56,13 +56,13 @@ export default function ProductionOrderPage() {
       <PageHeader
         title={<>{order.number || 'Order'}{(order.order_kind === 'prototype' || order.contact_name) && <span className="text-ms-muted"> · {order.order_kind === 'prototype' ? 'Prototype' : order.contact_name}</span>}</>}
         subtitle={[ORDER_KIND[order.order_kind], order.brand_code, order.released_at && 'released ' + when(order.released_at, false),
-          order.design_status === 'not_needed' ? 'standard lines only: you lock the BOMs'
+          order.design_status === 'not_needed' ? 'standard items only: you lock the materials lists'
             : order.design_status === 'frozen' ? 'design frozen ' + when(order.design_frozen_at, false)
-              : 'in design: the BOMs lock at design freeze'].filter(Boolean).join(' · ')}
+              : 'in design: the materials lists lock at the final design sign-off'].filter(Boolean).join(' · ')}
         actions={<div className="flex flex-wrap gap-2">
           <Badge tone={BOM_TONE[order.bom_status]}>{BOM_STATUS[order.bom_status]}</Badge>
           {order.npd_idea_id && <Link href={`/design/npd/${order.npd_idea_id}`}><Button variant="ghost" size="sm">New product idea</Button></Link>}
-          {lockable && <Button onClick={lock} disabled={busy}>Lock BOMs and routes</Button>}
+          {lockable && <Button onClick={lock} disabled={busy}>Lock materials and making steps</Button>}
         </div>}
       />
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
@@ -110,7 +110,7 @@ export default function ProductionOrderPage() {
               ))}
             </Table>
           )}
-          <p className="mt-2 text-xs text-ms-muted">Purchase plans from this list once the BOMs are locked (Phase 3).</p>
+          <p className="mt-2 text-xs text-ms-muted">Purchase plans from this list once the materials lists are locked.</p>
         </Card>
       </div>
     </>
