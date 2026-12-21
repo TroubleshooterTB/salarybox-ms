@@ -44,6 +44,7 @@ export default function ProductionPage() {
     <>
       <PageHeader title="Materials and making steps"
         subtitle="Every order that starts gets a draft materials list and making steps for each item, from its cost sheet and finish choices. Check them; the final design sign-off (or a lock for standard orders) locks them." />
+      <FloorStrip />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Orders to check" value={lists.check.length} note={lists.check.filter((r) => r.check_assigned_to === me).length + ' on you'} />
         <Stat label="Overdue checks" value={overdue} />
@@ -89,5 +90,33 @@ export default function ProductionPage() {
         </ul>
       )}
     </>
+  );
+}
+
+// Factory floor at a glance: links to what needs someone now
+function FloorStrip() {
+  const [n, setN] = useState<{ checks: number; rework: number; problems: number; late: number } | null>(null);
+  useEffect(() => {
+    const count = (v: string, f: (q: any) => any) => f(supabase.from(v).select('id', { count: 'exact', head: true })).then((r: { count: number | null }) => r.count || 0); // eslint-disable-line @typescript-eslint/no-explicit-any
+    Promise.all([
+      count('job_card_list', (q) => q.gt('to_check_qty', 0)),
+      count('rework_request_list', (q) => q.eq('status', 'to_approve')),
+      count('production_problem_list', (q) => q.eq('status', 'open')),
+      count('job_card_list', (q) => q.eq('late', true)),
+    ]).then(([checks, rework, problems, late]) => setN({ checks, rework, problems, late }));
+  }, []);
+  if (!n || n.checks + n.rework + n.problems + n.late === 0) return null;
+  const items: [string, number, string][] = [
+    ['Problems on the floor', n.problems, '/production/floor'], ['Late job cards', n.late, '/production/floor'],
+    ['Pieces to check', n.checks, '/production/checks'], ['Failed pieces to decide', n.rework, '/production/rework'],
+  ];
+  return (
+    <div className="mb-5 flex flex-wrap gap-2">
+      {items.filter(([, v]) => v > 0).map(([label, v, href]) => (
+        <Link key={label} href={href} className="rounded-ms border border-ms-warn bg-ms-surface px-3 py-2 text-sm font-semibold hover:bg-ms-bg">
+          <span className="text-ms-warn">{v}</span> {label} →
+        </Link>
+      ))}
+    </div>
   );
 }

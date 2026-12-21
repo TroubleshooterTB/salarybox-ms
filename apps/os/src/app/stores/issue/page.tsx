@@ -6,9 +6,10 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Input, Notice, PageHeader } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
-import { rpcError } from '@/lib/sales';
+import { rpcError, when } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { qty, shadeText, type MaterialStatus } from '@/lib/purchase';
+import { pcs, type MaterialRequest } from '@/lib/floor';
 
 interface Hold {
   id: string; order_id: string; order_number: string | null; contact_name: string | null; item_id: string; item_name: string; unit: string;
@@ -81,6 +82,7 @@ export default function GiveToFactory() {
   return (
     <>
       <PageHeader title="Give to factory" subtitle="Orders whose materials list is locked. Open one to give its kept-aside materials to the factory, or take back what was not used." />
+      <FloorAsks />
       <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search order or customer" className="mb-3 w-full" />
       {shownOrders.length === 0 ? <Notice>No orders with locked materials lists yet.</Notice> : (
         <ul className="space-y-2">
@@ -133,5 +135,43 @@ function HoldRow({ h, canMove, onDone }: { h: Hold; canMove: boolean; onDone: ()
       )}
       {error && <div className="mt-2"><Notice tone="bad">{error}</Notice></div>}
     </li>
+  );
+}
+
+// Material the factory floor asked for (from the tablet or a supervisor)
+function FloorAsks() {
+  const [rows, setRows] = useState<MaterialRequest[]>([]);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('material_request_list').select('*').eq('status', 'open').order('created_at');
+    setRows((data as MaterialRequest[]) || []);
+  }, []);
+  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
+  const close = async (id: string, status: 'done' | 'cancelled') => {
+    const note = status === 'cancelled' ? window.prompt('Why can it not be given?') : null;
+    if (status === 'cancelled' && !note) return;
+    const { error: e } = await supabase.rpc('os_material_request_close', { p_id: id, p_status: status, p_note: note });
+    if (e) setError(rpcError(e)); else load();
+  };
+  if (rows.length === 0) return null;
+  return (
+    <Card title={`Asked for by the factory (${rows.length})`} className="mb-4">
+      {error && <div className="mb-2"><Notice tone="bad">{error}</Notice></div>}
+      <ul className="divide-y divide-ms-line">
+        {rows.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div className="min-w-0">
+              <div className="font-bold">{r.description}{r.qty != null ? ` · ${pcs(r.qty)} ${r.unit || ''}` : ''}</div>
+              <div className="text-xs text-ms-muted">{[r.requested_by_name, r.work_centre_name, r.card_number, r.order_number].filter(Boolean).join(' · ')} · {when(r.created_at)}</div>
+              {r.note && <div className="text-xs">{r.note}</div>}
+            </div>
+            {r.can_close && <div className="flex gap-1">
+              <Button size="sm" onClick={() => close(r.id, 'done')}>Given</Button>
+              <Button size="sm" variant="ghost" onClick={() => close(r.id, 'cancelled')}>Cannot give</Button>
+            </div>}
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

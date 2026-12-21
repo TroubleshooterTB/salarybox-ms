@@ -16,6 +16,8 @@ import FileButton from '@/components/orders/FileButton';
 import OrderKickoff from '@/components/orders/OrderKickoff';
 import MaterialStatus from '@/components/purchase/MaterialStatus';
 import OutsideWorkStatus from '@/components/purchase/OutsideWorkStatus';
+import OrderProgress from '@/components/production/OrderProgress';
+import OrderRealCost from '@/components/production/OrderRealCost';
 import {
   type Gate, type OrderRow, type PaymentRow, HANGING, MAT_METHOD, ORDER_STATUS, PAY_KIND, PAY_MODE, PO_STATUS,
   STATUS_TONE, orderRef } from '@/lib/orders';
@@ -220,6 +222,7 @@ export default function OrderPage() {
             </div>
           </Card>
 
+          {o.bom_status === 'locked' && <OrderProgress orderId={o.id} />}
           {o.bom_status === 'locked' && <MaterialStatus orderId={o.id} locked />}
           {o.bom_status === 'locked' && <OutsideWorkStatus orderId={o.id} />}
 
@@ -245,6 +248,7 @@ export default function OrderPage() {
         </div>
 
         <div className="space-y-4">
+          {o.bom_status === 'locked' && <OrderRealCost orderId={o.id} />}
           <Card title="Money">
             <dl className="space-y-1.5 text-sm">
               <Row k="Order value" v={<span className="font-bold">{money(o.amount_total)}</span>} />
