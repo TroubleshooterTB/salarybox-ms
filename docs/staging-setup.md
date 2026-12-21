@@ -45,7 +45,7 @@ Staging has the table layout but no people. Create your own Super Admin login th
    ```
 3. Open the staging app, log in, and go to `/studio`.
 
-The live Vercel project's preview builds of the dev branch fail after the monorepo move. That is expected and harmless: live builds from `main`.
+The live Vercel project does not build the dev branch (the root `vercel.json` switches it off for that branch only), because its root folder is the repo root and the app now lives in `apps/os`. Preview the dev branch in the staging project. Live still builds from `main`.
 
 ## 6. Alert sender (phone push and email) — optional until Phase 1
 

@@ -45,6 +45,8 @@ async function handle(req: NextRequest) {
   const purchase = await db.rpc('os_purchase_sweep');
   // Outside work: today's list of what to send, and challans past their return date.
   const jobwork = await db.rpc('os_jobwork_sweep');
+  // Stores: today's stock count for each plant, and the weekly automatic minimum and maximum levels.
+  const stores = await db.rpc('os_stores_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -52,6 +54,7 @@ async function handle(req: NextRequest) {
     costing: costing.error ? { error: costing.error.message } : costing.data,
     purchase: purchase.error ? { error: purchase.error.message } : purchase.data,
     jobwork: jobwork.error ? { error: jobwork.error.message } : jobwork.data,
+    stores: stores.error ? { error: stores.error.message } : stores.data,
   };
 
   if (!pushReady() && !emailReady()) {
