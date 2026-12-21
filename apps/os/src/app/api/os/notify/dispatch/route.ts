@@ -50,6 +50,8 @@ async function handle(req: NextRequest) {
   const floor = await db.rpc('os_floor_sweep');
   // Daily plan: re-plan the factory, chase delay messages not sent, machine services due, short-staffed work centres.
   const plan = await db.rpc('os_plan_sweep');
+  // Ready orders waiting past the storage limit are flagged to the GM once.
+  const storage = await db.rpc('os_dispatch_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -60,6 +62,7 @@ async function handle(req: NextRequest) {
     stores: stores.error ? { error: stores.error.message } : stores.data,
     floor: floor.error ? { error: floor.error.message } : floor.data,
     plan: plan.error ? { error: plan.error.message } : plan.data,
+    storage: storage.error ? { error: storage.error.message } : storage.data,
   };
 
   if (!pushReady() && !emailReady()) {
