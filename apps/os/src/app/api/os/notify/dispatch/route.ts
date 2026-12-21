@@ -52,6 +52,8 @@ async function handle(req: NextRequest) {
   const plan = await db.rpc('os_plan_sweep');
   // Ready orders waiting past the storage limit are flagged to the GM once.
   const storage = await db.rpc('os_dispatch_sweep');
+  // Installation jobs for ready orders; planned dates that passed without the customer's sign-off.
+  const install = await db.rpc('os_install_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -63,6 +65,7 @@ async function handle(req: NextRequest) {
     floor: floor.error ? { error: floor.error.message } : floor.data,
     plan: plan.error ? { error: plan.error.message } : plan.data,
     storage: storage.error ? { error: storage.error.message } : storage.data,
+    install: install.error ? { error: install.error.message } : install.data,
   };
 
   if (!pushReady() && !emailReady()) {
