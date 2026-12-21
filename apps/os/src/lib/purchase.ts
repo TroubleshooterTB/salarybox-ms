@@ -8,7 +8,7 @@ export interface ItemToBuy {
   item_id: string | null; item_code: string | null; item_name: string; item_kind: string | null;
   finish_option_id: string | null; shade_code: string | null; shade_name: string | null; shade_image: string | null;
   head_code: string | null; description: string | null; qty: number; unit: string | null; need_by: string | null;
-  vendor_id: string | null; vendor_name: string | null; rate: number | null; source: 'mrp' | 'reorder' | 'manual';
+  vendor_id: string | null; vendor_name: string | null; rate: number | null; source: 'mrp' | 'reorder' | 'manual' | 'quote';
   status: 'open' | 'on_po' | 'cancelled'; po_line_id: string | null; po_id: string | null; po_number: string | null;
   note: string | null; created_at: string; late: boolean;
 }
@@ -61,6 +61,8 @@ export interface StockItem {
   gst_pct: number; is_active: boolean; product_id: string | null; finish_option_id: string | null;
   store_qty: number; qc_qty: number; wip_qty: number; reserved_qty: number; on_order_qty: number; requested_qty: number;
   avg_cost: number | null; stock_value: number | null; below_min: boolean; vendor_id: string | null; can_edit: boolean;
+  reorder_manual?: boolean; reorder_auto_min?: number | null; reorder_auto_max?: number | null; usage_90d?: number | null;
+  usage_value_90d?: number | null; abc_class?: 'A' | 'B' | 'C' | null; reorder_calc_at?: string | null;
 }
 
 export interface OnHand {
@@ -83,7 +85,70 @@ export interface MaterialStatus {
   issued_qty: number; short_qty: number; on_po_qty: number; po_due: string | null; lots: string | null; po_not_approved: boolean;
 }
 
-export interface Location { id: string; code: string; name: string; kind: string; plant_id: string | null; plant_code: string | null; is_active: boolean; sort: number }
+export interface Location {
+  id: string; code: string; name: string; kind: string; plant_id: string | null; plant_code: string | null; is_active: boolean; sort: number;
+  vendor_id?: string | null; branch_id?: string | null; branch_name?: string | null; contact_id?: string | null; contact_name?: string | null;
+  address?: string | null; can_edit?: boolean;
+}
+
+export const PLACE_KIND: Record<string, string> = {
+  store: 'Store', qc: 'Quality check', wip: 'Factory floor', fg: 'Finished goods', vendor: 'Vendors', return: 'Returned to vendor',
+  scrap: 'Scrap', adjust: 'Corrections', showroom: 'Showroom', partner: 'Partner', job_work: 'At a vendor', transit: 'On the way',
+};
+/** Places stock can be moved between by a transfer. */
+export const TRANSFER_KINDS = ['store', 'fg', 'showroom', 'partner'];
+
+export type TransferStatus = 'draft' | 'sent' | 'received' | 'cancelled';
+export interface Transfer {
+  id: string; number: string | null; status: TransferStatus; transfer_date: string; from_location: string; from_code: string; from_name: string;
+  from_kind: string; from_address: string | null; to_location: string; to_code: string; to_name: string; to_kind: string; to_address: string | null;
+  to_contact_name: string | null; to_gstin: string | null; vehicle_no: string | null; transporter: string | null; note: string | null;
+  sent_at: string | null; sent_by_name: string | null; received_at: string | null; received_by_name: string | null; receive_note: string | null;
+  cancelled_at: string | null; cancel_reason: string | null; created_at: string; created_by_name: string | null; line_count: number;
+  short_qty: number; value: number | null; can_edit: boolean;
+}
+export interface TransferLine {
+  id: string; transfer_id: string; item_id: string; item_code: string; item_name: string; unit: string; hsn: string | null; gst_pct: number | null;
+  lot_id: string | null; lot_no: string | null; shade_code: string | null; shade_name: string | null; shade_image: string | null;
+  qty: number; received_qty: number | null; short_reason: string | null; note: string | null; sort: number; value: number | null;
+}
+export const TRANSFER_STATUS: Record<TransferStatus, string> = { draft: 'Draft', sent: 'On the way', received: 'Received', cancelled: 'Cancelled' };
+export const TRANSFER_TONE: Record<TransferStatus, Tone> = { draft: 'neutral', sent: 'accent', received: 'ok', cancelled: 'neutral' };
+
+export type CountStatus = 'open' | 'to_approve' | 'done' | 'cancelled';
+export interface StockCount {
+  id: string; number: string; kind: 'rolling' | 'full'; plant_id: string | null; plant_code: string | null; location_id: string; location_name: string;
+  count_date: string; status: CountStatus; submitted_at: string | null; submitted_by_name: string | null; note: string | null; created_at: string;
+  line_count: number; to_count: number; to_approve: number; posted: number; diff_value: number | null; can_count: boolean; can_approve: boolean;
+}
+export type CountLineState = 'to_count' | 'counted' | 'to_approve' | 'recount' | 'posted';
+export interface CountLine {
+  id: string; count_id: string; item_id: string; item_code: string; item_name: string; unit: string; lot_id: string | null; lot_no: string | null;
+  shade_code: string | null; shade_name: string | null; shade_image: string | null; location_id: string; state: CountLineState;
+  counted_qty: number | null; counted_by_name: string | null; counted_at: string | null; recounts: number; added: boolean; note: string | null;
+  sort: number; system_qty: number | null; diff_qty: number | null; diff_value: number | null; diff_pct: number | null;
+  decided_by_name: string | null; decided_at: string | null; posted_at: string | null;
+}
+export const COUNT_STATUS: Record<CountStatus, string> = { open: 'Counting', to_approve: 'Difference to approve', done: 'Done', cancelled: 'Cancelled' };
+export const COUNT_TONE: Record<CountStatus, Tone> = { open: 'accent', to_approve: 'warn', done: 'ok', cancelled: 'neutral' };
+
+export type RfqStatus = 'open' | 'decided' | 'cancelled';
+export interface Rfq {
+  id: string; number: string; item_id: string | null; item_code: string | null; item_name: string; description: string | null;
+  finish_option_id: string | null; shade_code: string | null; shade_name: string | null; qty: number; unit: string | null; need_by: string | null;
+  status: RfqStatus; note: string | null; chosen_quote_id: string | null; chosen_vendor_id: string | null; chosen_vendor_name: string | null;
+  decision_reason: string | null; decided_by_name: string | null; decided_at: string | null; request_id: string | null; cancel_reason: string | null;
+  created_at: string; created_by_name: string | null; vendor_count: number; quote_count: number; best_rate: number | null; can_edit: boolean;
+}
+export interface RfqQuote {
+  id: string; rfq_id: string; vendor_id: string; vendor_name: string; vendor_phone: string | null; vendor_email: string | null;
+  status: 'asked' | 'quoted' | 'declined'; rate: number | null; lead_days: number | null; min_qty: number | null; valid_until: string | null;
+  expired: boolean | null; note: string | null; quoted_at: string | null; quoted_via: 'link' | 'staff' | null; entered_by_name: string | null;
+  cheapest: boolean | null; fastest: boolean | null; on_time_pct: number | null; delivery_rejected_pct: number | null; flagged: boolean | null;
+  link_created_at: string | null; link_seen_at: string | null; created_at: string;
+}
+export const RFQ_STATUS: Record<RfqStatus, string> = { open: 'Asking vendors', decided: 'Vendor chosen', cancelled: 'Cancelled' };
+export const RFQ_TONE: Record<RfqStatus, Tone> = { open: 'accent', decided: 'ok', cancelled: 'neutral' };
 
 export const PO_STATUS: Record<PoStatus, string> = {
   draft: 'Draft', to_approve: 'Waiting for approval', approved: 'Approved, not sent', sent: 'Sent to vendor',
@@ -94,7 +159,7 @@ export const PO_TONE: Record<PoStatus, Tone> = {
 };
 
 export const SOURCE: Record<ItemToBuy['source'], string> = {
-  mrp: 'For an order', reorder: 'Stock below minimum', manual: 'Added by hand',
+  mrp: 'For an order', reorder: 'Stock below minimum', manual: 'Added by hand', quote: 'From a quote request',
 };
 
 export const ITEM_KIND: Record<string, string> = {
@@ -105,7 +170,8 @@ export const ITEM_KIND: Record<string, string> = {
 export const MOVE_REASON: Record<string, string> = {
   receipt: 'Delivered by vendor', qc_pass: 'Passed quality check', qc_reject: 'Rejected, back to vendor',
   issue: 'Given to the factory', return: 'Taken back from the factory', adjust: 'Stock correction', opening: 'Opening stock',
-  transfer: 'Moved', scrap: 'Scrapped',
+  transfer: 'Moved', scrap: 'Scrapped', count: 'Stock count', job_work_out: 'Sent to a vendor for outside work',
+  job_work_back: 'Back from a vendor', job_work_used: 'Used by a vendor on an order',
 };
 
 export const UNITS = ['kg', 'm', 'pc', 'nos', 'sqft', 'set', 'lot', 'ltr'];

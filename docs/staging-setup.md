@@ -49,7 +49,7 @@ The live Vercel project does not build the dev branch (the root `vercel.json` sw
 
 ## 6. Alert sender (phone push and email) — optional until Phase 1
 
-The route `apps/os/src/app/api/os/notify/dispatch` delivers queued push and email alerts. `apps/os/vercel.json` runs it every 5 minutes. A cron that frequent needs Vercel Pro; on Hobby, remove the `crons` entry. In-app alerts (the bell) need none of this.
+The route `apps/os/src/app/api/os/notify/dispatch` delivers queued push and email alerts. `apps/os/vercel.json` runs it once a day (09:00 India time), which the free Vercel plan allows. On Vercel Pro, change the schedule to `*/5 * * * *` for alerts every 5 minutes. In-app alerts (the bell) need none of this.
 
 Add these as **Environment Variables** in the staging Vercel project (Settings → Environment Variables):
 

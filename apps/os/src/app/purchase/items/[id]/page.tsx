@@ -85,6 +85,7 @@ export default function StockItemPage() {
           </Card>
         </div>
         <div className="space-y-4">
+          {item.is_stocked && <Levels item={item} canEdit={!!item.can_edit} onDone={load} />}
           {item.can_edit && <StockSettings item={item} onSaved={load} />}
           <Card title="Vendors">
             {vendors.length === 0 ? <p className="text-sm text-ms-muted">No vendor yet. Add it on the vendor&apos;s page.</p> : (
@@ -102,6 +103,38 @@ export default function StockItemPage() {
         </div>
       </div>
     </>
+  );
+}
+
+const CLASS_TEXT: Record<string, string> = { A: 'Fast mover · counted every month', B: 'Middle · counted every 2 months', C: 'Slow mover · counted every 3 months' };
+
+function Levels({ item, canEdit, onDone }: { item: StockItem; canEdit: boolean; onDone: () => void }) {
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const backToAuto = async () => {
+    const { error } = await supabase.rpc('os_item_reorder_auto', { p_item: item.id });
+    setMsg(error ? { tone: 'bad', text: rpcError(error) } : { tone: 'ok', text: 'Back to automatic. The numbers follow usage again.' });
+    if (!error) onDone();
+  };
+  const perDay = item.usage_90d != null ? Number(item.usage_90d) / 90 : null;
+  return (
+    <Card title="Minimum level">
+      <div className="space-y-2 text-sm">
+        <div className="flex items-center justify-between gap-2">
+          <span>{qty(item.reorder_min, item.unit)} minimum · fill up to {qty(item.reorder_max, item.unit)}</span>
+          <Badge tone={item.reorder_manual ? 'warn' : 'ok'}>{item.reorder_manual ? 'Set by hand' : 'Automatic'}</Badge>
+        </div>
+        <p className="text-xs text-ms-muted">
+          Used in the last 90 days: {qty(item.usage_90d ?? 0, item.unit)}{perDay != null && perDay > 0 ? ` (about ${qty(Math.round(perDay * 100) / 100, item.unit)} a day)` : ''}.
+          {item.abc_class ? ' ' + (CLASS_TEXT[item.abc_class] || '') + '.' : ''}
+        </p>
+        {item.reorder_manual && (item.reorder_auto_min != null) && (
+          <p className="text-xs text-ms-muted">Usage suggests {qty(item.reorder_auto_min, item.unit)} minimum and {qty(item.reorder_auto_max, item.unit)} fill-up.</p>
+        )}
+        <p className="text-xs text-ms-muted">{item.reorder_calc_at ? 'Last worked out ' + when(item.reorder_calc_at) + '. ' : 'Not worked out yet. '}Minimum = daily use × (vendor&apos;s delivery days + safety days). Worked out every week.</p>
+        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+        {canEdit && item.reorder_manual && <Button size="sm" variant="ghost" onClick={backToAuto}>Back to automatic</Button>}
+      </div>
+    </Card>
   );
 }
 

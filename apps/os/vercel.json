@@ -6,7 +6,7 @@
   "crons": [
     {
       "path": "/api/os/notify/dispatch",
-      "schedule": "*/5 * * * *"
+      "schedule": "30 3 * * *"
     }
   ]
 }

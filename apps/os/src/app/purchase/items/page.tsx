@@ -28,6 +28,15 @@ export default function StockItems() {
     setLoaded(true);
   }, []);
   useEffect(() => { load(); }, [load]);
+  const [calcMsg, setCalcMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const recalc = async () => {
+    setCalcMsg(null);
+    const { data, error } = await supabase.rpc('os_reorder_recalc');
+    if (error) { setCalcMsg({ tone: 'bad', text: rpcError(error) }); return; }
+    const n = (data as { automatic?: number } | null)?.automatic;
+    setCalcMsg({ tone: 'ok', text: `Minimum levels worked out from the last 90 days of use${n != null ? ` (${n} items follow usage)` : ''}. Items set by hand keep their numbers.` });
+    load();
+  };
 
   const s = q.trim().toLowerCase();
   const shown = rows.filter((r) => r.is_active && (!onlyStocked || r.is_stocked) && (!kind || r.kind === kind) && (!onlyLow || r.below_min)
@@ -39,7 +48,8 @@ export default function StockItems() {
     <>
       <PageHeader title="Stock items"
         subtitle="Materials with a costing rate are added in Costing; here you set how each is stocked. Bought-in parts and ready-made products to resell can be added here."
-        actions={canEdit ? <Button variant="ghost" onClick={() => setAdding((a) => !a)}>{adding ? 'Close' : 'Add a bought-in part'}</Button> : undefined} />
+        actions={canEdit ? <div className="flex gap-2"><Button variant="ghost" onClick={recalc}>Work out minimum levels now</Button><Button variant="ghost" onClick={() => setAdding((a) => !a)}>{adding ? 'Close' : 'Add a bought-in part'}</Button></div> : undefined} />
+      {calcMsg && <div className="mb-4"><Notice tone={calcMsg.tone}>{calcMsg.text}</Notice></div>}
       {adding && <AddItem onDone={() => { setAdding(false); load(); }} />}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or code" className="w-full sm:w-64" />
@@ -74,7 +84,8 @@ export default function StockItems() {
                     <td className="px-3 py-2 text-right">{Number(r.qc_qty) ? qty(r.qc_qty, r.unit) : '—'}</td>
                     <td className="px-3 py-2 text-right">{Number(r.on_order_qty) ? qty(r.on_order_qty, r.unit) : '—'}</td>
                     <td className="px-3 py-2 text-right">{r.reorder_min != null ? <span className={r.below_min ? 'font-semibold text-ms-bad' : ''}>{qty(r.reorder_min, r.unit)}</span> : '—'}
-                      {r.below_min && <div><Badge tone="bad">Below</Badge></div>}</td>
+                      {r.below_min && <div><Badge tone="bad">Below</Badge></div>}
+                      {r.reorder_min != null && <div className="text-xs text-ms-muted">{r.reorder_manual ? 'by hand' : 'automatic'}</div>}</td>
                     {seesValue && <td className="px-3 py-2 text-right">{r.avg_cost != null && Number(r.avg_cost) > 0 ? rate(r.avg_cost) : '—'}</td>}
                   </tr>
                 );

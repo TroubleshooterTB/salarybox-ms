@@ -1,8 +1,8 @@
 'use client';
 
 // The vendor's page, opened from the link we send on WhatsApp or email. No login: the link itself is the key, and it
-// shows only this one purchase order or challan. The vendor confirms the date or asks for a new one, says how outside
-// work is going, and uploads their invoice or photos.
+// shows only this one purchase order, challan or quote request. The vendor confirms the date or asks for a new one, says
+// how outside work is going, uploads their invoice or photos, or sends their price for a quote request.
 
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -10,12 +10,16 @@ import { Badge, Button, Card, Field, Input, Notice } from '@ms/ui/components';
 
 interface Line { description: string; vendor_code?: string | null; shade?: string | null; note?: string | null; kind?: string; qty: number; unit: string | null; rate: number | null; due_date?: string | null; received?: number; back?: number }
 interface View {
-  kind: 'purchase_order' | 'job_work_challan'; number: string | null; status: string; order_date?: string; challan_date?: string;
+  kind: 'purchase_order' | 'job_work_challan' | 'rfq'; number: string | null; status: string; order_date?: string; challan_date?: string;
   due_date: string | null; vendor_name: string; process?: string; confirmed_date?: string | null; proposed_date?: string | null;
   vendor_status?: string | null; vendor_note?: string | null; deliver_to?: string | null; deliver_address?: string | null;
   return_to?: string | null; return_address?: string | null; lines: Line[]; total?: number | null;
   company: { name: string; phone?: string | null; email?: string | null };
   files: { filename: string; label: string; at: string }[]; history: { action: string; body: string; at: string }[];
+  // quote requests
+  request_date?: string; need_by?: string | null; quote_status?: 'asked' | 'quoted' | 'declined'; item?: string; description?: string | null;
+  vendor_code?: string | null; qty?: number; unit?: string | null; note?: string | null;
+  quote?: { rate: number | null; lead_days: number | null; min_qty: number | null; valid_until: string | null; note: string | null; quoted_at: string | null };
 }
 
 const fmt = (d?: string | null) => (d ? new Date(d.length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
@@ -59,6 +63,7 @@ export default function VendorLinkPage() {
   if (state === 'gone') return <Shell><Notice>This link has expired or the work is finished. If you need anything, please call us.</Notice></Shell>;
   if (state === 'error' || !v) return <Shell><Notice tone="bad">The page could not load. Please try again in a minute.</Notice></Shell>;
 
+  if (v.kind === 'rfq') return <Shell company={v.company}><QuoteRequest v={v} token={token} busy={busy} msg={msg} act={act} reload={load} setMsg={setMsg} /></Shell>;
   const isPo = v.kind === 'purchase_order';
   const agreed = isPo ? v.confirmed_date : null;
 
@@ -150,6 +155,75 @@ export default function VendorLinkPage() {
   );
 }
 
+// A quote request: the vendor sends their price, delivery days and how long the price holds. They see only their own quote.
+function QuoteRequest({ v, token, busy, msg, act, reload, setMsg }: {
+  v: View; token: string; busy: boolean; msg: { tone: 'ok' | 'bad'; text: string } | null;
+  act: (body: Record<string, unknown>, done: string) => Promise<boolean>; reload: () => void; setMsg: (m: { tone: 'ok' | 'bad'; text: string } | null) => void;
+}) {
+  const q = v.quote;
+  const [f, setF] = useState({ rate: q?.rate != null ? String(q.rate) : '', lead_days: q?.lead_days != null ? String(q.lead_days) : '',
+    min_qty: q?.min_qty != null ? String(q.min_qty) : '', valid_until: q?.valid_until || '', note: q?.note || '' });
+  const [declining, setDeclining] = useState(false);
+  const [why, setWhy] = useState('');
+  const sent = v.quote_status === 'quoted';
+  return (
+    <>
+      <div className="mb-4">
+        <div className="text-xs font-semibold uppercase tracking-wider text-ms-muted">Request for a quote</div>
+        <h1 className="text-2xl font-extrabold tracking-tight">{v.number}</h1>
+        <div className="text-sm text-ms-muted">For {v.vendor_name} · from {v.company.name}</div>
+      </div>
+      {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+
+      <Card title="What we want to buy" className="mb-4">
+        <div className="text-base font-semibold">{v.item}</div>
+        {v.description && v.description !== v.item && <div className="text-sm">{v.description}</div>}
+        <div className="mt-1 text-sm text-ms-muted">{[v.vendor_code ? 'your code ' + v.vendor_code : null, v.note].filter(Boolean).join(' · ')}</div>
+        <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+          <div><div className="text-xs text-ms-muted">Quantity</div><b>{num(Number(v.qty))} {v.unit || ''}</b></div>
+          <div><div className="text-xs text-ms-muted">Needed by</div><b>{fmt(v.need_by)}</b></div>
+        </div>
+        {v.deliver_to && <p className="mt-3 text-xs text-ms-muted">Deliver to: {v.deliver_to}{v.deliver_address ? ', ' + v.deliver_address : ''}</p>}
+      </Card>
+
+      {v.quote_status === 'declined' && !declining && <div className="mb-4"><Notice>You told us you cannot supply this. You can still send a price below.</Notice></div>}
+      <Card title={sent ? 'Your quote (you can change it)' : 'Your quote'} className="mb-4">
+        <div className="grid gap-3">
+          <Field label={`Rate per ${v.unit || 'unit'}, before GST (₹)`}><Input type="number" inputMode="decimal" min="0" step="any" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} className="text-lg" /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Days to deliver"><Input type="number" inputMode="numeric" min="0" value={f.lead_days} onChange={(e) => setF({ ...f, lead_days: e.target.value })} /></Field>
+            <Field label={`Minimum order (${v.unit || 'units'})`}><Input type="number" inputMode="decimal" min="0" step="any" value={f.min_qty} onChange={(e) => setF({ ...f, min_qty: e.target.value })} /></Field>
+          </div>
+          <Field label="Price valid until"><Input type="date" min={today()} value={f.valid_until} onChange={(e) => setF({ ...f, valid_until: e.target.value })} /></Field>
+          <Field label="Anything else (optional)"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Transport extra, 30 days credit" /></Field>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button disabled={busy || !(Number(f.rate) > 0)} onClick={() => act({ action: 'quote', ...f }, 'Thank you. We have your quote.')}>{sent ? 'Update my quote' : 'Send my quote'}</Button>
+          {!sent && v.quote_status !== 'declined' && <Button variant="ghost" disabled={busy} onClick={() => setDeclining((d) => !d)}>We cannot supply this</Button>}
+        </div>
+        {declining && (
+          <div className="mt-3 space-y-2">
+            <Field label="Reason (optional)"><Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="e.g. Not in our range" /></Field>
+            <Button variant="ghost" disabled={busy} onClick={async () => { if (await act({ action: 'decline', note: why }, 'Thank you for letting us know.')) setDeclining(false); }}>Send</Button>
+          </div>
+        )}
+      </Card>
+
+      <Card title="Your quote document (optional)" className="mb-4">
+        <Upload token={token} kind="quote" label="Upload quote" onDone={() => { setMsg({ tone: 'ok', text: 'Quote document received. Thank you.' }); reload(); }} onError={(t) => setMsg({ tone: 'bad', text: t })} />
+        <p className="mt-2 text-xs text-ms-muted">A photo or PDF of your quotation, up to 15 MB.</p>
+        {v.files.length > 0 && <ul className="mt-3 space-y-1 text-sm">{v.files.map((x, i) => <li key={i}>{x.filename} <span className="text-xs text-ms-muted">· {fmtTime(x.at)}</span></li>)}</ul>}
+      </Card>
+
+      {v.history.length > 0 && (
+        <Card title="Your updates" className="mb-4">
+          <ul className="space-y-1 text-sm">{v.history.map((h, i) => <li key={i}>{h.body} <span className="text-xs text-ms-muted">· {fmtTime(h.at)}</span></li>)}</ul>
+        </Card>
+      )}
+    </>
+  );
+}
+
 function Shell({ children, company }: { children: React.ReactNode; company?: View['company'] }) {
   return (
     <div className="mx-auto max-w-xl px-4 py-6">
@@ -166,7 +240,7 @@ function Shell({ children, company }: { children: React.ReactNode; company?: Vie
   );
 }
 
-function Upload({ token, kind, label, onDone, onError }: { token: string; kind: 'invoice' | 'photo'; label: string; onDone: () => void; onError: (t: string) => void }) {
+function Upload({ token, kind, label, onDone, onError }: { token: string; kind: 'invoice' | 'photo' | 'quote'; label: string; onDone: () => void; onError: (t: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const pick = async (file: File | undefined) => {
@@ -190,8 +264,8 @@ function Upload({ token, kind, label, onDone, onError }: { token: string; kind: 
   };
   return (
     <>
-      <input ref={ref} type="file" accept={kind === 'invoice' ? 'image/*,application/pdf' : 'image/*'} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
-      <Button variant={kind === 'invoice' ? 'primary' : 'ghost'} onClick={() => ref.current?.click()} disabled={busy}>{busy ? 'Uploading…' : label}</Button>
+      <input ref={ref} type="file" accept={kind === 'photo' ? 'image/*' : 'image/*,application/pdf'} className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+      <Button variant={kind === 'photo' ? 'ghost' : 'primary'} onClick={() => ref.current?.click()} disabled={busy}>{busy ? 'Uploading…' : label}</Button>
     </>
   );
 }

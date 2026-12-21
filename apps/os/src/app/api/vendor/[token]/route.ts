@@ -1,8 +1,8 @@
-// The vendor's secret link: one purchase order or one outside-work challan, opened on the vendor's phone with no login.
+// The vendor's secret link: one purchase order, one outside-work challan or one quote request, opened on the vendor's phone with no login.
 //
 //   GET  /api/vendor/<token>                         what the vendor sees
-//   POST /api/vendor/<token>  { action, ... }        confirm | propose | progress | note
-//                             { action: 'file_begin', kind: 'invoice'|'photo', filename, mime, size }  -> signed upload URL
+//   POST /api/vendor/<token>  { action, ... }        confirm | propose | progress | note | quote | decline
+//                             { action: 'file_begin', kind: 'invoice'|'photo'|'quote', filename, mime, size }  -> signed upload URL
 //                             { action: 'file_done', id }
 //
 // The token is checked in the database against its stored hash; the link closes when the document is finished or a new
@@ -18,7 +18,7 @@ const gone = () => NextResponse.json({ error: 'This link has expired or the work
 const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 // Database messages that are safe to show the vendor; anything else becomes a general message.
-const SAFE = /^(This link has expired|Say why|Pick a date|Pick the|Upload a photo|Files can be|Too many|Unknown|File not found|The date|Progress steps|Only)/;
+const SAFE = /^(This link has expired|Say why|Pick a date|Pick the|Upload a photo|Files can be|Too many|Unknown|File not found|The date|The valid-until|Progress steps|Only|Enter your rate|Check the|Write a message)/;
 function dbError(e: { message?: string } | null) {
   const m = (e?.message || '').replace(/^.*?ERROR:\s*/, '');
   return SAFE.test(m) ? m : 'Something went wrong. Please try again, or call us.';
@@ -64,8 +64,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
   }
 
-  if (!['confirm', 'propose', 'progress', 'note'].includes(action)) return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
-  const p = { date: str(body.date, 10) || null, note: str(body.note, 500) || null, status: str(body.status, 20) || null };
+  if (!['confirm', 'propose', 'progress', 'note', 'quote', 'decline'].includes(action)) return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
+  const num = (v: unknown) => (typeof v === 'number' || typeof v === 'string') && String(v).trim() !== '' && Number.isFinite(Number(v)) ? String(Number(v)) : null;
+  const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(str(v, 10)) ? str(v, 10) : null);
+  const p = action === 'quote'
+    ? { rate: num(body.rate), lead_days: num(body.lead_days), min_qty: num(body.min_qty), valid_until: day(body.valid_until), note: str(body.note, 500) || null }
+    : { date: day(body.date), note: str(body.note, 500) || null, status: str(body.status, 20) || null };
   const { error } = await db.rpc('os_vendor_link_act', { p_token: token, p_action: action, p });
   if (error) return NextResponse.json({ error: dbError(error) }, { status: 400, headers: NO_STORE });
   return NextResponse.json({ ok: true }, { headers: NO_STORE });

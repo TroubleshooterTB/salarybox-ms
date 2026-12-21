@@ -7,11 +7,13 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Input, Notice, PageHeader, Stat } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
-import { dueText, shortDate, type PoRow, type ReceiptLine } from '@/lib/purchase';
+import { dueText, shortDate, type PoRow, type ReceiptLine, type StockCount, type Transfer } from '@/lib/purchase';
 
 export default function DeliveriesDue() {
   const [pos, setPos] = useState<PoRow[]>([]);
   const [qc, setQc] = useState<ReceiptLine[]>([]);
+  const [counts, setCounts] = useState<StockCount[]>([]);
+  const [coming, setComing] = useState<Transfer[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [q, setQ] = useState('');
 
@@ -20,6 +22,12 @@ export default function DeliveriesDue() {
       supabase.from('purchase_order_list').select('*').in('status', ['approved', 'sent', 'partial']).order('due_date', { ascending: true, nullsFirst: false }).limit(500),
       supabase.from('goods_receipt_line_list').select('*').eq('qc_status', 'pending').limit(500),
     ]);
+    const [c, t] = await Promise.all([
+      supabase.from('stock_count_list').select('*').eq('status', 'open').limit(20),
+      supabase.from('stock_transfer_list').select('*').eq('status', 'sent').limit(50),
+    ]);
+    setCounts(((c.data as StockCount[]) || []).filter((x) => x.to_count > 0));
+    setComing((t.data as Transfer[]) || []);
     setPos((p.data as PoRow[]) || []);
     setQc((r.data as ReceiptLine[]) || []);
     setLoaded(true);
@@ -39,6 +47,12 @@ export default function DeliveriesDue() {
         <Stat label="Expected" value={pos.length} />
         <Stat label="Waiting for quality check" value={<Link href="/stores/qc" className="hover:text-ms-accent">{qc.length}</Link>} />
       </div>
+      {(counts.length > 0 || coming.length > 0) && (
+        <div className="mb-4 space-y-2">
+          {counts.length > 0 && <Link href="/stores/count" className="block"><Notice tone="warn">{counts.reduce((n, c) => n + c.to_count, 0)} items to count today at {counts.map((c) => c.location_name).join(', ')}. Tap to start.</Notice></Link>}
+          {coming.length > 0 && <Link href="/stores/transfers" className="block"><Notice>{coming.length} transfer{coming.length === 1 ? '' : 's'} on the way: {coming.slice(0, 3).map((t) => `${t.number} to ${t.to_name}`).join(', ')}{coming.length > 3 ? '…' : ''}. Receive them when they arrive.</Notice></Link>}
+        </div>
+      )}
       <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vendor or PO number" className="mb-3 w-full" />
       {!loaded ? <p className="text-sm text-ms-muted">Loading…</p> : shown.length === 0 ? <Notice>No deliveries expected.</Notice> : (
         <ul className="space-y-2">

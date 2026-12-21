@@ -8,7 +8,7 @@ import { Badge, Button, Card, Notice, PageHeader, Stat } from '@ms/ui/components
 import { supabase } from '@/lib/supabase';
 import { rpcError } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
-import { dueText, PO_STATUS, PO_TONE, qty, shortDate, type ItemToBuy, type PoRow, type StockItem } from '@/lib/purchase';
+import { dueText, PO_STATUS, PO_TONE, qty, shortDate, type ItemToBuy, type PoRow, type Rfq, type StockCount, type StockItem } from '@/lib/purchase';
 import { CHALLAN_STATUS, CHALLAN_TONE, type Challan, type VendorScore } from '@/lib/outside';
 
 export default function PurchaseDay() {
@@ -18,6 +18,8 @@ export default function PurchaseDay() {
   const [low, setLow] = useState<StockItem[]>([]);
   const [jw, setJw] = useState<Challan[]>([]);
   const [flagged, setFlagged] = useState<VendorScore[]>([]);
+  const [counts, setCounts] = useState<StockCount[]>([]);
+  const [rfqs, setRfqs] = useState<Rfq[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
@@ -30,6 +32,12 @@ export default function PurchaseDay() {
       supabase.from('job_work_challan_list').select('*').in('status', ['to_approve', 'sent', 'partial']).limit(500),
       supabase.from('vendor_scorecard').select('*').eq('flagged', true).limit(50),
     ]);
+    const [c, q] = await Promise.all([
+      supabase.from('stock_count_list').select('*').eq('status', 'to_approve').order('count_date').limit(50),
+      supabase.from('rfq_list').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(50),
+    ]);
+    setCounts((c.data as StockCount[]) || []);
+    setRfqs((q.data as Rfq[]) || []);
     setJw((j.data as Challan[]) || []);
     setFlagged((f.data as VendorScore[]) || []);
     setReqs((r.data as ItemToBuy[]) || []);
@@ -106,6 +114,32 @@ export default function PurchaseDay() {
                   <li key={i.id}><Link href={`/purchase/items/${i.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-ms-accent">
                     <span className="truncate font-semibold">{i.name}</span>
                     <span className="shrink-0 text-xs text-ms-muted">{qty(i.store_qty, i.unit)} in store · minimum {qty(i.reorder_min, i.unit)}</span>
+                  </Link></li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          <Card title="Count differences to approve" actions={<Link href="/purchase/counts" className="text-sm font-semibold text-ms-accent">All counts</Link>}>
+            {counts.length === 0 ? <p className="text-sm text-ms-muted">No differences waiting. Small ones are posted on their own.</p> : (
+              <ul className="divide-y divide-ms-line text-sm">
+                {counts.map((c) => (
+                  <li key={c.id}><Link href={`/purchase/counts/${c.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-ms-accent">
+                    <div className="min-w-0"><div className="truncate font-semibold">{c.location_name}</div>
+                      <div className="text-xs text-ms-muted">{c.number} · {shortDate(c.count_date)}{c.submitted_by_name ? ' · counted by ' + c.submitted_by_name : ''}</div></div>
+                    <Badge tone="warn">{c.to_approve} to approve</Badge>
+                  </Link></li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          <Card title="Quote requests" actions={<Link href="/purchase/quotes" className="text-sm font-semibold text-ms-accent">All quote requests</Link>}>
+            {rfqs.length === 0 ? <p className="text-sm text-ms-muted">No open quote requests.</p> : (
+              <ul className="divide-y divide-ms-line text-sm">
+                {rfqs.map((r) => (
+                  <li key={r.id}><Link href={`/purchase/quotes/${r.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-ms-accent">
+                    <div className="min-w-0"><div className="truncate font-semibold">{r.item_name}</div>
+                      <div className="text-xs text-ms-muted">{r.number} · {qty(r.qty, r.unit || '')}{r.need_by ? ' · needed ' + dueText(r.need_by) : ''}</div></div>
+                    <Badge tone={r.quote_count >= 2 ? 'ok' : 'neutral'}>{r.quote_count} of {r.vendor_count} quoted</Badge>
                   </Link></li>
                 ))}
               </ul>
