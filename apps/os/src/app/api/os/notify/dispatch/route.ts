@@ -54,6 +54,7 @@ async function handle(req: NextRequest) {
   const storage = await db.rpc('os_dispatch_sweep');
   // Installation jobs for ready orders; planned dates that passed without the customer's sign-off.
   const install = await db.rpc('os_install_sweep');
+  const accounts = await db.rpc('os_accounts_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -66,6 +67,7 @@ async function handle(req: NextRequest) {
     plan: plan.error ? { error: plan.error.message } : plan.data,
     storage: storage.error ? { error: storage.error.message } : storage.data,
     install: install.error ? { error: install.error.message } : install.data,
+    accounts: accounts.error ? { error: accounts.error.message } : accounts.data,
   };
 
   if (!pushReady() && !emailReady()) {
