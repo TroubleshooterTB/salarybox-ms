@@ -47,6 +47,7 @@ async function handle(req: NextRequest) {
   const jobwork = await db.rpc('os_jobwork_sweep');
   // Stores: today's stock count for each plant, and the weekly automatic minimum and maximum levels.
   const stores = await db.rpc('os_stores_sweep');
+  const floor = await db.rpc('os_floor_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -55,6 +56,7 @@ async function handle(req: NextRequest) {
     purchase: purchase.error ? { error: purchase.error.message } : purchase.data,
     jobwork: jobwork.error ? { error: jobwork.error.message } : jobwork.data,
     stores: stores.error ? { error: stores.error.message } : stores.data,
+    floor: floor.error ? { error: floor.error.message } : floor.data,
   };
 
   if (!pushReady() && !emailReady()) {
