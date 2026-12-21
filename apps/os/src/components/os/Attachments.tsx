@@ -10,8 +10,8 @@ import { rpcError } from '@/lib/sales';
 
 const size = (n: number | null) => (n == null ? '' : n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
 
-export default function Attachments({ entityType, entityId, canAdd, canRemove, title = 'Files & photos', exclude }:
-  { entityType: string; entityId: string; canAdd: boolean; canRemove: boolean; title?: string; exclude?: string[] }) {
+export default function Attachments({ entityType, entityId, canAdd, canRemove, title = 'Files & photos', exclude, emptyText }:
+  { entityType: string; entityId: string; canAdd: boolean; canRemove: boolean; title?: string; exclude?: string[]; emptyText?: string }) {
   const [rows, setRows] = useState<Attachment[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -50,7 +50,7 @@ export default function Attachments({ entityType, entityId, canAdd, canRemove, t
       <input ref={input} type="file" multiple className="hidden" accept="image/*,application/pdf,.dwg,.xlsx,.xls,.docx,.doc"
         onChange={(e) => onFiles(e.target.files)} />
       {error && <div className="mb-2"><Notice tone="bad">{error}</Notice></div>}
-      {rows.length === 0 ? <p className="text-sm text-ms-muted">No files yet. Add photos, drawings or the customer&apos;s PO.</p> : (
+      {rows.length === 0 ? <p className="text-sm text-ms-muted">{emptyText || 'No files yet. Add photos, drawings or the customer\u2019s PO.'}</p> : (
         <ul className="divide-y divide-ms-line">
           {rows.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-2 py-2">

@@ -25,6 +25,8 @@ const WORKSPACES: { href: string; label: string; module: string | null }[] = [
   { href: '/design', label: 'Design', module: 'design' },
   { href: '/costing', label: 'Costing', module: 'costing' },
   { href: '/production', label: 'Production', module: 'production' },
+  { href: '/purchase', label: 'Purchase', module: 'purchase' },
+  { href: '/stores', label: 'Stores', module: 'inventory' },
   { href: '/ideas', label: 'Ideas', module: null },
   { href: '/studio', label: 'Admin Studio', module: 'studio.settings' },
 ];

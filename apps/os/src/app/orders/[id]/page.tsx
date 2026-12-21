@@ -14,6 +14,7 @@ import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
 import FileButton from '@/components/orders/FileButton';
 import OrderKickoff from '@/components/orders/OrderKickoff';
+import MaterialStatus from '@/components/purchase/MaterialStatus';
 import {
   type Gate, type OrderRow, type PaymentRow, HANGING, MAT_METHOD, ORDER_STATUS, PAY_KIND, PAY_MODE, PO_STATUS,
   STATUS_TONE, orderRef } from '@/lib/orders';
@@ -217,6 +218,8 @@ export default function OrderPage() {
               </table>
             </div>
           </Card>
+
+          {o.bom_status === 'locked' && <MaterialStatus orderId={o.id} locked />}
 
           <Card title="Timeline">
             {events.length === 0 ? <p className="text-sm text-ms-muted">Nothing yet.</p> : (
