@@ -9,22 +9,29 @@ import { supabase } from '@/lib/supabase';
 import { rpcError } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { dueText, PO_STATUS, PO_TONE, qty, shortDate, type ItemToBuy, type PoRow, type StockItem } from '@/lib/purchase';
+import { CHALLAN_STATUS, CHALLAN_TONE, type Challan, type VendorScore } from '@/lib/outside';
 
 export default function PurchaseDay() {
   const access = useWorkspaceAccess();
   const [reqs, setReqs] = useState<ItemToBuy[]>([]);
   const [pos, setPos] = useState<PoRow[]>([]);
   const [low, setLow] = useState<StockItem[]>([]);
+  const [jw, setJw] = useState<Challan[]>([]);
+  const [flagged, setFlagged] = useState<VendorScore[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
 
   const load = useCallback(async () => {
-    const [r, p, s] = await Promise.all([
+    const [r, p, s, j, f] = await Promise.all([
       supabase.from('purchase_request_list').select('*').eq('status', 'open').order('need_by', { ascending: true, nullsFirst: false }).limit(500),
       supabase.from('purchase_order_list').select('*').in('status', ['draft', 'to_approve', 'approved', 'sent', 'partial']).order('due_date', { ascending: true }).limit(500),
       supabase.from('stock_item_list').select('*').eq('below_min', true).limit(200),
+      supabase.from('job_work_challan_list').select('*').in('status', ['to_approve', 'sent', 'partial']).limit(500),
+      supabase.from('vendor_scorecard').select('*').eq('flagged', true).limit(50),
     ]);
+    setJw((j.data as Challan[]) || []);
+    setFlagged((f.data as VendorScore[]) || []);
     setReqs((r.data as ItemToBuy[]) || []);
     setPos((p.data as PoRow[]) || []);
     setLow((s.data as StockItem[]) || []);
@@ -48,6 +55,9 @@ export default function PurchaseDay() {
   const late = pos.filter((p) => p.late);
   const notSent = pos.filter((p) => p.status === 'approved');
   const lateReqs = reqs.filter((r) => r.late);
+  const jwApprove = jw.filter((c) => c.status === 'to_approve');
+  const jwLate = jw.filter((c) => c.late);
+  const datesChanged = pos.filter((p) => p.vendor_proposed_date && ['approved', 'sent', 'partial'].includes(p.status));
   const canEdit = access.can('purchase', 'edit');
 
   return (
@@ -58,7 +68,7 @@ export default function PurchaseDay() {
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Items to buy" value={reqs.length} note={lateReqs.length ? `${lateReqs.length} needed already` : 'none late'} />
-        <Stat label="Waiting for approval" value={toApprove.length} />
+        <Stat label="Waiting for approval" value={toApprove.length + jwApprove.length} note={jwApprove.length ? `${jwApprove.length} outside work` : undefined} />
         <Stat label="Late deliveries" value={late.length} />
         <Stat label="Below minimum stock" value={low.length} />
       </div>
@@ -101,6 +111,41 @@ export default function PurchaseDay() {
               </ul>
             )}
           </Card>
+          <Card title="Outside work to approve or chase" actions={<Link href="/purchase/outside" className="text-sm font-semibold text-ms-accent">All outside work</Link>}>
+            {jwApprove.length + jwLate.length === 0 ? <p className="text-sm text-ms-muted">Nothing waiting and nothing late.</p> : (
+              <ul className="divide-y divide-ms-line text-sm">
+                {[...jwApprove, ...jwLate].map((c) => (
+                  <li key={c.id}><Link href={`/purchase/outside/${c.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-ms-accent">
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{c.vendor_name}</div>
+                      <div className="text-xs text-ms-muted">{c.number || 'Not numbered'} · {c.work_centre_name} · {Number(c.pieces)} pieces{c.sees_rates && c.flags.length ? ' · ' + c.flags[0] : ''}</div>
+                    </div>
+                    <Badge tone={c.late ? 'bad' : CHALLAN_TONE[c.status]}>{c.late ? dueText(c.due_back) : CHALLAN_STATUS[c.status]}</Badge>
+                  </Link></li>
+                ))}
+              </ul>
+            )}
+          </Card>
+          {(datesChanged.length > 0 || flagged.length > 0) && (
+            <Card title="Vendors to talk to">
+              <ul className="divide-y divide-ms-line text-sm">
+                {datesChanged.map((p) => (
+                  <li key={p.id}><Link href={`/purchase/orders/${p.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-ms-accent">
+                    <div className="min-w-0"><div className="truncate font-semibold">{p.vendor_name}</div>
+                      <div className="text-xs text-ms-muted">{p.number} · asks for {shortDate(p.vendor_proposed_date)}{p.vendor_note ? ` · “${p.vendor_note}”` : ''}</div></div>
+                    <Badge tone="warn">New date</Badge>
+                  </Link></li>
+                ))}
+                {flagged.map((v) => (
+                  <li key={v.vendor_id}><Link href={`/purchase/vendors?open=${v.vendor_id}`} className="flex items-center justify-between gap-3 py-2 hover:text-ms-accent">
+                    <div className="min-w-0"><div className="truncate font-semibold">{v.vendor_name}</div>
+                      <div className="text-xs text-ms-muted">On time {v.on_time_pct == null ? '—' : Math.round(Number(v.on_time_pct)) + '%'}{v.open_late ? ` · ${v.open_late} late now` : ''}</div></div>
+                    <Badge tone="bad">Below the mark</Badge>
+                  </Link></li>
+                ))}
+              </ul>
+            </Card>
+          )}
           {(drafts.length > 0 || notSent.length > 0) && (
             <Card title="Still with you">
               <p className="mb-2 text-xs text-ms-muted">Drafts to finish and approved orders not yet sent to the vendor.</p>

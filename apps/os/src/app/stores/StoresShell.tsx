@@ -6,6 +6,8 @@ const NAV: NavItem[] = [
   { href: '/stores', label: 'Deliveries due', module: 'inventory', exact: true },
   { href: '/stores/qc', label: 'Quality check', module: 'inventory' },
   { href: '/stores/issue', label: 'Give to factory', module: 'inventory' },
+  { href: '/stores/outside', label: 'Send for outside work', module: 'inventory', exact: true },
+  { href: '/stores/outside/at-vendors', label: 'Outside work at vendors', module: 'inventory' },
   { href: '/stores/stock', label: 'Stock in hand', module: 'inventory' },
   { href: '/orders/tasks', label: 'My tasks' },
 ];

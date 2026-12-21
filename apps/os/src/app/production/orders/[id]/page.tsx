@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { dimsText } from '@/lib/design';
 import MaterialStatus from '@/components/purchase/MaterialStatus';
+import OutsideWorkStatus from '@/components/purchase/OutsideWorkStatus';
 import { BOM_STATUS, BOM_TONE, ORDER_KIND, type BomRow, type MaterialNeed, type ProdOrderRow, qty } from '@/lib/production';
 
 export default function ProductionOrderPage() {
@@ -97,6 +98,7 @@ export default function ProductionOrderPage() {
       </Card>
       <div className="mt-5">
         {order.bom_status === 'locked' && <div className="mt-4"><MaterialStatus orderId={order.id} locked /></div>}
+        {order.bom_status === 'locked' && <div className="mt-4"><OutsideWorkStatus orderId={order.id} /></div>}
         <Card title="What this order needs">
           {needs.length === 0 ? <p className="text-sm text-ms-muted">No material or bought lines yet.</p> : (
             <Table head={['Item', 'Shade', 'Kind', 'Total']}>

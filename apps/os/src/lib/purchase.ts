@@ -22,6 +22,8 @@ export interface PoRow {
   approval_note: string | null; sent_at: string | null; sent_via: string | null; cancelled_at: string | null; cancel_reason: string | null;
   created_at: string; created_by_name: string | null; created_by: string | null; line_count: number; late: boolean;
   can_edit: boolean; can_approve: boolean; can_receive: boolean; sees_rates: boolean;
+  vendor_confirmed_date: string | null; vendor_proposed_date: string | null; vendor_note: string | null; vendor_updated_at: string | null;
+  link_created_at: string | null; link_seen_at: string | null;
 }
 
 export interface PoLine {

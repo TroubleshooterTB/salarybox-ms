@@ -43,12 +43,15 @@ async function handle(req: NextRequest) {
   const costing = await db.rpc('os_costing_sweep');
   // Purchase: material planning at most once an hour, late purchase orders, stock below its minimum.
   const purchase = await db.rpc('os_purchase_sweep');
+  // Outside work: today's list of what to send, and challans past their return date.
+  const jobwork = await db.rpc('os_jobwork_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
     kickoff: kickoff.error ? { error: kickoff.error.message } : kickoff.data,
     costing: costing.error ? { error: costing.error.message } : costing.data,
     purchase: purchase.error ? { error: purchase.error.message } : purchase.data,
+    jobwork: jobwork.error ? { error: jobwork.error.message } : jobwork.data,
   };
 
   if (!pushReady() && !emailReady()) {

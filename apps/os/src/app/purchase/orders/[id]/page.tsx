@@ -9,6 +9,8 @@ import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@
 import { supabase } from '@/lib/supabase';
 import { money, rpcError, waHref, when } from '@/lib/sales';
 import Attachments from '@/components/os/Attachments';
+import VendorLinkCard from '@/components/purchase/VendorLinkCard';
+import type { LinkEvent } from '@/lib/outside';
 import { dueText, PO_STATUS, PO_TONE, qty, rate, shadeText, shortDate, type PoLine, type PoRow, type ReceiptLine, type StockItem } from '@/lib/purchase';
 
 interface EditLine { id?: string; item_id: string | null; description: string; qty: string; unit: string; rate: string; due_date: string; vendor_code: string; label: string }
@@ -18,6 +20,7 @@ export default function PurchaseOrderPage() {
   const [po, setPo] = useState<PoRow | null>(null);
   const [lines, setLines] = useState<PoLine[]>([]);
   const [receipts, setReceipts] = useState<ReceiptLine[]>([]);
+  const [events, setEvents] = useState<LinkEvent[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,11 +28,13 @@ export default function PurchaseOrderPage() {
   const [note, setNote] = useState('');
 
   const load = useCallback(async () => {
-    const [p, l, r] = await Promise.all([
+    const [p, l, r, ev] = await Promise.all([
       supabase.from('purchase_order_list').select('*').eq('id', id).maybeSingle(),
       supabase.from('purchase_order_line_list').select('*').eq('po_id', id).order('sort'),
       supabase.from('goods_receipt_line_list').select('*').eq('po_id', id).order('received_at', { ascending: false }),
+      supabase.from('vendor_link_event_list').select('*').eq('ref_type', 'purchase_order').eq('ref_id', id).order('created_at', { ascending: false }),
     ]);
+    setEvents((ev.data as LinkEvent[]) || []);
     setPo(p.data as PoRow | null);
     setLines((l.data as PoLine[]) || []);
     setReceipts((r.data as ReceiptLine[]) || []);
@@ -79,6 +84,12 @@ export default function PurchaseOrderPage() {
         <div className="mb-4"><Notice tone="warn"><b>For the approver to look at:</b><ul className="ml-4 list-disc">{po.flags.map((f) => <li key={f}>{f}</li>)}</ul></Notice></div>
       )}
       {po.status === 'draft' && po.approval_note && <div className="mb-4"><Notice tone="warn">Sent back by the approver: {po.approval_note}</Notice></div>}
+      {po.vendor_proposed_date && ['approved', 'sent', 'partial'].includes(po.status) && (
+        <div className="mb-4"><Notice tone="warn">The vendor proposes a new date: {shortDate(po.vendor_proposed_date)}{po.vendor_note ? ` · “${po.vendor_note}”` : ''}. Change the due date if you accept it, or call them.</Notice></div>
+      )}
+      {po.vendor_confirmed_date && !po.vendor_proposed_date && ['approved', 'sent', 'partial'].includes(po.status) && (
+        <div className="mb-4"><Notice tone="ok">The vendor confirmed delivery by {shortDate(po.vendor_confirmed_date)}{po.vendor_note ? ` · “${po.vendor_note}”` : ''}.</Notice></div>
+      )}
 
       {po.status === 'to_approve' && po.can_approve && (
         <Card title="Approve this purchase order" className="mb-4">
@@ -121,6 +132,15 @@ export default function PurchaseOrderPage() {
               {po.vendor_email && <div>{po.vendor_email}</div>}
             </div>
           </Card>
+          {po.can_edit && ['approved', 'sent', 'partial'].includes(po.status) && (
+            <VendorLinkCard refType="purchase_order" refId={po.id} vendorPhone={po.vendor_phone} vendorEmail={po.vendor_email}
+              docLabel={`Purchase order ${po.number}`} createdAt={po.link_created_at} seenAt={po.link_seen_at} onMade={load} />
+          )}
+          {events.length > 0 && (
+            <Card title="What the vendor said">
+              <ul className="space-y-1 text-sm">{events.map((e) => <li key={e.id}>{e.body} <span className="text-xs text-ms-muted">· {when(e.created_at)}</span></li>)}</ul>
+            </Card>
+          )}
           <Card title="Deliver to">
             <div className="text-sm">{po.plant_name || 'Factory'}{po.plant_address && <div className="text-ms-muted">{po.plant_address}</div>}</div>
           </Card>

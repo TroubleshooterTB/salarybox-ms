@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { rpcError } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { qty, rate, type StockItem, type Vendor, type VendorItem } from '@/lib/purchase';
+import { pct, PROCESS_UNITS, type VendorProcess, type VendorScore } from '@/lib/outside';
 
 export default function VendorsPage() {
   return <Suspense fallback={null}><Vendors /></Suspense>;
@@ -118,6 +119,8 @@ function VendorPanel({ vendor, canEdit, seesBank, onSaved }: { vendor: Vendor | 
           {saved && <span className="text-sm text-ms-ok">Saved</span>}</div>}
       </Card>
       {vendor && <VendorItems vendorId={vendor.id} canEdit={canEdit} />}
+      {vendor && <VendorProcesses vendorId={vendor.id} canEdit={canEdit} />}
+      {vendor && <VendorScoreCard vendorId={vendor.id} />}
     </div>
   );
 }
@@ -191,6 +194,104 @@ function VendorItems({ vendorId, canEdit }: { vendorId: string; canEdit: boolean
           ))}
         </ul>
       )}
+    </Card>
+  );
+}
+
+interface WorkCentre { id: string; name: string; default_mode: string }
+
+function VendorProcesses({ vendorId, canEdit }: { vendorId: string; canEdit: boolean }) {
+  const [rows, setRows] = useState<VendorProcess[]>([]);
+  const [centres, setCentres] = useState<WorkCentre[]>([]);
+  const [edit, setEdit] = useState<Record<string, string | boolean> | null>(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('vendor_process_list').select('*').eq('vendor_id', vendorId).order('work_centre_name');
+    setRows((data as VendorProcess[]) || []);
+  }, [vendorId]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (canEdit) supabase.from('work_centre_list').select('*').order('sort').then(({ data }) => setCentres(((data as WorkCentre[]) || []).filter((w) => w.default_mode !== 'in_house')));
+  }, [canEdit]);
+  const save = async () => {
+    if (!edit) return;
+    setError('');
+    const { error: e } = await supabase.rpc('os_vendor_process_save', { p: { ...edit, vendor_id: vendorId } });
+    if (e) { setError(rpcError(e)); return; }
+    setEdit(null); load();
+  };
+  const remove = async (id: string) => {
+    if (!confirm('Remove this work from the vendor?')) return;
+    const { error: e } = await supabase.rpc('os_vendor_process_remove', { p_id: id });
+    if (e) setError(rpcError(e)); else load();
+  };
+  const blank = { work_centre_id: '', rate: '', unit: 'piece', lead_days: '', preferred: false, notes: '' };
+  return (
+    <Card title="Outside work they do" actions={canEdit && !edit ? <Button size="sm" variant="ghost" onClick={() => setEdit(blank)}>Add work</Button> : undefined}>
+      <p className="mb-3 text-xs text-ms-muted">Coating, cushions, wood work and similar work this vendor does for us. The usual vendor for each kind of work is suggested first on new outside work.</p>
+      {edit && (
+        <div className="mb-4 rounded-ms border border-ms-line p-3">
+          <div className="grid gap-2 sm:grid-cols-3">
+            <Field label="Work">
+              <Select value={String(edit.work_centre_id)} onChange={(e) => setEdit({ ...edit, work_centre_id: e.target.value })}>
+                <option value="">Pick…</option>
+                {centres.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Agreed rate before GST (₹)"><Input type="number" min="0" step="any" value={String(edit.rate)} onChange={(e) => setEdit({ ...edit, rate: e.target.value })} /></Field>
+            <Field label="Rate is">
+              <Select value={String(edit.unit)} onChange={(e) => setEdit({ ...edit, unit: e.target.value })}>
+                {Object.entries(PROCESS_UNITS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </Select>
+            </Field>
+            <Field label="Days to do it"><Input type="number" min="0" value={String(edit.lead_days)} onChange={(e) => setEdit({ ...edit, lead_days: e.target.value })} /></Field>
+            <Field label="Note"><Input value={String(edit.notes)} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} placeholder="e.g. Collects from factory" /></Field>
+            <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><Toggle checked={!!edit.preferred} onChange={(v) => setEdit({ ...edit, preferred: v })} label="Usual vendor for this work" /> Usual vendor for this work</label></div>
+          </div>
+          {error && <div className="mt-2"><Notice tone="bad">{error}</Notice></div>}
+          <div className="mt-3 flex gap-2"><Button size="sm" onClick={save} disabled={!edit.work_centre_id}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button></div>
+        </div>
+      )}
+      {rows.length === 0 ? <p className="text-sm text-ms-muted">No outside work yet.</p> : (
+        <ul className="divide-y divide-ms-line text-sm">
+          {rows.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <div className="min-w-0">
+                <div className="font-semibold">{r.preferred && <span title="Usual vendor" className="text-ms-accent">★ </span>}{r.work_centre_name}</div>
+                <div className="text-xs text-ms-muted">{[r.lead_days != null ? r.lead_days + ' days' : null, r.notes].filter(Boolean).join(' · ')}</div>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="font-semibold">{r.rate != null ? `${rate(r.rate)} ${PROCESS_UNITS[r.unit] || ''}` : ''}</span>
+                {canEdit && <>
+                  <button className="text-xs font-semibold text-ms-accent" onClick={() => setEdit({ work_centre_id: r.work_centre_id, rate: r.rate == null ? '' : String(r.rate), unit: r.unit,
+                    lead_days: r.lead_days == null ? '' : String(r.lead_days), preferred: r.preferred, notes: r.notes || '' })}>Edit</button>
+                  <button className="text-xs font-semibold text-ms-muted hover:text-ms-bad" onClick={() => remove(r.id)}>Remove</button>
+                </>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function VendorScoreCard({ vendorId }: { vendorId: string }) {
+  const [s, setS] = useState<VendorScore | null>(null);
+  useEffect(() => {
+    supabase.from('vendor_scorecard').select('*').eq('vendor_id', vendorId).maybeSingle().then(({ data }) => setS(data as VendorScore | null));
+  }, [vendorId]);
+  if (!s || (Number(s.delivery_lines) === 0 && Number(s.outside_returns) === 0)) return null;
+  return (
+    <Card title="Scores, last 6 months" actions={s.flagged ? <Badge tone="bad">Below the mark</Badge> : <Badge tone="ok">Fine</Badge>}>
+      <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+        <div><div className="text-xs text-ms-muted">Deliveries on time</div><div className="text-lg font-bold">{pct(s.delivery_on_time_pct)}</div></div>
+        <div><div className="text-xs text-ms-muted">Deliveries rejected</div><div className="text-lg font-bold">{pct(s.delivery_rejected_pct)}</div></div>
+        <div><div className="text-xs text-ms-muted">Outside work back on time</div><div className="text-lg font-bold">{pct(s.outside_on_time_pct)}</div></div>
+        <div><div className="text-xs text-ms-muted">Outside work rejected</div><div className="text-lg font-bold">{pct(s.outside_rejected_pct)}</div></div>
+        <div><div className="text-xs text-ms-muted">Average days late</div><div className="text-lg font-bold">{s.avg_days_late == null ? '—' : Number(s.avg_days_late).toFixed(1)}</div></div>
+        <div><div className="text-xs text-ms-muted">Late right now</div><div className="text-lg font-bold">{s.open_late}</div></div>
+      </div>
     </Card>
   );
 }

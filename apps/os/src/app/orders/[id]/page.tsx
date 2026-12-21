@@ -15,6 +15,7 @@ import Attachments from '@/components/os/Attachments';
 import FileButton from '@/components/orders/FileButton';
 import OrderKickoff from '@/components/orders/OrderKickoff';
 import MaterialStatus from '@/components/purchase/MaterialStatus';
+import OutsideWorkStatus from '@/components/purchase/OutsideWorkStatus';
 import {
   type Gate, type OrderRow, type PaymentRow, HANGING, MAT_METHOD, ORDER_STATUS, PAY_KIND, PAY_MODE, PO_STATUS,
   STATUS_TONE, orderRef } from '@/lib/orders';
@@ -220,6 +221,7 @@ export default function OrderPage() {
           </Card>
 
           {o.bom_status === 'locked' && <MaterialStatus orderId={o.id} locked />}
+          {o.bom_status === 'locked' && <OutsideWorkStatus orderId={o.id} />}
 
           <Card title="Timeline">
             {events.length === 0 ? <p className="text-sm text-ms-muted">Nothing yet.</p> : (
