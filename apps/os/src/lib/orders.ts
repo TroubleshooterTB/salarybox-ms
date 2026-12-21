@@ -20,6 +20,7 @@ export interface OrderRow {
   legacy_stage: string | null; scope: string; created_at: string; updated_at: string;
   advance_ok: boolean; po_ok: boolean; materials_ok: boolean; site_ok: boolean | null; payments_pending: number;
   has_uj: boolean;
+  order_kind: 'customer' | 'prototype' | 'exhibition'; bom_status: 'none' | 'draft' | 'checked' | 'locked'; design_status: string;
 }
 
 export interface PaymentRow {

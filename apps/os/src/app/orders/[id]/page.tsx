@@ -18,6 +18,7 @@ import {
   type Gate, type OrderRow, type PaymentRow, HANGING, MAT_METHOD, ORDER_STATUS, PAY_KIND, PAY_MODE, PO_STATUS,
   STATUS_TONE, orderRef } from '@/lib/orders';
 import { money, rpcError, useSalesSettings, when } from '@/lib/sales';
+import { BOM_STATUS, BOM_TONE } from '@/lib/production';
 
 interface Line { id: string; quote_line_id: string | null; sort: number; line_kind: string; description: string | null; qty: number; unit_mrp: number | null; discount_pct: number; amount: number | null; customisation_note: string | null }
 interface MatSet { id: string; line_id: string; qty: number; approved_at: string | null; choices: { slot_key: string; finish: { name: string; code: string | null } | null }[] }
@@ -112,10 +113,15 @@ export default function OrderPage() {
         title={<span className="flex flex-wrap items-center gap-2">{orderRef(o)}
           <Badge tone={STATUS_TONE[o.status]}>{ORDER_STATUS[o.status] || o.status}</Badge>
           {o.release_override && <Badge tone="warn">Released with checks open</Badge>}
-          {o.brand_code && <Badge>{o.brand_code}</Badge>}</span>}
+          {o.brand_code && <Badge>{o.brand_code}</Badge>}
+          {o.order_kind === 'prototype' && <Badge tone="accent">Prototype</Badge>}
+          {o.bom_status && o.bom_status !== 'none' && <Badge tone={BOM_TONE[o.bom_status]}>BOM: {BOM_STATUS[o.bom_status]}</Badge>}</span>}
         subtitle={[o.contact_name, o.site_city, settings.segmentName(o.segment_code), o.salesperson_name,
           `Booked ${when(o.order_date, false)}`].filter(Boolean).join(' · ')}
-        actions={o.quote_id && <Link href={`/sales/quotes/${o.quote_id}`}><Button variant="ghost">Quote {o.quote_ref}</Button></Link>} />
+        actions={<div className="flex flex-wrap gap-2">
+          {o.bom_status && o.bom_status !== 'none' && access.can('production', 'view') && <Link href={`/production/orders/${o.id}`}><Button variant="ghost">BOM and route</Button></Link>}
+          {o.quote_id && <Link href={`/sales/quotes/${o.quote_id}`}><Button variant="ghost">Quote {o.quote_ref}</Button></Link>}
+        </div>} />
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       {info && <div className="mb-3"><Notice tone="ok">{info}</Notice></div>}
       {o.imported && <div className="mb-3"><Notice>Imported from Odoo ({o.legacy_number}){o.legacy_stage ? `, last Odoo stage: ${o.legacy_stage}` : ''}. Payments and documents are added at cutover.</Notice></div>}

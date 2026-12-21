@@ -24,11 +24,15 @@ const WORKSPACES: { href: string; label: string; module: string | null }[] = [
   { href: '/orders/tasks', label: 'My tasks', module: null },
   { href: '/design', label: 'Design', module: 'design' },
   { href: '/costing', label: 'Costing', module: 'costing' },
+  { href: '/production', label: 'Production', module: 'production' },
+  { href: '/ideas', label: 'Ideas', module: null },
   { href: '/studio', label: 'Admin Studio', module: 'studio.settings' },
 ];
 
+/** `feature` is the feature switch that opens the workspace; pass an empty string for pages every staff member has. */
 export default function WorkspaceShell({ title, feature, nav, children }:
   { title: string; feature: string; nav: NavItem[]; children: React.ReactNode }) {
+  const gated = feature !== '';
   const { session, userRole, userProfile } = useStore();
   const router = useRouter();
   const pathname = usePathname();
@@ -55,7 +59,7 @@ export default function WorkspaceShell({ title, feature, nav, children }:
   } else if (!access.available) {
     body = <Blocked title={`${title} isn't installed on this database yet`}
       text="It arrives with the Minimal Stroke OS launch. Use the staging site to try it." />;
-  } else if (!access.enabled) {
+  } else if (gated && !access.enabled) {
     body = <Blocked title={`${title} is switched off for you`}
       text="The Super Admin can switch it on for you in Admin Studio → Feature switches." />;
   }
@@ -77,7 +81,7 @@ export default function WorkspaceShell({ title, feature, nav, children }:
               <button className="text-ms-side-muted md:hidden" onClick={() => setMenuOpen(false)} aria-label="Close menu">✕</button>
             </div>
             <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
-              {access.enabled && items.map((n) => {
+              {(access.enabled || !gated) && items.map((n) => {
                 const active = n.exact ? pathname === n.href : pathname?.startsWith(n.href);
                 return (
                   <Link key={n.href} href={n.href}
