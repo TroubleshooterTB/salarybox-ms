@@ -67,6 +67,8 @@ async function handle(req: NextRequest) {
   // Marketing: consented installation photos to review, referral codes and rewards, monthly nurture on the 1st.
   const marketing = await db.rpc('os_marketing_sweep');
   const hr = await db.rpc('os_hr_sweep');
+  // Office: filing deadlines, renewals, returnable gate items, stock against insurance, approval cover from leave.
+  const office = await db.rpc('os_office_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -87,7 +89,10 @@ async function handle(req: NextRequest) {
     salesTools: salesTools.error ? { error: salesTools.error.message } : salesTools.data,
     marketing: marketing.error ? { error: marketing.error.message } : marketing.data,
     hr: hr.error ? { error: hr.error.message } : hr.data,
+    office: office.error ? { error: office.error.message } : office.data,
   };
+  // Kept for the System health page: when the daily run last worked and which parts failed.
+  await db.rpc('os_job_record', { p_job: 'daily', p_ok: !Object.values(raised).some((v) => v && typeof v === 'object' && 'error' in v), p_result: raised });
 
   if (!pushReady() && !emailReady()) {
     // Nothing can be delivered yet: leave every alert queued instead of burning its retries.

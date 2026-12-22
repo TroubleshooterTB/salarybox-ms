@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
 import useStore from '@/store';
 import { useOsAccess, type OsAccess } from '@/lib/os';
+import HelpBar, { TrainingBanner } from '@/components/os/HelpBar';
 
 const NAV = [
   { href: '/studio', label: 'Overview', module: null },
@@ -19,6 +20,8 @@ const NAV = [
   { href: '/studio/catalogue', label: 'Catalogue & finishes', module: 'catalogue' },
   { href: '/studio/imports', label: 'Data imports', module: 'studio.settings' },
   { href: '/studio/audit', label: 'Audit trail', module: 'studio.audit' },
+  { href: '/studio/health', label: 'System health', module: 'studio.settings' },
+  { href: '/studio/devices', label: 'Devices', module: 'studio.users' },
 ];
 
 const AccessContext = createContext<OsAccess | null>(null);
@@ -65,6 +68,7 @@ export default function StudioShell({ children }: { children: React.ReactNode })
   return (
     <AccessContext.Provider value={access}>
       <div className="ms-os min-h-screen bg-ms-bg font-ms text-ms-ink" data-theme={theme}>
+        <TrainingBanner />
         <div className="flex min-h-screen">
           <aside className={`${menuOpen ? 'fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col bg-ms-side text-ms-side-ink md:static md:flex md:w-60 md:shrink-0`}>
             <div className="flex items-center justify-between px-5 py-5">
@@ -100,7 +104,8 @@ export default function StudioShell({ children }: { children: React.ReactNode })
               <button onClick={() => setMenuOpen(true)} className="text-sm font-semibold">☰ Menu</button>
               <span className="text-sm font-extrabold">Admin Studio</span>
             </div>
-            <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">{body}</main>
+            <main className="mx-auto max-w-6xl px-4 pb-20 pt-6 md:px-8 md:pb-20 md:pt-8">{body}</main>
+            {session && access.available && <HelpBar />}
           </div>
         </div>
       </div>

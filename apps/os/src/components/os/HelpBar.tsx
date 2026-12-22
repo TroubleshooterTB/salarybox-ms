@@ -1,0 +1,125 @@
+'use client';
+
+// On every workspace screen: "Ask the ERP" (plain-words answers from what you may see), "Report a problem"
+// (note + optional screenshot to the Super Admin), the device check, and the training-copy banner.
+import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { Button, Input, Notice } from '@ms/ui/components';
+import { supabase } from '@/lib/supabase';
+import { rpcError } from '@/lib/sales';
+import { compressImage } from '@/lib/files';
+
+const TRAINING = process.env.NEXT_PUBLIC_TRAINING_MODE === '1';
+const TRAINING_URL = process.env.NEXT_PUBLIC_TRAINING_URL || '';
+
+function deviceLabel(ua: string) {
+  const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iPhone/iPad' : /Windows/i.test(ua) ? 'Windows' : /Mac OS/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : 'Device';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /Firefox\//.test(ua) ? 'Firefox' : '';
+  return [os, br].filter(Boolean).join(' · ');
+}
+
+/** Registers this browser as a device. Returns 'ok', or 'pending' / 'blocked' when approved devices are required. */
+export function useDeviceCheck(enabled: boolean): 'ok' | 'pending' | 'blocked' {
+  const [state, setState] = useState<'ok' | 'pending' | 'blocked'>('ok');
+  useEffect(() => {
+    if (!enabled) return;
+    let id = localStorage.getItem('ms-os-device');
+    if (!id) { id = crypto.randomUUID() + crypto.randomUUID().slice(0, 8); localStorage.setItem('ms-os-device', id); }
+    const ua = navigator.userAgent;
+    supabase.rpc('os_device_checkin', { p_device: id, p_label: deviceLabel(ua), p_agent: ua.slice(0, 300) }).then(({ data, error }) => {
+      if (error || !data) return;   // tables not there yet, or offline: never lock people out on an error
+      const d = data as { status: string; required: boolean };
+      setState(d.required && d.status !== 'approved' ? (d.status === 'blocked' ? 'blocked' : 'pending') : 'ok');
+    });
+  }, [enabled]);
+  return state;
+}
+
+export function TrainingBanner() {
+  if (!TRAINING) return null;
+  return <div className="sticky top-0 z-50 bg-ms-warn px-4 py-1.5 text-center text-xs font-extrabold uppercase tracking-widest text-white print:hidden">Training copy · practice data only · nothing here is real</div>;
+}
+export const trainingUrl = TRAINING ? '' : TRAINING_URL;
+
+export default function HelpBar() {
+  const pathname = usePathname();
+  const [open, setOpen] = useState<'ask' | 'report' | null>(null);
+  const [q, setQ] = useState('');
+  const [answer, setAnswer] = useState<{ q: string; a: string }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [shot, setShot] = useState<File | null>(null);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+
+  const ask = async () => {
+    if (!q.trim() || busy) return;
+    setBusy(true); setMsg(null);
+    try {
+      const { data: s } = await supabase.auth.getSession();
+      const r = await fetch('/api/os/ask', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.session?.access_token || ''}` }, body: JSON.stringify({ question: q }) });
+      const j = await r.json();
+      if (!r.ok) setMsg({ tone: 'bad', text: j.error || 'Could not answer' });
+      else { setAnswer([{ q, a: j.answer }, ...answer].slice(0, 5)); setQ(''); }
+    } catch { setMsg({ tone: 'bad', text: 'No connection. Try again.' }); }
+    setBusy(false);
+  };
+  const report = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      let path: string | null = null;
+      if (shot) {
+        const { data: u } = await supabase.auth.getUser();
+        const f = shot.type.startsWith('image/') ? await compressImage(shot) : shot;
+        path = `problems/${u.user?.id}/${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60)}`;
+        const up = await supabase.storage.from('os-files').upload(path, f, { contentType: f.type || undefined });
+        if (up.error) throw up.error;
+      }
+      const { error } = await supabase.rpc('os_problem_report', { p_page: pathname, p_note: note, p_screenshot: path, p_device: deviceLabel(navigator.userAgent) });
+      if (error) throw error;
+      setMsg({ tone: 'ok', text: 'Thank you. The Super Admin has it and you will hear back here in your alerts.' }); setNote(''); setShot(null);
+    } catch (e) { setMsg({ tone: 'bad', text: rpcError(e as { message?: string }) }); }
+    setBusy(false);
+  };
+
+  return (
+    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2 print:hidden">
+      {open && (
+        <div className="w-[min(92vw,380px)] rounded-ms border border-ms-line bg-ms-surface p-4 shadow-xl">
+          <div className="mb-2 flex items-center justify-between">
+            <div className="text-sm font-extrabold">{open === 'ask' ? 'Ask the ERP' : 'Report a problem'}</div>
+            <button className="text-ms-muted" onClick={() => { setOpen(null); setMsg(null); }} aria-label="Close">✕</button>
+          </div>
+          {msg && <div className="mb-2"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+          {open === 'ask' ? (
+            <>
+              <p className="mb-2 text-xs text-ms-muted">Ask in plain words, like "Which of my quotes expire this week?" or "How do I ask for a salary certificate?". Answers use only what you are allowed to see.</p>
+              <div className="flex gap-2">
+                <Input value={q} placeholder="Your question" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') ask(); }} />
+                <Button onClick={ask} disabled={busy}>{busy ? '…' : 'Ask'}</Button>
+              </div>
+              <div className="mt-3 max-h-72 space-y-3 overflow-y-auto">
+                {answer.map((x, i) => (
+                  <div key={i} className="text-sm">
+                    <div className="font-semibold">{x.q}</div>
+                    <div className="mt-0.5 whitespace-pre-wrap text-ms-ink">{x.a}</div>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mb-2 text-xs text-ms-muted">Say what you were trying to do and what went wrong. The page you are on is sent with it.</p>
+              <textarea className="mb-2 h-24 w-full rounded-ms border border-ms-line bg-ms-bg p-2 text-sm" value={note} placeholder="The Save button does nothing on the lead page…" onChange={(e) => setNote(e.target.value)} />
+              <Input type="file" accept="image/*" onChange={(e) => setShot(e.target.files?.[0] || null)} />
+              <div className="mt-2"><Button className="w-full" onClick={report} disabled={busy || !note.trim()}>{busy ? 'Sending…' : 'Send'}</Button></div>
+            </>
+          )}
+        </div>
+      )}
+      <div className="flex gap-2">
+        <button onClick={() => { setOpen(open === 'report' ? null : 'report'); setMsg(null); }} className="rounded-full border border-ms-line bg-ms-surface px-3 py-2 text-xs font-bold shadow">Report a problem</button>
+        <button onClick={() => { setOpen(open === 'ask' ? null : 'ask'); setMsg(null); }} className="rounded-full bg-ms-ink px-3 py-2 text-xs font-bold text-ms-bg shadow">Ask the ERP</button>
+      </div>
+    </div>
+  );
+}

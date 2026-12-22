@@ -70,7 +70,8 @@ export default function MyPage() {
 
   return (
     <>
-      <PageHeader title={me?.name ? `Hello, ${me.name.split(' ')[0]}` : 'My page'} subtitle="Things HR needs from you, your letters and the company items you hold. Attendance, leave and salary slips stay in SalaryBox." />
+      <PageHeader title={me?.name ? `Hello, ${me.name.split(' ')[0]}` : 'My page'} subtitle="Things HR needs from you, your letters and the company items you hold. Attendance, leave and salary slips stay in SalaryBox."
+        actions={<Link href="/office/cover" className="text-sm font-semibold text-ms-accent hover:underline">Going away? Set who approves for you</Link>} />
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
 
       {unread.map((a) => (
