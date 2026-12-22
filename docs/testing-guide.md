@@ -134,3 +134,22 @@ Staging now has 13 sample orders (MS/SO/26-27/0001 to 0013), each stopped at a d
 | 13 | Nikhil Agarwal (Casa Decor) | Partner portal | See the dealer order; then as Amit Shinde review it |
 
 Also try the **search box** (e.g. "Sharma", "0005", "Kiyoshi") and the **+ New** button as different people. Anything odd: **Report a problem** (bottom right) with a screenshot.
+
+## Part G — round 3: the new look (about 30 minutes, alongside Part F)
+
+Every screen was redesigned after round 1. While you walk the sample orders in Part F, check these on each screen you open:
+
+1. **One line under the title** says what the screen is for.
+2. **A progress bar and a "Next step" box** on every record page: order, quote, lead, design job, costing request,
+   manufacturing order, job card, purchase order, bill, dispatch, installation, service ticket. Does the next step match
+   what you would do? It turns red when something is late.
+3. **Less on the screen:** rarely used actions (cancel, priority, add a line, settings) sit in folded boxes marked "···".
+   Can you still find them?
+4. **Shorter menus:** pages used less often sit under "More (n)" in the left menu. Is anything you use daily hidden there?
+5. **Totals with icons** at the top of lists; red means needs attention, green means fine.
+6. **On your phone:** open My day, an order and the installer job (Part F step 11). Nothing should run off the screen.
+
+Good screens to compare before and after: Accounts → Accounts day (new), Purchase → a purchase order, Costing → a request,
+Partners → Casa Decor (orders and statement first, settings folded), After-sales → a ticket.
+
+Anything that feels wrong, too hidden or still too busy: **Report a problem** on that screen, or tell me in chat.
