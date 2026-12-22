@@ -4,6 +4,7 @@
 // discount, material sets with swatches, print options, discount approval, send, revise, Selection → Primary.
 // The server works out every amount and decides whether approval is needed.
 
+import QuoteOffersPanel from '@/components/sales/QuoteOffersPanel';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -282,6 +283,8 @@ export default function QuotePage() {
             {limit != null && <p className="mt-2 text-xs text-ms-muted">Your discount limit: {limit}%. Above it, the quote needs approval.</p>}
             {dirty && <p className="mt-2 text-xs font-semibold text-ms-warn">Unsaved changes</p>}
           </Card>
+
+          <QuoteOffersPanel quoteId={quote.id} draft={quote.state === 'draft'} dirty={dirty} onChanged={load} />
 
           {quote.number && !isSelection && quote.state !== 'cancelled' && <QuotePromise quoteId={quote.id} open={quote.state === 'draft' || quote.state === 'sent'} />}
 

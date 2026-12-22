@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
 import LeadPartnerPanel from '@/components/network/LeadPartnerPanel';
+import LeadKitPanel from '@/components/sales/LeadKitPanel';
 import {
   type LeadRow, type QuoteRow, QUOTE_STATE, QUOTE_TYPE, TEMP_TONE, ago, inDays, isOverdue, money, rpcError,
   telHref, toLocalInput, useSalesSettings, waHref, when,
@@ -360,6 +361,7 @@ export default function LeadPage() {
           </Card>
 
           {open && <LeadPartnerPanel leadId={lead.id} />}
+          {open && <LeadKitPanel leadId={lead.id} phone={phone} name={lead.contact_name || null} />}
 
           {access.can('sales.leads', 'approve') && people.length > 0 && (
             <Card title="Reassign">

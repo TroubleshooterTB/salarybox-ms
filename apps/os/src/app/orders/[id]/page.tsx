@@ -24,6 +24,7 @@ import OrderCustomerPanel from '@/components/dispatch/OrderCustomerPanel';
 import OrderServicePanel from '@/components/service/OrderServicePanel';
 import OrderExportPanel from '@/components/exports/OrderExportPanel';
 import OrderArchitectPanel from '@/components/network/OrderArchitectPanel';
+import ApprovalLinkPanel from '@/components/orders/ApprovalLinkPanel';
 import {
   type Gate, type OrderRow, type PaymentRow, HANGING, MAT_METHOD, ORDER_STATUS, PAY_KIND, PAY_MODE, PO_STATUS,
   STATUS_TONE, orderRef } from '@/lib/orders';
@@ -261,6 +262,8 @@ export default function OrderPage() {
               phone={o.phone_visible ? o.site_contact_phone : null} />)}
           {live && <OrderExportPanel orderId={o.id} />}
           {o.status !== 'cancelled' && <OrderArchitectPanel orderId={o.id} />}
+          {live && salesSide && !['delivered', 'closed', 'cancelled'].includes(o.status) && (
+            <ApprovalLinkPanel orderId={o.id} customer={o.contact_name} phone={o.phone_visible ? o.site_contact_phone : null} approved={o.materials_status === 'approved'} />)}
           {(o.imported || ['dispatched', 'delivered', 'closed'].includes(o.status)) && o.status !== 'cancelled' && <OrderServicePanel orderId={o.id} />}
           {live && <OrderPlanPanel orderId={o.id} />}
           {o.bom_status === 'locked' && <OrderRealCost orderId={o.id} />}
