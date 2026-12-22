@@ -10,6 +10,8 @@
 With --mask (staging) free text is not copied: notes say "(text kept for the launch import)", customer files are
 left out, and project, task, meeting and candidate names are replaced. Stage and owner changes, dates and staff
 names are kept, so the history can be tested without customer details.
+With --mask --real-notes (the GM's choice for staging) the note, email, WhatsApp, task and meeting texts are copied, but
+every phone number and email address inside them is replaced; names of projects, tasks, meetings and candidates stay masked.
 """
 import html
 import mimetypes
@@ -45,8 +47,21 @@ def _val(t, side):
     return '—'
 
 
+PHONE = re.compile(r'(?<!\d)(?:\+?91[\s-]?|0)?[6-9](?:[\s-]?\d){9}(?!\d)|(?<!\d)0\d{2,4}[\s-]?\d{6,8}(?!\d)')
+EMAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
+
+
+def redact(t):
+    """Note text for staging: phone numbers and email addresses replaced."""
+    return EMAIL.sub('(email)', PHONE.sub('(phone)', t)) if t else t
+
+
 def extract(db, a, sid, tr, clean, known, lead_ids, quote_ids, users, data, counts, zipf, out):
     mask = a.mask
+    real = bool(getattr(a, 'real_notes', False))
+    # what a note body becomes: hidden (masked), real with contact details replaced (--real-notes), or as is (launch)
+    note = (lambda b: redact(b)) if (mask and real) else (lambda b: HIDDEN) if mask else (lambda b: b)
+    hide = mask and not real
     lead_acts, archive, atts, cands = [], [], [], []
 
     # ── tracked changes, grouped by message ──
@@ -78,10 +93,10 @@ def extract(db, a, sid, tr, clean, known, lead_ids, quote_ids, users, data, coun
         author = clean(m['author']) if (m['staff'] or not mask) else 'Customer'
         if chg:
             kind = 'assign' if all(c.startswith('Owner:') for c in chg) else 'stage'
-            text = '\n'.join(chg) + (f'\n{HIDDEN if mask else body}' if body else '')
+            text = '\n'.join(chg) + (f'\n{note(body)}' if body else '')
         elif body:
             kind = CHANNEL.get(m['message_type'], 'note')
-            text = HIDDEN if mask else body
+            text = note(body)
         else:
             kind, text = 'stage', sub
         if m['model'] == 'crm.lead' and m['res_id'] in lead_ids:
@@ -94,7 +109,7 @@ def extract(db, a, sid, tr, clean, known, lead_ids, quote_ids, users, data, coun
                                 legacy_odoo_id=m['id'], created_at=m['date']))
         elif m['model'] == 'res.partner' and m['res_id'] in known and body:
             archive.append(dict(id=sid('mail.message', m['id']), kind='contact_note', title=CHANNEL.get(m['message_type'], 'note'),
-                                body=HIDDEN if mask else body, people=author, starts_at=m['date'],
+                                body=note(body), people=author, starts_at=m['date'],
                                 contact_id=sid('res.partner', m['res_id']), legacy_model='mail.message', legacy_odoo_id=m['id'],
                                 created_at=m['date']))
 
@@ -106,11 +121,13 @@ def extract(db, a, sid, tr, clean, known, lead_ids, quote_ids, users, data, coun
         where a.date_done is null and coalesce(a.active, true) and a.res_model in ('crm.lead', 'sale.order')"""):
         typ = tr(x['type']) or 'To-Do'
         who = users.get(x['user_id']) or 'someone'
-        note = clean(x['summary']) or ''
+        note_txt = clean(x['summary']) or ''
+        if mask:
+            note_txt = redact(note_txt)
         detail = text_of(x['note'])
-        if detail and not mask:
-            note = f'{note}\n{detail}'.strip()
-        text = f"Planned in Odoo: {typ} for {who}, due {x['date_deadline']}" + (f'\n{note}' if note else '')
+        if detail and not hide:
+            note_txt = f'{note_txt}\n{redact(detail) if mask else detail}'.strip()
+        text = f"Planned in Odoo: {typ} for {who}, due {x['date_deadline']}" + (f'\n{note_txt}' if note_txt else '')
         if x['res_model'] == 'crm.lead' and x['res_id'] in lead_ids:
             lead_acts.append(dict(id=sid('mail.activity', x['id']), lead_id=sid('crm.lead', x['res_id']), kind=ACT_KIND.get(typ, 'note'),
                                   body=text, meta={'source': 'odoo', 'author': who, 'planned': True, 'due': x['date_deadline']},
@@ -146,7 +163,7 @@ def extract(db, a, sid, tr, clean, known, lead_ids, quote_ids, users, data, coun
                               t.active, t.state, st.name as stage
                        from project_task t left join project_task_type st on st.id = t.stage_id"""):
         archive.append(dict(id=sid('project.task', t['id']), kind='task', title=f"Task #{t['id']}" if mask else clean(t['name']),
-                            body=HIDDEN if (mask and t['description']) else text_of(t['description']) or None,
+                            body=(note(text_of(t['description'])) if t['description'] else None) or None,
                             stage=clean(tr(t['stage'])) or t['state'], people=', '.join(x for x in assignees.get(t['id'], []) if x) or None,
                             starts_at=t['create_date'], ends_at=t['date_deadline'] or t['date_end'],
                             parent_id=sid('project.project', t['project_id']) if t['project_id'] else None,
@@ -174,7 +191,7 @@ def extract(db, a, sid, tr, clean, known, lead_ids, quote_ids, users, data, coun
                                   legacy_odoo_id=f"calendar.event:{e['id']}"))
         else:
             archive.append(dict(id=sid('calendar.event', e['id']), kind='meeting', title=title,
-                                body=None if mask else (text_of(e['description']) or None), stage=None if e['active'] else 'cancelled',
+                                body=None if hide else (note(text_of(e['description'])) or None), stage=None if e['active'] else 'cancelled',
                                 people=people or None, starts_at=e['start'], ends_at=e['stop'],
                                 quote_id=sid('sale.order', e['res_id']) if e['res_model'] == 'sale.order' and e['res_id'] in quote_ids else None,
                                 legacy_model='calendar.event', legacy_odoo_id=e['id'], created_at=e['start']))

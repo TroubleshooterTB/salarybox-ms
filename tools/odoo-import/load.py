@@ -58,6 +58,17 @@ class Api:
         return r
 
     def upsert(self, table, rows, conflict):
+        # PostgREST takes one set of fields per request: rows with different fields go in separate batches.
+        groups = {}
+        for r in rows:
+            groups.setdefault(tuple(sorted(r)), []).append(r)
+        if len(groups) > 1:
+            for g in groups.values():
+                self._upsert(table, g, conflict)
+            return
+        self._upsert(table, rows, conflict)
+
+    def _upsert(self, table, rows, conflict):
         for i in range(0, len(rows), BATCH):
             chunk = rows[i:i + BATCH]
             for attempt in range(4):

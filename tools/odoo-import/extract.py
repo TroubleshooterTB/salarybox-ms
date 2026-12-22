@@ -217,6 +217,7 @@ def main():
     ap.add_argument('--psql', default="su postgres -c 'psql -d odoo'")
     ap.add_argument('--mask', action='store_true', help='staging: replace customer details with fake ones')
     ap.add_argument('--no-images', action='store_true')
+    ap.add_argument('--real-notes', action='store_true', help='with --mask: keep note texts, with phone numbers and emails replaced')
     a = ap.parse_args()
 
     out = os.path.abspath(a.out)

@@ -34,6 +34,9 @@ python3 -I tools/odoo-import/load.py --bundle /scratch/odoo-bundle
 
 ## History (`history.py`, run by `extract.py`)
 
+Staging with real note text (the GM's choice, 22 Dec 2026): `extract.py --mask --real-notes` copies note, email, WhatsApp, task and meeting texts with every phone number and email address inside them replaced; names of projects, tasks, meetings and candidates stay masked. Load just the notes with `load.py --only lead_activities,odoo_archive`.
+
+
 - **Lead activity log:** Odoo log notes, emails, WhatsApp and SMS messages, stage and owner changes, and open follow-ups (open ones also set the lead's next follow-up date). Each entry keeps its Odoo author and shows "from Odoo".
 - **Lead tags.**
 - **Notes from Odoo on quotes and contacts**, and Odoo projects, tasks and calendar meetings, all in a read-only Odoo archive (Studio → Odoo archive). Meetings linked to a lead go on that lead's log instead.
