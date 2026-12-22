@@ -5,7 +5,8 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Input, Notice, PageHeader, Stat } from '@ms/ui/components';
+import { Badge, Input, Notice, PageHeader } from '@ms/ui/components';
+import { ChevronRight, ClipboardCheck, PackageCheck, Truck, ArrowLeftRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { dueText, shortDate, type PoRow, type ReceiptLine, type StockCount, type Transfer } from '@/lib/purchase';
 
@@ -41,25 +42,23 @@ export default function DeliveriesDue() {
 
   return (
     <>
-      <PageHeader title="Deliveries due" subtitle="Purchase orders the vendors still have to deliver. When goods arrive, open the order and record what came in: it waits for a quality check before it can be used." />
-      <div className="mb-4 grid grid-cols-3 gap-3">
-        <Stat label="Due today or late" value={dueToday} />
-        <Stat label="Expected" value={pos.length} />
-        <Stat label="Waiting for quality check" value={<Link href="/stores/qc" className="hover:text-ms-accent">{qc.length}</Link>} />
+      <PageHeader title="Deliveries due" subtitle="What vendors are bringing in. Tap one when it arrives to record what came." />
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Tile href="#list" icon={<Truck />} tone={dueToday ? 'bad' : 'neutral'} big={dueToday} label="Due today or late" sub={`${pos.length} expected in all`} />
+        <Tile href="/stores/qc" icon={<PackageCheck />} tone={qc.length ? 'warn' : 'neutral'} big={qc.length} label="Waiting for quality check" sub="Check before use" />
+        {counts.length > 0 && <Tile href="/stores/count" icon={<ClipboardCheck />} tone="warn" big={counts.reduce((n, c) => n + c.to_count, 0)}
+          label="Items to count today" sub={counts.map((c) => c.location_name).join(', ')} />}
+        {coming.length > 0 && <Tile href="/stores/transfers" icon={<ArrowLeftRight />} tone="neutral" big={coming.length}
+          label={`Transfer${coming.length === 1 ? '' : 's'} on the way`} sub={coming.slice(0, 2).map((t) => `${t.number} to ${t.to_name}`).join(', ')} />}
       </div>
-      {(counts.length > 0 || coming.length > 0) && (
-        <div className="mb-4 space-y-2">
-          {counts.length > 0 && <Link href="/stores/count" className="block"><Notice tone="warn">{counts.reduce((n, c) => n + c.to_count, 0)} items to count today at {counts.map((c) => c.location_name).join(', ')}. Tap to start.</Notice></Link>}
-          {coming.length > 0 && <Link href="/stores/transfers" className="block"><Notice>{coming.length} transfer{coming.length === 1 ? '' : 's'} on the way: {coming.slice(0, 3).map((t) => `${t.number} to ${t.to_name}`).join(', ')}{coming.length > 3 ? '…' : ''}. Receive them when they arrive.</Notice></Link>}
-        </div>
-      )}
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vendor or PO number" className="mb-3 w-full" />
+      <div id="list" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vendor or PO number" className="mb-3 w-full" />
       {!loaded ? <p className="text-sm text-ms-muted">Loading…</p> : shown.length === 0 ? <Notice>No deliveries expected.</Notice> : (
         <ul className="space-y-2">
           {shown.map((p) => (
             <li key={p.id}>
-              <Link href={`/stores/receive/${p.id}`} className="flex items-center justify-between gap-3 rounded-ms border border-ms-line bg-ms-surface p-4 active:bg-ms-bg">
-                <div className="min-w-0">
+              <Link href={`/stores/receive/${p.id}`} className="flex items-center justify-between gap-3 rounded-ms border border-ms-line/70 bg-ms-surface p-4 shadow-ms active:bg-ms-bg">
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${p.late ? 'bg-ms-bad-soft text-ms-bad' : 'bg-ms-surface-2 text-ms-muted'}`}><Truck className="h-5 w-5" /></span>
+                <div className="min-w-0 flex-1">
                   <div className="truncate text-base font-bold">{p.vendor_name}</div>
                   <div className="text-xs text-ms-muted">{p.number} · {p.line_count} item{p.line_count === 1 ? '' : 's'}{p.status === 'partial' ? ' · partly delivered' : ''}</div>
                 </div>
@@ -73,5 +72,20 @@ export default function DeliveriesDue() {
         </ul>
       )}
     </>
+  );
+}
+
+/** A big tappable summary tile for the stores keeper's phone. */
+function Tile({ href, icon, label, sub, big, tone }: { href: string; icon: React.ReactNode; label: string; sub: string; big: number; tone: 'bad' | 'warn' | 'neutral' }) {
+  const t = tone === 'bad' ? 'bg-ms-bad-soft text-ms-bad' : tone === 'warn' ? 'bg-ms-warn-soft text-ms-warn' : 'bg-ms-surface-2 text-ms-muted';
+  return (
+    <Link href={href} className="flex items-center gap-3 rounded-ms border border-ms-line/70 bg-ms-surface p-4 shadow-ms transition hover:shadow-ms-lg">
+      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full [&>svg]:h-5 [&>svg]:w-5 ${t}`}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2"><span className="text-2xl font-extrabold text-ms-ink">{big}</span><span className="truncate text-sm font-bold text-ms-ink">{label}</span></span>
+        <span className="block truncate text-xs text-ms-muted">{sub}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-ms-muted" />
+    </Link>
   );
 }

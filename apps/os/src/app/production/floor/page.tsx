@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
+import { AlertTriangle, Clock, Hammer, PlayCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -50,13 +51,13 @@ export default function FloorToday() {
 
   return (
     <>
-      <PageHeader title="Floor today" subtitle="Every open job card by work centre: what is ready, who is working on what, and what is late. Refreshes every minute." />
+      <PageHeader title="Floor today" subtitle="Each work centre: late cards first, then what is being made, then what is ready. Refreshes every minute." />
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Being made now" value={cards.filter((c) => c.status === 'in_progress').length} />
-        <Stat label="Ready to start" value={cards.filter((c) => c.status === 'ready').length} />
-        <Stat label="Late" value={cards.filter((c) => c.late).length} />
-        <Stat label="Problems open" value={problems.length} />
+        <Stat icon={<Hammer />} tone="accent" label="Being made now" value={cards.filter((c) => c.status === 'in_progress').length} />
+        <Stat icon={<PlayCircle />} tone="ok" label="Ready to start" value={cards.filter((c) => c.status === 'ready').length} />
+        <Stat icon={<Clock />} tone={cards.some((c) => c.late) ? 'bad' : 'neutral'} label="Late" value={cards.filter((c) => c.late).length} />
+        <Stat icon={<AlertTriangle />} tone={problems.length ? 'warn' : 'neutral'} label="Problems open" value={problems.length} />
       </div>
       {problems.length > 0 && (
         <Card title="Problems from the floor" className="mb-4">
@@ -89,32 +90,53 @@ export default function FloorToday() {
       </div>
       {!loaded ? <p className="text-sm text-ms-muted">Loading…</p> : centres.length === 0 ? <Notice>No open job cards. Cards appear when an order&apos;s materials lists are locked.</Notice> : (
         <div className="grid gap-4 lg:grid-cols-2">
-          {centres.map(([id, g]) => (
-            <Card key={id} title={g.name} actions={<span className="text-xs text-ms-muted">{g.rows.filter((r) => r.status === 'in_progress').length} being made · {g.rows.length} open</span>}>
-              <ul className="divide-y divide-ms-line text-sm">
-                {g.rows.map((c) => (
-                  <li key={c.id}>
-                    <Link href={`/production/cards/${c.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-ms-accent">
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold">{c.kind === 'rework' && <Badge tone="bad">Rework</Badge>} {c.description}</div>
-                        <div className="truncate text-xs text-ms-muted">
-                          {c.number}{c.order_number ? ` · ${c.order_number}` : ''}{c.note ? ` · ${c.note}` : ''}
-                          {c.working_now ? <span className="text-ms-warn"> · {c.working_now}</span> : c.assigned_name ? ` · for ${c.assigned_name}` : ''}
-                          {c.status === 'waiting' && c.prev_step_name ? ` · after ${c.prev_step_name}` : ''}
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <Badge tone={c.late ? 'bad' : CARD_TONE[c.status]}>{c.late ? 'Late' : CARD_SHORT[c.status]}</Badge>
-                        <div className="mt-0.5 text-xs text-ms-muted">{pcs(c.done_qty)} of {pcs(c.qty)} done{c.due_date ? ` · ${shortDate(c.due_date)}` : ''}</div>
-                      </div>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          ))}
+          {centres.map(([id, g]) => <Centre key={id} name={g.name} rows={g.rows} />)}
         </div>
       )}
     </>
+  );
+}
+
+const RANK: Record<string, number> = { in_progress: 1, ready: 2, waiting: 3 };
+
+/** One work centre: late first, then being made, ready, waiting; the first six with "Show all". */
+function Centre({ name, rows }: { name: string; rows: JobCard[] }) {
+  const [all, setAll] = useState(false);
+  const sorted = [...rows].sort((a, b) => (a.late === b.late ? 0 : a.late ? -1 : 1) || (RANK[a.status] || 9) - (RANK[b.status] || 9)
+    || String(a.due_date || '').localeCompare(String(b.due_date || '')));
+  const shown = all ? sorted : sorted.slice(0, 6);
+  const making = rows.filter((r) => r.status === 'in_progress').length, late = rows.filter((r) => r.late).length;
+  return (
+    <Card title={name} subtitle={`${rows.length} open · ${making} being made${late ? ` · ${late} late` : ''}`}>
+      <ul className="divide-y divide-ms-line/70 text-sm">
+        {shown.map((c) => {
+          const pct = Number(c.qty) ? Math.min(100, (Number(c.done_qty) / Number(c.qty)) * 100) : 0;
+          return (
+            <li key={c.id}>
+              <Link href={`/production/cards/${c.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-ms-accent">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold">{c.kind === 'rework' && <Badge tone="bad">Rework</Badge>} {c.description}</div>
+                  <div className="truncate text-xs text-ms-muted">
+                    {c.number}{c.order_number ? ` · ${c.order_number}` : ''}{c.note ? ` · ${c.note}` : ''}
+                    {c.working_now ? <span className="font-semibold text-ms-info"> · {c.working_now} on it</span> : c.assigned_name ? ` · for ${c.assigned_name}` : ''}
+                    {c.status === 'waiting' && c.prev_step_name ? ` · after ${c.prev_step_name}` : ''}
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full max-w-[220px] overflow-hidden rounded-full bg-ms-surface-2">
+                    <div className={`h-full rounded-full ${c.late ? 'bg-ms-bad' : 'bg-ms-ok'}`} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <Badge tone={c.late ? 'bad' : CARD_TONE[c.status]}>{c.late ? 'Late' : CARD_SHORT[c.status]}</Badge>
+                  <div className="mt-0.5 text-xs text-ms-muted">{pcs(c.done_qty)} of {pcs(c.qty)} done{c.due_date ? ` · ${shortDate(c.due_date)}` : ''}</div>
+                </div>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {rows.length > 6 && (
+        <button onClick={() => setAll(!all)} className="mt-2 text-sm font-bold text-ms-accent hover:underline">{all ? 'Show fewer' : `Show all ${rows.length}`}</button>
+      )}
+    </Card>
   );
 }

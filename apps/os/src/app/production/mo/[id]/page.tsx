@@ -5,7 +5,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Notice, PageHeader } from '@ms/ui/components';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Steps } from '@ms/ui/components';
+import { ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { signedUrls } from '@/lib/files';
@@ -76,6 +77,34 @@ export default function MoPage() {
           <Link href={`/orders/${mo.order_id}`}><Button variant="ghost">Open the order</Button></Link>
         </div>}
       />
+      {mo.status !== 'cancelled' && (() => {
+        const q = !!mo.queries_cleared_at, m = !!mo.materials_checked_at, cards = Number(mo.cards || 0), done = Number(mo.cards_done || 0);
+        const at = mo.status === 'done' ? 5 : !q ? 0 : !m ? 1 : cards === 0 ? 2 : done < cards ? 3 : 4;
+        const next = mo.status === 'done' ? 'Everything on this order is made.'
+          : !q ? 'Clear the sizes, finishes and drawings with sales and design, then tick "Questions cleared".'
+          : !m ? 'Check the materials list against stock, then tick "Materials checked".'
+          : cards === 0 ? 'Lock the materials list so the job cards and vendor orders are made.'
+          : done < cards ? `Being made: ${done} of ${cards} making steps done.`
+          : 'All making steps are done. Mark this order done.';
+        const pct = cards ? Math.round((done / cards) * 100) : 0;
+        return (
+          <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            <Steps steps={['Questions cleared', 'Materials checked', 'Job cards made', 'Being made', 'Ready to mark done']} current={at} />
+            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+              <div className="flex items-center gap-3 rounded-[12px] bg-ms-accent-soft px-4 py-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent text-white"><ArrowRight className="h-4 w-4" /></span>
+                <div className="text-sm"><span className="font-bold text-ms-accent">Next step: </span><span className="font-semibold text-ms-ink">{next}</span></div>
+              </div>
+              {cards > 0 && (
+                <div className="min-w-[200px]">
+                  <div className="flex justify-between text-xs text-ms-muted"><span>Making steps done</span><span className="font-bold text-ms-ink">{pct}%</span></div>
+                  <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-ms-surface-2"><div className="h-full rounded-full bg-ms-ok" style={{ width: `${pct}%` }} /></div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">

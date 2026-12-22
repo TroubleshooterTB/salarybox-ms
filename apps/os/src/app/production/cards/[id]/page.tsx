@@ -6,7 +6,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps } from '@ms/ui/components';
+import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, rpcError, when } from '@/lib/sales';
 import { qty, shortDate, type OnHand, type StockItem } from '@/lib/purchase';
@@ -66,12 +67,36 @@ export default function JobCardPage() {
           <Link href={`/production/cards/${c.id}/print`}><Button size="sm" variant="ghost">Print card</Button></Link></div>} />
       {c.order_id && <div className="mb-3"><MoForOrders orderIds={[c.order_id]} /></div>}
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
-        {[['Pieces to make', pcs(c.qty)], ['Ready from the step before', c.kind === 'rework' ? pcs(c.qty) : pcs(c.available_qty)], ['Finished', pcs(c.done_qty)],
-          [c.needs_check ? 'Passed the check' : 'Handed on', pcs(c.good_qty)], ['Time spent', hm(c.minutes_total)]]
-          .map(([l, v]) => <div key={l} className="rounded-ms border border-ms-line bg-ms-surface p-3"><div className="text-xs text-ms-muted">{l}</div><div className="text-lg font-bold">{v}</div></div>)}
-      </div>
-      {c.status === 'waiting' && c.prev_step_name && <div className="mb-4"><Notice>Waiting for {c.prev_step_name} to finish pieces. Work can start as soon as the first ones are ready.</Notice></div>}
+      {(() => {
+        const steps = c.needs_check ? ['Waiting for the step before', 'Ready to start', 'Being made', 'Quality check', 'Done'] : ['Waiting for the step before', 'Ready to start', 'Being made', 'Done'];
+        const toCheck = Number(c.to_check_qty) > 0;
+        const at = c.status === 'done' ? steps.length : c.status === 'waiting' ? 0 : c.status === 'ready' ? 1
+          : c.needs_check && toCheck && Number(c.done_qty) >= Number(c.qty) ? 3 : 2;
+        const pct = Number(c.qty) ? Math.min(100, (Number(c.done_qty) / Number(c.qty)) * 100) : 0;
+        const next = c.status === 'cancelled' ? 'This card was cancelled.'
+          : c.status === 'done' ? 'All pieces are finished and handed on.'
+          : c.status === 'waiting' ? `Waiting for ${c.prev_step_name || 'the step before'} to finish pieces. Work can start as soon as the first ones are ready.`
+          : toCheck ? `${pcs(c.to_check_qty)} piece(s) are waiting for the quality check.`
+          : running.length ? `${running.map((l) => l.worker_name).join(', ')} working on it now. ${pcs(c.done_qty)} of ${pcs(c.qty)} finished.`
+          : c.status === 'ready' ? `${pcs(c.kind === 'rework' ? c.qty : c.available_qty)} piece(s) ready. Start it on the ${c.work_centre_name} tablet, or press Start now.`
+          : `${pcs(c.done_qty)} of ${pcs(c.qty)} finished. Carry on from the tablet.`;
+        return (
+          <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            {c.status !== 'cancelled' && <Steps steps={steps} current={at} />}
+            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+              <div className="flex items-center gap-3 rounded-[12px] bg-ms-accent-soft px-4 py-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent text-white"><ArrowRight className="h-4 w-4" /></span>
+                <div className="text-sm"><span className="font-bold text-ms-accent">Next step: </span><span className="font-semibold text-ms-ink">{next}</span></div>
+              </div>
+              <div className="min-w-[220px]">
+                <div className="flex justify-between text-xs text-ms-muted"><span>{pcs(c.done_qty)} of {pcs(c.qty)} finished</span><span>{hm(c.minutes_total)} spent</span></div>
+                <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-ms-surface-2"><div className={`h-full rounded-full ${c.late ? 'bg-ms-bad' : 'bg-ms-ok'}`} style={{ width: `${pct}%` }} /></div>
+                <div className="mt-1 text-xs text-ms-muted">{c.needs_check ? `${pcs(c.good_qty)} passed the check` : `${pcs(c.good_qty)} handed on`}{c.kind !== 'rework' ? ` · ${pcs(c.available_qty)} ready from the step before` : ''}</div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {c.parent_card_id && <div className="mb-4"><Notice>Rework of <Link href={`/production/cards/${c.parent_card_id}`} className="font-semibold underline">{c.parent_number}</Link>. Pieces finished here count as passed on that card.</Notice></div>}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
@@ -115,9 +140,6 @@ export default function JobCardPage() {
         </div>
         <div className="space-y-4">
           {c.can_run && live && <RecordWork card={c} room={room} workers={workers} running={running} rpc={rpc} />}
-          {c.can_run && live && <CardSettings card={c} workers={workers} rpc={rpc} />}
-          {c.can_run && c.order_id && <Scrap card={c} rpc={rpc} />}
-          {c.can_run && live && <AskMaterial card={c} rpc={rpc} />}
           <Card title="Dates">
             <dl className="space-y-1 text-sm">
               <div className="flex justify-between"><dt className="text-ms-muted">Planned start</dt><dd>{c.planned_start ? shortDate(c.planned_start) : '—'}</dd></div>
@@ -126,6 +148,18 @@ export default function JobCardPage() {
               {c.finished_at && <div className="flex justify-between"><dt className="text-ms-muted">Finished</dt><dd>{when(c.finished_at)}</dd></div>}
             </dl>
           </Card>
+          {c.can_run && (
+            <details className="group rounded-ms border border-ms-line/70 bg-ms-surface shadow-ms">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-[15px] font-bold">
+                <MoreHorizontal className="h-4 w-4 text-ms-muted" /> More for this card
+              </summary>
+              <div className="space-y-4 px-3 pb-3 [&>section]:shadow-none">
+          {c.can_run && live && <CardSettings card={c} workers={workers} rpc={rpc} />}
+          {c.can_run && c.order_id && <Scrap card={c} rpc={rpc} />}
+          {c.can_run && live && <AskMaterial card={c} rpc={rpc} />}
+              </div>
+            </details>
+          )}
         </div>
       </div>
     </>
