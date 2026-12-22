@@ -2,7 +2,8 @@
 
 // The customer's own order page, opened from WhatsApp with no login. Before delivery: where the order is, the vehicle,
 // the installation date and the balance with UPI and bank details. After delivery: a warranty card for each piece,
-// how to care for the materials, the invoices, a rating, and a damage report within 24 hours.
+// how to care for the materials, the invoices, a rating, a damage report within 24 hours, and "Need help?" for any
+// later problem, with the progress of each request and any repair charge to accept.
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -32,7 +33,14 @@ interface View {
   feedback: { rating: number; body: string | null } | null;
   damage: { open_until: string | null; open: boolean; reported: number };
   review_url: string | null;
+  service?: Service;
 }
+interface Ticket {
+  id: string; number: string; title: string; status: string; opened: string; visit_on: string | null; visit_slot: Slot | null;
+  cover: string | null; resolved_at: string | null; resolution: string | null; charge_status: string; charge_total: number; paid: number;
+  charge_lines: { description: string; qty: number; amount: number }[] | null;
+}
+interface Service { can_ask: boolean; pieces: { id: string; name: string }[]; tickets: Ticket[] }
 
 const rs = (n: number | null | undefined) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
 const date = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -188,6 +196,7 @@ export default function CustomerPage() {
 
       {delivered && <Feedback v={v} token={token} onDone={load} />}
       {delivered && v.damage.open && <Damage token={token} until={v.damage.open_until} onDone={load} />}
+      {v.service && (v.service.can_ask || v.service.tickets.length > 0) && <Help s={v.service} v={v} token={token} onDone={load} />}
 
       <Card title="Questions?">
         <div className="space-y-1 text-sm">
@@ -270,6 +279,107 @@ function Damage({ token, until, onDone }: { token: string; until: string | null;
         setMsg({ tone: 'ok', text: 'Thank you. We have your report and will call you.' });
         onDone();
       }}>Send report</Button>
+    </Card>
+  );
+}
+
+// What the customer sees for each request, in plain words.
+function ticketStep(t: Ticket): string {
+  if (t.status === 'resolved') return `Done on ${date(t.resolved_at)}${t.resolution ? `: ${t.resolution}` : ''}`;
+  if (t.charge_status === 'quoted') return 'This repair is not covered by warranty. Please see the charge below.';
+  if (t.visit_on) return `Our team will visit on ${dayLabel(t.visit_on)}${t.visit_slot ? ` (${SLOT[t.visit_slot].toLowerCase()})` : ''}.`;
+  if (t.status === 'cover_check') return 'We are checking your photos against the warranty.';
+  if (t.cover === 'covered' || t.cover === 'goodwill') return 'Covered at no cost. We will call you to fix a time.';
+  return 'We have your request and will call you soon.';
+}
+
+function Help({ s, v, token, onDone }: { s: Service; v: View; token: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [kind, setKind] = useState('defect');
+  const [line, setLine] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
+  const answer = async (t: Ticket, action: 'accept_charge' | 'decline_charge') => {
+    setBusy(true); setMsg(null);
+    const r = await linkPost(token, { action, ticket_id: t.id });
+    setBusy(false);
+    if (r.error) setMsg({ tone: 'warn', text: r.error }); else onDone();
+  };
+  return (
+    <Card title="Need help?">
+      {s.tickets.length > 0 && (
+        <ul className="mb-3 space-y-3">
+          {s.tickets.map((t) => (
+            <li key={t.id} className="rounded-ms border border-ms-line p-3 text-sm">
+              <div className="flex justify-between gap-2"><span className="font-semibold">{t.title}</span><span className="text-xs text-ms-muted">{t.number}</span></div>
+              <p className="mt-1">{ticketStep(t)}</p>
+              {t.charge_lines && t.charge_lines.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  {t.charge_lines.map((l, i) => <Row key={i} k={`${l.description}${Number(l.qty) !== 1 ? ` × ${Number(l.qty)}` : ''}`} v={rs(l.amount)} />)}
+                  <div className="flex justify-between border-t border-ms-line pt-1 font-semibold"><span>Total, including GST</span><span>{rs(t.charge_total)}</span></div>
+                  {t.charge_status === 'quoted' && (
+                    <div className="flex gap-2 pt-2">
+                      <Button size="sm" disabled={busy} onClick={() => answer(t, 'accept_charge')}>Yes, go ahead</Button>
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => answer(t, 'decline_charge')}>No, thank you</Button>
+                    </div>
+                  )}
+                  {t.charge_status === 'accepted' && Number(t.paid) < Number(t.charge_total) && v.money.upi && (
+                    <p className="pt-1 text-xs text-ms-muted">You accepted. Pay {rs(Number(t.charge_total) - Number(t.paid))} by UPI to {v.money.upi} or to our team at the visit.</p>
+                  )}
+                  {t.charge_status === 'paid' && <p className="pt-1 text-xs text-ms-ok">Paid. Thank you.</p>}
+                  {t.charge_status === 'declined' && <p className="pt-1 text-xs text-ms-muted">You said no to this charge. Call us if you change your mind.</p>}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {s.can_ask && !open && (
+        <>
+          <p className="text-sm text-ms-muted">Something not right, or need care or re-cushioning? Tell us and we will call you.</p>
+          <Button className="mt-2" variant="ghost" onClick={() => { setOpen(true); setMsg(null); }}>Ask for help</Button>
+        </>
+      )}
+      {s.can_ask && open && (
+        <div className="space-y-2">
+          <select className="w-full rounded-ms border border-ms-line bg-ms-bg p-2 text-sm" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="defect">Something is broken or not working</option>
+            <option value="wear">Wear and tear (fading, worn rope or fabric)</option>
+            <option value="care">Cleaning, care or re-cushioning</option>
+            <option value="other">Something else</option>
+          </select>
+          {s.pieces.length > 1 && (
+            <select className="w-full rounded-ms border border-ms-line bg-ms-bg p-2 text-sm" value={line} onChange={(e) => setLine(e.target.value)}>
+              <option value="">Which piece? (optional)</option>
+              {s.pieces.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
+          <textarea className="w-full rounded-ms border border-ms-line bg-ms-bg p-2 text-sm" rows={3} value={note}
+            onChange={(e) => setNote(e.target.value)} placeholder="What is wrong?" />
+          <label className="block cursor-pointer text-sm underline">
+            <input type="file" accept="image/*,video/mp4,video/quicktime" multiple className="hidden" onChange={(e) => setFiles(Array.from(e.target.files || []))} />
+            {files.length ? `${count(files.length, 'file', 'files')} chosen` : 'Add photos or a video'}
+          </label>
+          <div className="flex gap-2">
+            <Button disabled={busy || !note.trim()} onClick={async () => {
+              setBusy(true); setMsg(null);
+              const r = await linkPost(token, { action: 'help', note, kind, line_id: line || (s.pieces.length === 1 ? s.pieces[0].id : '') });
+              if (r.error) { setBusy(false); setMsg({ tone: 'warn', text: r.error }); return; }
+              for (const f of files) {
+                const e = await linkUpload(token, 'help', f, String(r.ticket_id));
+                if (e) { setBusy(false); setMsg({ tone: 'warn', text: e }); return; }
+              }
+              setBusy(false); setNote(''); setFiles([]); setOpen(false);
+              setMsg({ tone: 'ok', text: `Thank you. Your request ${r.number || ''} is with us and we will call you.` });
+              onDone();
+            }}>Send</Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {msg && <div className="mt-2"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
     </Card>
   );
 }

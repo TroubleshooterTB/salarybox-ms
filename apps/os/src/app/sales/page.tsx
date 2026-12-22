@@ -4,6 +4,7 @@
 // costing prices ready to use and questions from Costing.
 
 import CashToClose from '@/components/accounts/CashToClose';
+import MyTickets from '@/components/service/MyTickets';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge, Button, Card, Notice, PageHeader, Stat } from '@ms/ui/components';
@@ -87,6 +88,7 @@ export default function MyDay() {
         <div className="space-y-5">
           {me && <DelaysToSend me={me} />}
           <CashToClose href="/sales/cash" />
+          <MyTickets />
           {d.inboxReview > 0 && (
             <Notice tone="warn">
               <Link href="/sales/inbox" className="font-semibold hover:underline">

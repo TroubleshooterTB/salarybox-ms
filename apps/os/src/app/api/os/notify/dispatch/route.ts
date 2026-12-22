@@ -55,6 +55,8 @@ async function handle(req: NextRequest) {
   // Installation jobs for ready orders; planned dates that passed without the customer's sign-off.
   const install = await db.rpc('os_install_sweep');
   const accounts = await db.rpc('os_accounts_sweep');
+  // After-sales: late tickets climb the ladder (owner, Operations, GM); yearly care calls on delivery anniversaries.
+  const service = await db.rpc('os_service_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -68,6 +70,7 @@ async function handle(req: NextRequest) {
     storage: storage.error ? { error: storage.error.message } : storage.data,
     install: install.error ? { error: install.error.message } : install.data,
     accounts: accounts.error ? { error: accounts.error.message } : accounts.data,
+    service: service.error ? { error: service.error.message } : service.data,
   };
 
   if (!pushReady() && !emailReady()) {

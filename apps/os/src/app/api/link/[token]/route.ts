@@ -4,6 +4,7 @@
 //   POST /api/link/<token>  { action, ... }             customer: feedback | damage;  job: arrive | checklist | issue | done
 //                           { action: 'file_begin', kind, filename, mime, size, ref? }  -> signed upload URL
 //                           { action: 'file_done', id }
+//                           customer: { action: 'help', note, kind?, line_id? } | { action: 'accept_charge' | 'decline_charge', ticket_id }
 //
 // The token is checked in the database against its stored hash. Server settings: SUPABASE_SERVICE_ROLE_KEY.
 import { NextRequest, NextResponse } from 'next/server';
@@ -18,7 +19,7 @@ const gone = () => NextResponse.json({ error: 'This link has expired. Please ask
 const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 // Database messages that are safe to show; anything else becomes a general message.
-const SAFE = /^(This link has expired|Pick a|You can |Thank you|Write |Report the damage|The \d+ hour window|Too many|Unknown|File not found|Files can be|Upload a|This job|Mark that|Tick every|Get the customer|Add at least|Installation not found)/;
+const SAFE = /^(This link has expired|Pick a|You can |Thank you|Write |Report the damage|The \d+ hour window|Too many|Unknown|File not found|Files can be|Upload a|This job|Mark that|Tick every|Get the customer|Add at least|Installation not found|Ask for help first|Ticket not found|No charge is waiting)/;
 function dbError(e: { message?: string } | null) {
   const m = (e?.message || '').replace(/^.*?ERROR:\s*/, '');
   return SAFE.test(m) ? m : 'Something went wrong. Please try again, or call us.';
@@ -32,7 +33,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
   const { data, error } = await db.rpc('os_link_view', { p_token: token });
   if (error) return NextResponse.json({ error: dbError(error) }, { status: 500, headers: NO_STORE });
   if (!data) return gone();
-  return NextResponse.json(data, { headers: NO_STORE });
+  // The customer's own service tickets (after-sales), shown under "Need help?".
+  const svc = await db.rpc('os_link_service_view', { p_token: token });
+  return NextResponse.json(svc.data ? { ...data, service: svc.data } : data, { headers: NO_STORE });
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
@@ -64,6 +67,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     const { error } = await db.rpc('os_link_file_done', { p_token: token, p_id: id });
     if (error) return NextResponse.json({ error: dbError(error) }, { status: 400, headers: NO_STORE });
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
+  }
+
+  if (action === 'help' || action === 'accept_charge' || action === 'decline_charge') {
+    const line = str(body.line_id, 40);
+    const ticket = str(body.ticket_id, 40);
+    const p = {
+      note: str(body.note, 1000) || null, kind: str(body.kind, 12) || null, line_id: UUID.test(line) ? line : null,
+      ticket_id: UUID.test(ticket) ? ticket : null,
+    };
+    const { data, error } = await db.rpc('os_link_service', { p_token: token, p_action: action, p });
+    if (error) return NextResponse.json({ error: dbError(error) }, { status: 400, headers: NO_STORE });
+    return NextResponse.json(data || { ok: true }, { headers: NO_STORE });
   }
 
   if (!['feedback', 'damage', 'arrive', 'checklist', 'issue', 'done'].includes(action)) {
