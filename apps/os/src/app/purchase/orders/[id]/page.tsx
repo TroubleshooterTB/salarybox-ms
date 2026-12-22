@@ -20,6 +20,8 @@ interface EditLine { id?: string; item_id: string | null; description: string; q
 export default function PurchaseOrderPage() {
   const { id } = useParams<{ id: string }>();
   const [po, setPo] = useState<PoRow | null>(null);
+  const [canDecide, setCanDecide] = useState(false);
+  useEffect(() => { if (po?.status === 'to_approve') supabase.rpc('os_po_can_decide', { p_po: po.id }).then(({ data }) => setCanDecide(!!data)); }, [po?.id, po?.status]);
   const [lines, setLines] = useState<PoLine[]>([]);
   const [receipts, setReceipts] = useState<ReceiptLine[]>([]);
   const [events, setEvents] = useState<LinkEvent[]>([]);
@@ -94,7 +96,7 @@ export default function PurchaseOrderPage() {
         <div className="mb-4"><Notice tone="ok">The vendor confirmed delivery by {shortDate(po.vendor_confirmed_date)}{po.vendor_note ? ` · “${po.vendor_note}”` : ''}.</Notice></div>
       )}
 
-      {po.status === 'to_approve' && po.can_approve && (
+      {po.status === 'to_approve' && canDecide && (
         <Card title="Approve this purchase order" className="mb-4">
           <Field label="Note" hint={po.flags.length ? 'Needed to approve with the points above, or to send it back' : 'Needed only to send it back'}>
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Rate agreed on call" />
@@ -105,7 +107,7 @@ export default function PurchaseOrderPage() {
           </div>
         </Card>
       )}
-      {po.status === 'to_approve' && !po.can_approve && <div className="mb-4"><Notice>Waiting for the Purchase Manager to approve it.</Notice></div>}
+      {po.status === 'to_approve' && !canDecide && <div className="mb-4"><Notice>Waiting for the {(po.notes || '').includes('Drafted automatically') ? 'Operations Manager (drafted automatically)' : 'Purchase Manager'} to approve it.</Notice></div>}
 
       {['approved', 'sent'].includes(po.status) && po.can_edit && (
         <Card title={po.status === 'approved' ? 'Send it to the vendor' : 'Sent to the vendor'} className="mb-4">
