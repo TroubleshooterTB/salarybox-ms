@@ -145,11 +145,12 @@ export default function CameraPunch({ onBack }: { onBack: () => void }) {
         if (!selfieBase64) throw new Error('Failed to capture selfie');
       }
 
-      // 2. Reverse geocode location
+      // 2. Reverse geocode location. Never let a slow or busy address service hold up a punch:
+      // give it 4 seconds, then save the punch with the GPS coordinates instead.
       try {
         const geoRes = await fetch(
           `https://nominatim.openstreetmap.org/reverse?format=json&lat=${location.lat}&lon=${location.lng}&zoom=16&addressdetails=1`,
-          { headers: { 'Accept-Language': 'en', 'User-Agent': 'MinimalStrokeERP/2.0' } }
+          { headers: { 'Accept-Language': 'en' }, signal: AbortSignal.timeout(4000) }
         );
         if (geoRes.ok) {
           const geoData = await geoRes.json();
