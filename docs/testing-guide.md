@@ -112,3 +112,25 @@ Do it in this order; each step names the person to "try as". Tick as you go.
 ## Part E — your settings to enter while testing
 Commission slabs and increment bands (Sales settings / HR settings), referral rewards, Tally ledger names, TDS per vendor,
 cash points and keepers, warranty months for Urban Jula, Google review links per brand, export details (IEC, LUT).
+
+## Part F — round 2: walk the sample orders (about 1 hour)
+
+Staging now has 13 sample orders (MS/SO/26-27/0001 to 0013), each stopped at a different step. Use **Admin Studio → Try as a person**; everyone now opens on **My day**. Tap a line on My day to open the work, do the step, then **Back to my account** and try the next person.
+
+| # | Try as | What you should find on My day | Do this |
+|---|---|---|---|
+| 1 | Meena Iyer (Accountant) | Payment waiting: ₹1,00,000 cash on 0001 (Ananya Sharma) | Verify it |
+| 2 | Sanjay Kale (OM) | 0002 (Kulkarni) ready to release | Release it |
+| 3 | Amit Shinde (Sales Head) | A 22% discount waiting (Sneha Malhotra) | Approve or decline; then **Quotations → New quotation** and make one yourself |
+| 4 | Mihir Shah / Aditi Gokhale (Design) | Courtyard Café custom bench, drawing sent | Record the customer's approval, then freeze |
+| 5 | Akash Deshpande (Production Engineer) | 0004 (Mehta) materials list to check | Check and lock it |
+| 6 | Deepak Rane (Purchase Manager) | 0005 Hotel Sunbird purchase order to approve | Approve and mark sent |
+| 7 | Manoj Salunkhe (QC) | Wicker delivery waiting for its quality check | Pass it |
+| 8 | Rajesh Patwardhan (Factory Manager) | 0008 (Iyer) failed frame | Decide: rework, scrap or use as is |
+| 9 | Meena Iyer (Accountant) | 0009 (Patil) invoice draft | Issue it |
+| 10 | Prakash Jadhav (Logistics) | 0010 (Rao) ready to ship; 0011 installation planned | Book the shipment; look at the installation calendar |
+| 11 | Ravi Chavan (Install lead), on your phone | 0012 (Banerjee) on site, problem reported | Open the job |
+| 12 | Rohan Pawar (Field sales) | 0013 (Kapoor) service ticket | Open it and take the next step |
+| 13 | Nikhil Agarwal (Casa Decor) | Partner portal | See the dealer order; then as Amit Shinde review it |
+
+Also try the **search box** (e.g. "Sharma", "0005", "Kiyoshi") and the **+ New** button as different people. Anything odd: **Report a problem** (bottom right) with a screenshot.
