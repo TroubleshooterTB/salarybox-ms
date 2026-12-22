@@ -109,7 +109,7 @@ export default function HiringPage() {
               <button className="text-left" onClick={() => setSel(o.id)}>
                 <p className="font-medium">{o.title} <span className="text-ms-muted">× {o.positions}</span></p>
                 <p className="text-xs text-ms-muted">{[o.department, o.branch, o.budget_ctc ? `up to ${inr(o.budget_ctc)}` : null].filter(Boolean).join(' · ')}</p>
-                <p className="mt-1 flex items-center gap-2 text-xs"><Badge tone={OPEN_TONE[o.status]}>{OPEN_LABEL[o.status]}</Badge>{o.candidates} candidates · {o.joined} joined</p>
+                <p className="mt-1 flex items-center gap-2 text-xs"><Badge tone={OPEN_TONE[o.status]}>{OPEN_LABEL[o.status]}</Badge>{o.candidates} candidate{o.candidates === 1 ? "" : "s"} · {o.joined} joined</p>
               </button>
               {o.status === 'to_approve' && isTop && (
                 <div className="mt-2 flex gap-1">

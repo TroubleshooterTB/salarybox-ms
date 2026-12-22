@@ -75,9 +75,9 @@ export default function PeoplePage() {
               <div className="min-w-48 flex-1"><p className="font-medium">{p.person}</p><p className="text-xs text-ms-muted">{p.department} · manager {p.manager_name || '—'}</p></div>
               <Badge tone={p.days_left < 0 ? 'bad' : p.days_left <= 15 ? 'warn' : 'neutral'}>{p.days_left < 0 ? `Ended ${-p.days_left} days ago` : `Ends ${shortDate(p.ends_on)}`}</Badge>
               {p.status === 'extended' && <Badge>Extended</Badge>}
-              <Input value={pd[p.profile_id] || ''} placeholder="How it went" onChange={(e) => setPd({ ...pd, [p.profile_id]: e.target.value })} />
+              <div className="w-64"><Input value={pd[p.profile_id] || ''} placeholder="How it went" onChange={(e) => setPd({ ...pd, [p.profile_id]: e.target.value })} /></div>
               <Button size="sm" onClick={() => run(() => supabase.rpc('os_probation_decide', { p_profile: p.profile_id, p_status: 'confirmed', p_note: pd[p.profile_id] || '', p_new_end: null }), 'Confirmed. The confirmation letter is waiting in Letters.')}>Confirm</Button>
-              <Input type="date" value={pd['d' + p.profile_id] || ''} onChange={(e) => setPd({ ...pd, ['d' + p.profile_id]: e.target.value })} />
+              <div className="w-40"><Input type="date" value={pd['d' + p.profile_id] || ''} onChange={(e) => setPd({ ...pd, ['d' + p.profile_id]: e.target.value })} /></div>
               <Button size="sm" variant="ghost" onClick={() => run(() => supabase.rpc('os_probation_decide', { p_profile: p.profile_id, p_status: 'extended', p_note: pd[p.profile_id] || '', p_new_end: pd['d' + p.profile_id] || null }), 'Extended.')}>Extend</Button>
             </div>
           ))}
