@@ -11,6 +11,7 @@ import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
 import LeadPartnerPanel from '@/components/network/LeadPartnerPanel';
 import LeadKitPanel from '@/components/sales/LeadKitPanel';
+import LeadMarketingPanel from '@/components/sales/LeadMarketingPanel';
 import {
   type LeadRow, type QuoteRow, QUOTE_STATE, QUOTE_TYPE, TEMP_TONE, ago, inDays, isOverdue, money, rpcError,
   telHref, toLocalInput, useSalesSettings, waHref, when,
@@ -362,6 +363,7 @@ export default function LeadPage() {
 
           {open && <LeadPartnerPanel leadId={lead.id} />}
           {open && <LeadKitPanel leadId={lead.id} phone={phone} name={lead.contact_name || null} />}
+          <LeadMarketingPanel leadId={lead.id} />
 
           {access.can('sales.leads', 'approve') && people.length > 0 && (
             <Card title="Reassign">
