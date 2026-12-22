@@ -61,3 +61,34 @@ Add these as **Environment Variables** in the staging Vercel project (Settings �
 | `RESEND_API_KEY`, `EMAIL_FROM` | for email; the free tier is enough. `EMAIL_FROM` is the verified sender, for example `Minimal Stroke OS <alerts@mail.minimalstroke.com>` |
 
 Until push or email is set up, those alerts stay queued and nothing is lost. Alerts are never sent to the generated `<employee id>@minimalstroke.com` login addresses.
+
+## 7. Training copy (a second staging app with the TRAINING banner)
+New joiners practise here and the how-to videos are recorded here. It uses the same staging database (test data with
+customers masked), so nothing in it can touch real orders, stock, customers or payroll.
+
+1. Vercel → **Add New… → Project** → import `TroubleshooterTB/salarybox-ms` again.
+2. **Project name:** `minimal-stroke-os-training`. **Root Directory:** `apps/os`.
+3. **Environment Variables:** the same three staging keys as step 4, plus `NEXT_PUBLIC_TRAINING_MODE` = `1`.
+   Do not add `CRON_SECRET` here: the daily run belongs to the staging app only.
+4. Deploy, then **Settings → Git → Production Branch** = `claude/quirky-ritchie-p9jjrc`, and redeploy.
+5. In the **staging** project add `NEXT_PUBLIC_TRAINING_URL` = the training app's address (e.g.
+   `https://minimal-stroke-os-training.vercel.app`) and redeploy. The user menu then shows "Open the training copy".
+
+## 8. Connections (all optional; each stays off until its keys are saved)
+Add these to the staging Vercel project when you want to try a connection. Studio → Connections shows which are saved
+(never the values), and has a Test button for each.
+
+| Connection | Server settings |
+|---|---|
+| Razorpay payment links | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (test-mode keys on staging) |
+| Shiprocket (courier) | `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, `SHIPROCKET_WEBHOOK_TOKEN` |
+| Shiprocket Cargo (part truck) | `SHIPROCKET_CARGO_TOKEN` |
+| Porter (local) | `PORTER_API_KEY`, `GOOGLE_MAPS_KEY` |
+| Google Calendar (each person's own) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY` (any long random text). In Google Cloud, add `<app address>/api/os/connect/google/callback` as a redirect. People then connect on their My page. |
+| Google reviews | the same Google client, plus `GOOGLE_BUSINESS_REFRESH_TOKEN` |
+| Meta ad spend | `META_ADS_TOKEN` (system user, ads_read), `META_AD_ACCOUNT_IDS` |
+| Emails (alerts and customers) | `RESEND_API_KEY`, `EMAIL_FROM`, `MARKETING_EMAIL_FROM` |
+| Ask the ERP | `ANTHROPIC_API_KEY` |
+
+EMI on payment links needs no setting here: turn on card EMI and cardless EMI in the Razorpay dashboard
+(Settings → Payment methods). Every payment link then offers EMI.
