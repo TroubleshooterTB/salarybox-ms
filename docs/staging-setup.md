@@ -72,7 +72,7 @@ customers masked), so nothing in it can touch real orders, stock, customers or p
    Do not add `CRON_SECRET` here: the daily run belongs to the staging app only.
 4. Deploy, then **Settings → Git → Production Branch** = `claude/quirky-ritchie-p9jjrc`, and redeploy.
 5. In the **staging** project add `NEXT_PUBLIC_TRAINING_URL` = the training app's address (e.g.
-   `https://minimal-stroke-os-training.vercel.app`) and redeploy. The user menu then shows "Open the training copy".
+   `https://minimal-stroke-os-training.vercel.app`) and redeploy. The side menu then shows "Practice (training copy)".
 
 ## 8. Connections (all optional; each stays off until its keys are saved)
 Add these to the staging Vercel project when you want to try a connection. Studio → Connections shows which are saved
