@@ -3,6 +3,7 @@
 // My day (sales): follow-ups due, new leads waiting for a first call, quotes waiting on approval or expiring,
 // costing prices ready to use and questions from Costing.
 
+import CashToClose from '@/components/accounts/CashToClose';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge, Button, Card, Notice, PageHeader, Stat } from '@ms/ui/components';
@@ -85,6 +86,7 @@ export default function MyDay() {
       {!d ? <p className="text-sm text-ms-muted">Loading…</p> : (
         <div className="space-y-5">
           {me && <DelaysToSend me={me} />}
+          <CashToClose href="/sales/cash" />
           {d.inboxReview > 0 && (
             <Notice tone="warn">
               <Link href="/sales/inbox" className="font-semibold hover:underline">

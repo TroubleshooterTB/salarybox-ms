@@ -8,6 +8,7 @@ const NAV: NavItem[] = [
   { href: '/dispatch/specs', label: 'How products are packed', module: 'dispatch' },
   { href: '/dispatch/install', label: 'Installations', module: 'installation' },
   { href: '/dispatch/teams', label: 'Installation teams', module: 'installation' },
+  { href: '/dispatch/bills', label: 'Contractor bills', module: 'installation', action: 'approve' },
   { href: '/dispatch/reports', label: 'Problems and ratings', module: 'installation' },
   { href: '/orders/tasks', label: 'My tasks' },
 ];

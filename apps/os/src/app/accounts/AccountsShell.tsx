@@ -6,6 +6,13 @@ const NAV: NavItem[] = [
   { href: '/accounts/invoices', label: 'Invoices', module: 'accounts' },
   { href: '/accounts/balances', label: 'Balances to collect', module: 'accounts' },
   { href: '/orders/payments', label: 'Payments to check', module: 'accounts' },
+  { href: '/accounts/bills', label: 'Vendor bills', module: 'accounts' },
+  { href: '/accounts/payables', label: 'Payments to make', module: 'accounts' },
+  { href: '/accounts/vendors', label: 'Vendors', module: 'accounts' },
+  { href: '/accounts/credit-notes', label: 'Credit and debit notes', module: 'accounts' },
+  { href: '/accounts/cash', label: 'Cash closing', module: 'accounts' },
+  { href: '/accounts/tally', label: 'Send to Tally', module: 'accounts' },
+  { href: '/accounts/ca-pack', label: 'Pack for the CA', module: 'accounts' },
   { href: '/orders/tasks', label: 'My tasks' },
 ];
 
