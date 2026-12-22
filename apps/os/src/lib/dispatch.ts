@@ -53,9 +53,9 @@ export interface InvoiceLine {
   taxable: number; gst_rate: number; cgst: number; sgst: number; igst: number; total: number;
 }
 
-export type ShipMode = 'porter' | 'shiprocket' | 'transporter' | 'own_pickup' | 'customer_pickup';
+export type ShipMode = 'porter' | 'shiprocket' | 'shiprocket_cargo' | 'transporter' | 'own_pickup' | 'customer_pickup';
 export const SHIP_MODE: Record<ShipMode, string> = {
-  porter: 'Porter (local)', shiprocket: 'Shiprocket (courier)', transporter: 'Transporter (truck)',
+  porter: 'Porter (local)', shiprocket: 'Shiprocket (courier)', shiprocket_cargo: 'Shiprocket Cargo (part truck)', transporter: 'Transporter (truck)',
   own_pickup: 'Our own vehicle', customer_pickup: 'Customer collects',
 };
 

@@ -1,4 +1,4 @@
-// Book the packed boxes of an order with Shiprocket or Porter: POST { order_id, provider, insured? } with the dispatch
+// Book the packed boxes of an order with Shiprocket, Shiprocket Cargo or Porter: POST { order_id, provider, insured? } with the dispatch
 // person's sign-in token. The carrier booking is made first, then the shipment is recorded with its ids.
 import { NextRequest, NextResponse } from 'next/server';
 import { serviceDb } from '@/lib/server/leadExtract';
@@ -13,9 +13,9 @@ export async function POST(req: NextRequest) {
   if (!token) return NextResponse.json({ error: 'Sign in first' }, { status: 401 });
   const b = await req.json().catch(() => ({}));
   const provider = b.provider as Provider;
-  if (provider !== 'shiprocket' && provider !== 'porter') return NextResponse.json({ error: 'Pick Shiprocket or Porter' }, { status: 400 });
+  if (!['shiprocket', 'shiprocket_cargo', 'porter'].includes(provider)) return NextResponse.json({ error: 'Pick Shiprocket, Shiprocket Cargo or Porter' }, { status: 400 });
   const db = serviceDb();
-  if (!db || !providerReady(provider)) return NextResponse.json({ error: `${provider === 'porter' ? 'Porter' : 'Shiprocket'} is not connected yet. Book in their app and type the booking id here.` }, { status: 503 });
+  if (!db || !providerReady(provider)) return NextResponse.json({ error: `${provider === 'porter' ? 'Porter' : provider === 'shiprocket_cargo' ? 'Shiprocket Cargo' : 'Shiprocket'} is not connected yet. Book in their app and type the booking id here.` }, { status: 503 });
   const udb = userDb(token);
   const { data: payload, error } = await udb.rpc('os_ship_payload', { p_order: b.order_id });
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });

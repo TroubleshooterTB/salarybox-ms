@@ -120,7 +120,7 @@ export default function DispatchOrderPage() {
                 <Field label="How it goes"><Select value={book.mode} onChange={(e) => setBook({ ...book, mode: e.target.value as ShipMode })}>
                   {(Object.keys(SHIP_MODE) as ShipMode[]).map((k) => <option key={k} value={k}>{SHIP_MODE[k]}</option>)}</Select></Field>
                 {book.mode === 'transporter' && <Field label="Transporter"><Input value={book.carrier} placeholder="e.g. VRL Logistics" onChange={(e) => setBook({ ...book, carrier: e.target.value })} /></Field>}
-                <Field label={book.mode === 'shiprocket' ? 'AWB number' : book.mode === 'porter' ? 'Porter booking id' : 'LR number (optional)'}>
+                <Field label={book.mode === 'shiprocket' ? 'AWB number' : book.mode === 'porter' ? 'Porter booking id' : book.mode === 'shiprocket_cargo' ? 'LR number' : 'LR number (optional)'}>
                   <Input value={book.ref} onChange={(e) => setBook({ ...book, ref: e.target.value })} /></Field>
                 <Field label="Vehicle number"><Input value={book.vehicle} placeholder="MH12 AB 1234" onChange={(e) => setBook({ ...book, vehicle: e.target.value })} /></Field>
                 <Field label="Driver"><Input value={book.driver} onChange={(e) => setBook({ ...book, driver: e.target.value })} /></Field>
@@ -128,9 +128,9 @@ export default function DispatchOrderPage() {
                 <Field label="Freight ₹"><Input inputMode="decimal" value={book.freight} onChange={(e) => setBook({ ...book, freight: e.target.value })} /></Field>
                 <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={book.insured} onChange={(e) => setBook({ ...book, insured: e.target.checked })} /> Insured in transit</label>
               </div>
-              {(book.mode === 'shiprocket' || book.mode === 'porter') && (
+              {(book.mode === 'shiprocket' || book.mode === 'shiprocket_cargo' || book.mode === 'porter') && (
                 <div className="mt-3 rounded-ms bg-ms-surface-2 p-3 text-sm">
-                  <p className="mb-2">Book it online and the {book.mode === 'porter' ? 'Porter booking id' : 'AWB number'}, freight and tracking fill in by themselves. Or book in their app and type the number above.</p>
+                  <p className="mb-2">Book it online and the {book.mode === 'porter' ? 'Porter booking id' : book.mode === 'shiprocket_cargo' ? 'LR number' : 'AWB number'}, freight and tracking fill in by themselves. Or book in their app and type the number above.</p>
                   <Button size="sm" disabled={busy} onClick={async () => {
                     setBusy(true); setMsg(null);
                     const r = await serverCall<{ awb?: string; provider_order_id?: string }>('/api/os/ship/book', { order_id: o.order_id, provider: book.mode, insured: book.insured });

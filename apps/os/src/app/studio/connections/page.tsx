@@ -1,6 +1,7 @@
 'use client';
 
-// Connections: the outside services the ERP talks to (Razorpay, Shiprocket, Porter, Google Calendar, company mailboxes).
+// Connections: the outside services the ERP talks to (Razorpay, Shiprocket and Shiprocket Cargo, Porter, Google Calendar,
+// Meta ad spend, Google reviews, emails to customers, company mailboxes).
 // Each stays off until its keys are saved on the server; this page shows which are saved (never the keys themselves),
 // when each last worked, the last error, and lets the Super Admin test a connection or run it now.
 import { useCallback, useEffect, useState } from 'react';
@@ -11,7 +12,7 @@ import { when } from '@/lib/sales';
 import { serverCall } from '@/lib/connect';
 
 interface Status { key: string; enabled: boolean; last_ok_at: string | null; last_error: string | null; last_error_at: string | null }
-interface Keys { server: boolean; keys: Record<string, { ready: boolean; webhook?: boolean; maps?: boolean; names: string[] }>; mailboxes: Record<string, boolean> }
+interface Keys { server: boolean; keys: Record<string, { ready: boolean; webhook?: boolean; maps?: boolean; personal?: boolean; names: string[] }>; mailboxes: Record<string, boolean> }
 interface Box { code: string; name: string; kind: string; address: string; provider: 'gmail' | 'imap'; imap_host: string | null; imap_port: number | null; username: string | null;
   secret_env: string; channel_code: string | null; enabled: boolean; last_ok_at: string | null; last_error: string | null; waiting: number }
 
@@ -20,10 +21,18 @@ const SERVICES: { key: string; name: string; what: string; hook?: string; steps:
     steps: 'Razorpay → Settings → API keys (Key ID and secret). Settings → Webhooks: add the webhook address above with events payment_link.paid, payment_link.cancelled and payment_link.expired, and choose a secret.' },
   { key: 'shiprocket', name: 'Shiprocket', what: 'Book outstation shipments from Dispatch and follow their tracking.', hook: '/api/ship/shiprocket',
     steps: 'Shiprocket → Settings → API → make an API user (email and password). Webhooks: add the webhook address above and a token. Name the pickup place in Shiprocket “Chakan Factory” (or ask the developer to use another name).' },
+  { key: 'shiprocket_cargo', name: 'Shiprocket Cargo', what: 'Book part-truck freight for big outstation orders from Dispatch and follow the LR.',
+    steps: 'Shiprocket Cargo → Settings → API: copy the API token. Name the pickup warehouse “Chakan Factory”. Their API document comes with the account: the developer checks the booking fields against it before the first live booking.' },
   { key: 'porter', name: 'Porter', what: 'Book local deliveries from Dispatch and follow the driver.',
     steps: 'Porter gives a business API key on request (Porter for Business). It also needs a Google Maps key to place the pickup and drop on the map.' },
   { key: 'google_calendar', name: 'Google Calendar', what: 'Invites for interviews and customer visits, sent to the people involved.',
-    steps: 'Google Cloud → an OAuth client (client id and secret), then sign in once with the company calendar account to get its refresh token. Guests on GoDaddy email get the invite by normal email.' },
+    steps: 'Google Cloud → an OAuth client (client id and secret) with the redirect address above, and GOOGLE_TOKEN_KEY (any long random text). Then each person connects their own Google on their My page, and their interviews and visits go on their calendar. The company calendar refresh token is optional: it covers people who have not connected. Guests on GoDaddy email get the invite by normal email.' },
+  { key: 'meta_ads', name: 'Meta ad spend', what: 'Daily spend of each Facebook and Instagram campaign, into Marketing → campaign returns.',
+    steps: 'Meta Business Settings → System users → a token with ads_read, and the ad account numbers (comma separated). A Meta campaign is joined to ours when our campaign code is in its name (e.g. “UJDIWALI | Swings | Pune”).' },
+  { key: 'google_reviews', name: 'Google reviews', what: 'New Google reviews of our showrooms come in each day; replies approved in Marketing go back to Google.',
+    steps: 'Same Google Cloud client, with the Business Profile API turned on (Google approves access on request). Sign in once with the account that manages the profiles to get its refresh token. Set each showroom’s location below.' },
+  { key: 'customer_email', name: 'Emails to customers', what: 'Approved messages to customers and the monthly news, to people who said yes, with a stop link in each.',
+    steps: 'Uses the same email service as staff alerts (Resend). Add the sending address as MARKETING_EMAIL_FROM, e.g. “Urban Jula <news@mail.minimalstroke.com>”, after the domain is verified in Resend. The daily limit is a setting (90, inside the free plan).' },
 ];
 const KIND: Record<string, string> = { sales: 'Sales enquiries → Inbox', purchase: 'Purchase (vendor quotes and bills)', accounts: 'Accounts (payment advices)', partners: 'Partners (dealer and franchise mail)' };
 const BLANK: Partial<Box> = { kind: 'purchase', provider: 'imap', imap_host: 'imap.secureserver.net', imap_port: 993, enabled: false };
@@ -37,15 +46,19 @@ export default function ConnectionsPage() {
   const [isNew, setIsNew] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const [busy, setBusy] = useState('');
+  const [shops, setShops] = useState<{ id: string; name: string; city: string | null; google_location: string | null }[]>([]);
+  const [loc, setLoc] = useState<Record<string, string>>({});
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
 
   const load = useCallback(async () => {
-    const [s, b, c, k] = await Promise.all([
+    const [s, b, c, k, sh] = await Promise.all([
       supabase.from('integration_status_list').select('*'),
       supabase.from('mailbox_list').select('*').order('code'),
       supabase.from('inbox_channels').select('code, name').order('sort'),
       serverCall<Keys>('/api/os/connections', undefined, 'GET'),
+      supabase.from('showroom_google_list').select('*').order('name'),
     ]);
+    setShops((sh.data as { id: string; name: string; city: string | null; google_location: string | null }[]) || []);
     if (s.error) setMsg({ tone: 'bad', text: errorText(s.error) });
     setStatus(Object.fromEntries(((s.data as Status[]) || []).map((x) => [x.key, x])));
     setBoxes((b.data as Box[]) || []);
@@ -88,16 +101,39 @@ export default function ConnectionsPage() {
                 <dt className="text-ms-muted">Server settings</dt><dd className="font-mono">{(k?.names || []).join(', ') || '—'}</dd>
                 {sv.hook && <><dt className="text-ms-muted">Webhook address</dt><dd><span className="break-all font-mono">{origin}{sv.hook}</span>{k && <span className="block text-ms-muted">{k.webhook ? 'Webhook secret saved' : 'Webhook secret not saved'}</span>}</dd></>}
                 {sv.key === 'porter' && k && <><dt className="text-ms-muted">Map key</dt><dd>{k.maps ? 'Saved' : 'Not saved'}</dd></>}
+                {sv.key === 'google_calendar' && <><dt className="text-ms-muted">Redirect address</dt><dd className="break-all font-mono">{origin}/api/os/connect/google/callback</dd>
+                  {k && <><dt className="text-ms-muted">Personal calendars</dt><dd>{k.personal ? 'People can connect their own' : 'Needs the client and GOOGLE_TOKEN_KEY'}</dd></>}</>}
               </dl>
               <p className="mt-3 text-xs text-ms-muted">{sv.steps}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant="ghost" disabled={!k?.ready || !!busy} onClick={() => job({ job: 'test', code: sv.key }, `${sv.name} answered.`)}>Test</Button>
-                {(sv.key === 'shiprocket' || sv.key === 'porter') && <Button size="sm" variant="ghost" disabled={!k?.ready || !!busy} onClick={() => job({ job: 'track' }, 'Tracking checked.')}>Check tracking now</Button>}
+                {['shiprocket', 'shiprocket_cargo', 'porter'].includes(sv.key) && <Button size="sm" variant="ghost" disabled={!k?.ready || !!busy} onClick={() => job({ job: 'track' }, 'Tracking checked.')}>Check tracking now</Button>}
                 {sv.key === 'google_calendar' && <Button size="sm" variant="ghost" disabled={!k?.ready || !!busy} onClick={() => job({ job: 'calendar' }, 'Invites sent.')}>Send invites now</Button>}
+                {sv.key === 'meta_ads' && <Button size="sm" variant="ghost" disabled={!k?.ready || !!busy} onClick={() => job({ job: 'meta' }, 'Ad spend read.')}>Read spend now</Button>}
+                {sv.key === 'google_reviews' && <Button size="sm" variant="ghost" disabled={!k?.ready || !!busy} onClick={() => job({ job: 'reviews' }, 'Reviews read.')}>Read reviews now</Button>}
+                {sv.key === 'customer_email' && <Button size="sm" variant="ghost" disabled={!k?.ready || !!busy} onClick={() => job({ job: 'customer_mail' }, 'Emails sent.')}>Send waiting emails</Button>}
               </div>
             </Card>
           );
         })}
+      </div>
+
+      <div className="mt-6">
+        <Card title="Showrooms on Google">
+          <p className="mb-3 text-sm text-ms-muted">Each showroom&apos;s Business Profile location, as accounts/&lt;number&gt;/locations/&lt;number&gt; (the developer reads it once from Google). Reviews are read only for showrooms set here.</p>
+          {shops.length === 0 ? <p className="text-sm text-ms-muted">No showrooms yet.</p> : (
+            <div className="grid gap-2">{shops.map((sh) => (
+              <div key={sh.id} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="w-48 font-medium">{sh.name}<span className="block text-xs font-normal text-ms-muted">{sh.city}</span></span>
+                <Input className="min-w-64 flex-1 font-mono" value={loc[sh.id] ?? sh.google_location ?? ''} placeholder="accounts/…/locations/…" onChange={(e) => setLoc({ ...loc, [sh.id]: e.target.value })} />
+                <Button size="sm" variant="ghost" disabled={loc[sh.id] === undefined} onClick={async () => {
+                  const { error } = await supabase.rpc('os_showroom_google_location', { p_showroom: sh.id, p_location: loc[sh.id] });
+                  setMsg(error ? { tone: 'bad', text: errorText(error) } : { tone: 'ok', text: 'Saved.' });
+                  if (!error) { setLoc((l) => { const n = { ...l }; delete n[sh.id]; return n; }); void load(); }
+                }}>Save</Button>
+              </div>))}</div>
+          )}
+        </Card>
       </div>
 
       <div className="mt-6">

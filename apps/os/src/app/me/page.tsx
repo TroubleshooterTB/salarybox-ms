@@ -10,6 +10,7 @@ import { rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { monthLabel } from '@/lib/salesTools';
 import { ASSET_KIND, LETTER, STEP, inr } from '@/lib/hr';
+import GoogleCalendarCard from '@/components/me/GoogleCalendarCard';
 
 interface Ann { id: string; title: string; body: string; needs_agree: boolean; created_at: string; posted_by: string | null; my_read: { agreed: boolean } | null }
 interface Sign { jd_id: string; title: string; version: string; body: string | null; profile_id: string; person: string; next_sig: string | null; next_step: string | null; complete: boolean; my_turn: boolean }
@@ -73,6 +74,7 @@ export default function MyPage() {
       <PageHeader title={me?.name ? `Hello, ${me.name.split(' ')[0]}` : 'My page'} subtitle="Things HR needs from you, your letters and the company items you hold. Attendance, leave and salary slips stay in SalaryBox."
         actions={<Link href="/office/cover" className="text-sm font-semibold text-ms-accent hover:underline">Going away? Set who approves for you</Link>} />
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+      <GoogleCalendarCard />
 
       {unread.map((a) => (
         <Card key={a.id} title={a.title} className="mb-3" actions={<span className="text-xs text-ms-muted">{a.posted_by} · {when(a.created_at)}</span>}>

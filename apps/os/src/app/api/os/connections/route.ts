@@ -5,7 +5,10 @@ import { serviceDb } from '@/lib/server/leadExtract';
 import { bearer, call, env, mark, userDb } from '@/lib/server/connect/common';
 import { razorpayReady } from '@/lib/server/connect/razorpay';
 import { providerReady } from '@/lib/server/connect/logistics';
-import { calendarReady, syncCalendar } from '@/lib/server/connect/calendar';
+import { calendarReady, personalReady, syncCalendar } from '@/lib/server/connect/calendar';
+import { metaReady, syncMetaSpend } from '@/lib/server/connect/meta';
+import { reviewsReady, syncGoogleReviews } from '@/lib/server/connect/reviews';
+import { customerMailReady, sendCustomerMail } from '@/lib/server/connect/customerMail';
 import { googleToken } from '@/lib/server/connect/google';
 import { mailboxReady, pollMailboxes, type Mailbox } from '@/lib/server/connect/mail';
 import { trackShipments } from '@/lib/server/connect/jobs';
@@ -31,7 +34,11 @@ export async function GET(req: NextRequest) {
       razorpay: { ready: razorpayReady(), webhook: has('RAZORPAY_WEBHOOK_SECRET'), names: ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET'] },
       shiprocket: { ready: providerReady('shiprocket'), webhook: has('SHIPROCKET_WEBHOOK_TOKEN'), names: ['SHIPROCKET_EMAIL', 'SHIPROCKET_PASSWORD', 'SHIPROCKET_WEBHOOK_TOKEN'] },
       porter: { ready: providerReady('porter'), maps: has('GOOGLE_MAPS_KEY'), names: ['PORTER_API_KEY', 'GOOGLE_MAPS_KEY'] },
-      google_calendar: { ready: calendarReady(), names: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_CALENDAR_REFRESH_TOKEN'] },
+      shiprocket_cargo: { ready: providerReady('shiprocket_cargo'), names: ['SHIPROCKET_CARGO_TOKEN'] },
+      google_calendar: { ready: calendarReady(), personal: personalReady(), names: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_TOKEN_KEY', 'GOOGLE_CALENDAR_REFRESH_TOKEN (optional)'] },
+      meta_ads: { ready: metaReady(), names: ['META_ADS_TOKEN', 'META_AD_ACCOUNT_IDS'] },
+      google_reviews: { ready: reviewsReady(), names: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_BUSINESS_REFRESH_TOKEN'] },
+      customer_email: { ready: customerMailReady(), names: ['RESEND_API_KEY', 'MARKETING_EMAIL_FROM'] },
     },
     mailboxes: Object.fromEntries(((boxes || []) as Mailbox[]).map((m) => [m.code, mailboxReady(m)])),
   });
@@ -49,6 +56,9 @@ export async function POST(req: NextRequest) {
   try {
     if (b.job === 'mail') return NextResponse.json(await pollMailboxes(db, b.code));
     if (b.job === 'track') return NextResponse.json(await trackShipments(db));
+    if (b.job === 'meta') return NextResponse.json(await syncMetaSpend(db, 30));
+    if (b.job === 'reviews') return NextResponse.json(await syncGoogleReviews(db));
+    if (b.job === 'customer_mail') return NextResponse.json(await sendCustomerMail(db));
     if (b.job === 'test') {
       const k = b.code;
       if (k === 'razorpay') {
@@ -59,7 +69,18 @@ export async function POST(req: NextRequest) {
         await call('https://apiv2.shiprocket.in/v1/external/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: env('SHIPROCKET_EMAIL'), password: env('SHIPROCKET_PASSWORD') }) });
       } else if (k === 'google_calendar') {
         if (!calendarReady()) throw new Error('Keys not saved');
-        await googleToken('GOOGLE_CALENDAR_REFRESH_TOKEN');
+        if (env('GOOGLE_CALENDAR_REFRESH_TOKEN')) await googleToken('GOOGLE_CALENDAR_REFRESH_TOKEN');
+      } else if (k === 'shiprocket_cargo') {
+        if (!providerReady('shiprocket_cargo')) throw new Error('Token not saved');
+      } else if (k === 'meta_ads') {
+        if (!metaReady()) throw new Error('Keys not saved');
+        await call(`https://graph.facebook.com/v21.0/me?access_token=${encodeURIComponent(env('META_ADS_TOKEN'))}`);
+      } else if (k === 'google_reviews') {
+        if (!reviewsReady()) throw new Error('Keys not saved');
+        await googleToken('GOOGLE_BUSINESS_REFRESH_TOKEN');
+      } else if (k === 'customer_email') {
+        if (!customerMailReady()) throw new Error('Keys not saved');
+        await call('https://api.resend.com/domains', { headers: { Authorization: `Bearer ${env('RESEND_API_KEY')}` } });
       } else if (k === 'porter') {
         if (!providerReady('porter')) throw new Error('Key not saved');
       } else throw new Error('Unknown connection');

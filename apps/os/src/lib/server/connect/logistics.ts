@@ -4,7 +4,7 @@
 // its own document: check the field names below against it when the key arrives.
 import { call, env } from './common';
 
-export type Provider = 'shiprocket' | 'porter';
+export type Provider = 'shiprocket' | 'shiprocket_cargo' | 'porter';
 export interface Payload {
   order_number: string; invoice_number: string | null; invoice_date: string | null; value: number;
   name: string | null; phone: string; email: string | null; address: string; city: string | null; state: string | null; pincode: string;
@@ -15,7 +15,8 @@ export interface Booking { provider_order_id: string; awb: string | null; carrie
 export interface Track { status: string; url: string | null; event: Record<string, unknown> | null }
 
 export const providerReady = (p: Provider) =>
-  p === 'shiprocket' ? !!(env('SHIPROCKET_EMAIL') && env('SHIPROCKET_PASSWORD')) : !!env('PORTER_API_KEY');
+  p === 'shiprocket' ? !!(env('SHIPROCKET_EMAIL') && env('SHIPROCKET_PASSWORD'))
+    : p === 'shiprocket_cargo' ? !!env('SHIPROCKET_CARGO_TOKEN') : !!env('PORTER_API_KEY');
 
 // ── Shiprocket ──────────────────────────────────────────────────────────────────────────────────────────────────
 const SR = 'https://apiv2.shiprocket.in/v1/external';
@@ -96,5 +97,37 @@ async function porterTrack(id: string): Promise<Track> {
   return { status: r.status || 'Unknown', url: r.tracking_url || null, event: r.partner_info ? { driver: r.partner_info.name, vehicle: r.partner_info.vehicle_number } : null };
 }
 
-export const book = (p: Provider, payload: Payload) => (p === 'shiprocket' ? shiprocketBook(payload) : porterBook(payload));
-export const track = (p: Provider, key: string) => (p === 'shiprocket' ? shiprocketTrack(key) : porterTrack(key));
+// ── Shiprocket Cargo (part-truck freight, B2B) ─────────────────────────────────────────────────────────────────────
+// SHIPROCKET_CARGO_TOKEN: the API token from the Shiprocket Cargo panel (Settings → API). Shiprocket Cargo shares its API
+// document with account holders only, so the paths and field names below follow its published order form and must be
+// checked against that document when the token arrives; until then bookings are typed by hand (LR number).
+const CG = () => env('SHIPROCKET_CARGO_URL') || 'https://api-cargo.shiprocket.in/api';
+const cgH = () => ({ Authorization: `Token ${env('SHIPROCKET_CARGO_TOKEN')}`, 'Content-Type': 'application/json' });
+async function cargoBook(p: Payload): Promise<Booking> {
+  const kg = p.boxes.reduce((n, b) => n + Number(b.kg || 0), 0) || 1;
+  const r = await call<{ id?: number | string; order_id?: number | string; awb?: string; lr_number?: string; tracking_url?: string; total_charges?: number }>(`${CG()}/order/create/`, {
+    method: 'POST', headers: cgH(),
+    body: JSON.stringify({
+      client_order_id: p.order_number, pickup_warehouse: p.pickup_location || 'Primary', invoice_number: p.invoice_number, invoice_date: p.invoice_date,
+      invoice_value: Math.round(p.value), payment_mode: 'prepaid', total_weight: kg, no_of_packages: p.boxes.length,
+      consignee: { name: p.name || 'Customer', phone: p.phone.slice(-10), email: p.email || undefined, address: p.address.slice(0, 250), city: p.city || '', state: p.state || '', pincode: p.pincode },
+      packages: p.boxes.map((b) => ({ reference: b.code, length: Number(b.l || 50), width: Number(b.w || 50), height: Number(b.h || 50), weight: Number(b.kg || 1) })),
+      item_description: `Furniture · ${p.order_number}`,
+    }),
+  });
+  const id = String(r.order_id ?? r.id ?? '');
+  if (!id) throw new Error('Shiprocket Cargo did not return a booking id');
+  const lr = r.lr_number || r.awb || null;
+  return { provider_order_id: id, awb: lr, carrier: 'Shiprocket Cargo', tracking_url: r.tracking_url || (lr ? `https://cargo.shiprocket.in/tracking/?awb=${encodeURIComponent(lr)}` : null), freight: r.total_charges ?? null };
+}
+async function cargoTrack(key: string): Promise<Track> {
+  const r = await call<{ status?: string; current_status?: string; tracking_url?: string; scans?: { date?: string; status?: string; location?: string }[] }>(
+    `${CG()}/order/track/?awb=${encodeURIComponent(key)}`, { headers: cgH() });
+  const last = r.scans?.[r.scans.length - 1];
+  return { status: r.current_status || r.status || 'Unknown', url: r.tracking_url || null, event: last ? { at: last.date, what: last.status, where: last.location } : null };
+}
+
+export const book = (p: Provider, payload: Payload) =>
+  p === 'shiprocket' ? shiprocketBook(payload) : p === 'shiprocket_cargo' ? cargoBook(payload) : porterBook(payload);
+export const track = (p: Provider, key: string) =>
+  p === 'shiprocket' ? shiprocketTrack(key) : p === 'shiprocket_cargo' ? cargoTrack(key) : porterTrack(key);
