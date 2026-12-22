@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import AppSidebar from '@/components/os/AppSidebar';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
 import useStore from '@/store';
@@ -66,41 +67,14 @@ export default function StudioShell({ children }: { children: React.ReactNode })
       text="The Super Admin can switch it on for you under Feature switches." />;
   }
 
-  const nav = NAV.filter((n) => !n.module || access.can(n.module, 'view'));
 
   return (
     <AccessContext.Provider value={access}>
       <div className="ms-os min-h-screen bg-ms-bg font-ms text-ms-ink" data-theme={theme}>
         <TrainingBanner />
         <div className="flex min-h-screen">
-          <aside className={`${menuOpen ? 'fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col bg-ms-side text-ms-side-ink md:static md:flex md:w-60 md:shrink-0`}>
-            <div className="flex items-center justify-between px-5 py-5">
-              <div>
-                <div className="text-[15px] font-extrabold tracking-tight">Minimal Stroke OS</div>
-                <div className="text-[11px] font-semibold uppercase tracking-widest text-ms-side-muted">Admin Studio</div>
-              </div>
-              <button className="text-ms-side-muted md:hidden" onClick={() => setMenuOpen(false)} aria-label="Close menu">✕</button>
-            </div>
-            <nav className="flex-1 space-y-0.5 px-3">
-              {access.enabled && nav.map((n) => {
-                const active = n.href === '/studio' ? pathname === '/studio' : pathname?.startsWith(n.href);
-                return (
-                  <Link key={n.href} href={n.href}
-                    className={`flex items-center gap-2 rounded-ms px-3 py-2 text-sm font-semibold transition ${active ? 'bg-white/10 text-white' : 'text-ms-side-muted hover:text-white'}`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-ms-side-active' : 'bg-transparent'}`} />
-                    {n.label}
-                  </Link>
-                );
-              })}
-            </nav>
-            <div className="space-y-2 border-t border-white/10 px-5 py-4 text-xs text-ms-side-muted">
-              <div className="truncate font-semibold text-ms-side-ink">{userProfile?.full_name || session?.user?.email}</div>
-              <div>{userRole}</div>
-              <div className="flex gap-3 pt-1">
-                <button onClick={toggleTheme} className="hover:text-white">{theme === 'light' ? 'Dark theme' : 'Light theme'}</button>
-                <Link href="/admin" className="hover:text-white">SalaryBox admin</Link>
-              </div>
-            </div>
+          <aside className={`${menuOpen ? 'fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col bg-ms-side text-ms-side-ink md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 print:hidden`}>
+            <AppSidebar access={access} theme={theme} toggleTheme={toggleTheme} onClose={() => setMenuOpen(false)} />
           </aside>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between border-b border-ms-line px-4 py-3 md:hidden">

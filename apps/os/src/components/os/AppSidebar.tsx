@@ -1,0 +1,138 @@
+'use client';
+// The one sidebar for the whole app: search, "+ New", My day, then every area the person may open. The area of the
+// current page is open; others open with a tap. Shown by every workspace and by Admin Studio.
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import useStore from '@/store';
+import { supabase } from '@/lib/supabase';
+import type { OsAccess } from '@/lib/os';
+import { AREAS, MY_PAGES, NEW_ACTIONS, currentArea, isActive, type MenuPage } from '@/lib/menu';
+import { trainingUrl } from '@/components/os/HelpBar';
+
+export interface MyMenu { features: string[]; role_code: string | null; role_name: string | null; user_type: string | null; super_admin: boolean }
+let cached: { uid: string; menu: MyMenu } | null = null;
+
+export function useMyMenu(): MyMenu | null {
+  const { session } = useStore();
+  const uid = session?.user?.id || '';
+  const [menu, setMenu] = useState<MyMenu | null>(cached && cached.uid === uid ? cached.menu : null);
+  useEffect(() => {
+    if (!uid) return;
+    if (cached && cached.uid === uid) { setMenu(cached.menu); return; }
+    supabase.rpc('os_my_menu').then(({ data }) => {
+      if (!data) return;
+      cached = { uid, menu: data as MyMenu };
+      setMenu(data as MyMenu);
+    });
+  }, [uid]);
+  return menu;
+}
+
+export function useVisibleAreas(access: OsAccess) {
+  const menu = useMyMenu();
+  return useMemo(() => {
+    if (!menu) return [];
+    const allowed = (p: MenuPage) => (!p.module || access.can(p.module, p.action || 'view'))
+      && (!p.wide || !p.module || access.isSuperAdmin || access.permissions.get(`${p.module}:${p.action || 'view'}`) !== 'own');
+    return AREAS
+      .filter((a) => menu.super_admin || menu.features.includes(a.feature))
+      .map((a) => ({ ...a, pages: a.pages.filter(allowed) }))
+      .filter((a) => a.pages.length > 0 && (!a.module || access.can(a.module, a.action || 'view')));
+  }, [menu, access]);
+}
+
+export default function AppSidebar({ access, theme, toggleTheme, onClose }:
+  { access: OsAccess; theme: 'light' | 'dark'; toggleTheme: () => void; onClose: () => void }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { session, userProfile } = useStore();
+  const menu = useMyMenu();
+  const areas = useVisibleAreas(access);
+  const here = currentArea(pathname);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [q, setQ] = useState('');
+  const [newOpen, setNewOpen] = useState(false);
+  const newRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try { setOpen(JSON.parse(localStorage.getItem('ms-os-menu-open') || '{}')); } catch { /* none */ }
+  }, []);
+  useEffect(() => {
+    const close = (e: MouseEvent) => { if (newRef.current && !newRef.current.contains(e.target as Node)) setNewOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
+  const toggle = (k: string) => {
+    const next = { ...open, [k]: !(open[k] ?? k === here) };
+    setOpen(next); localStorage.setItem('ms-os-menu-open', JSON.stringify(next));
+  };
+  const news = NEW_ACTIONS.filter((n) => (!n.feature || menu?.super_admin || menu?.features.includes(n.feature)) && (!n.module || access.can(n.module, n.action || 'view')));
+
+  const link = (p: MenuPage, indent = false) => {
+    const active = isActive(pathname, p);
+    return (
+      <Link key={p.href + p.label} href={p.href} onClick={onClose}
+        className={`flex items-center gap-2 rounded-ms py-1.5 pr-3 text-[13px] font-semibold transition ${indent ? 'pl-6' : 'pl-3'} ${active ? 'bg-white/10 text-white' : 'text-ms-side-muted hover:text-white'}`}>
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-ms-side-active' : 'bg-transparent'}`} />
+        <span className="truncate">{p.label}</span>
+      </Link>
+    );
+  };
+
+  return (
+    <>
+      <div className="flex items-center justify-between px-5 pb-3 pt-5">
+        <Link href="/home" onClick={onClose} className="text-[15px] font-extrabold tracking-tight">Minimal Stroke OS</Link>
+        <button className="text-ms-side-muted md:hidden" onClick={onClose} aria-label="Close menu">✕</button>
+      </div>
+      <div className="space-y-2 px-3 pb-3">
+        <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) { router.push(`/search?q=${encodeURIComponent(q.trim())}`); onClose(); } }}>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customer, order, quote…"
+            className="w-full rounded-ms border border-white/10 bg-white/5 px-3 py-1.5 text-[13px] text-white placeholder:text-ms-side-muted focus:border-white/30 focus:outline-none" />
+        </form>
+        {news.length > 0 && (
+          <div className="relative" ref={newRef}>
+            <button onClick={() => setNewOpen((v) => !v)}
+              className="w-full rounded-ms bg-ms-side-active px-3 py-1.5 text-left text-[13px] font-bold text-white">+ New</button>
+            {newOpen && (
+              <div className="absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-ms border border-white/10 bg-[#1b1c20] shadow-xl">
+                {news.map((n) => (
+                  <Link key={n.href + n.label} href={n.href} onClick={() => { setNewOpen(false); onClose(); }}
+                    className="block px-3 py-2 text-[13px] font-semibold text-ms-side-ink hover:bg-white/10">{n.label}</Link>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
+        {menu?.user_type === 'staff' || menu?.super_admin || !menu ? MY_PAGES.map((p) => link(p)) : null}
+        {areas.length > 0 && <div className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-widest text-ms-side-muted">Work areas</div>}
+        {areas.map((a) => {
+          const isOpen = open[a.key] ?? a.key === here;
+          return (
+            <div key={a.key}>
+              <button onClick={() => toggle(a.key)}
+                className={`flex w-full items-center justify-between rounded-ms px-3 py-1.5 text-left text-[13px] font-bold transition ${a.key === here ? 'text-white' : 'text-ms-side-ink/80 hover:text-white'}`}>
+                <span>{a.label}</span>
+                <span className="text-[10px] text-ms-side-muted">{isOpen ? '▾' : '▸'}</span>
+              </button>
+              {isOpen && <div className="pb-1">{a.pages.map((p) => link(p, true))}</div>}
+            </div>
+          );
+        })}
+      </nav>
+      <div className="space-y-1 border-t border-white/10 px-5 py-4 text-xs text-ms-side-muted">
+        <div className="truncate font-semibold text-ms-side-ink">{userProfile?.full_name || session?.user?.email}</div>
+        <div className="truncate">{menu?.role_name || (menu?.super_admin ? 'Super Admin' : '')}{menu?.super_admin && menu?.role_name ? ' · Super Admin' : ''}</div>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
+          <button onClick={toggleTheme} className="hover:text-white">{theme === 'light' ? 'Dark theme' : 'Light theme'}</button>
+          <Link href="/dashboard" className="hover:text-white">Attendance & leave</Link>
+          {trainingUrl && <a href={trainingUrl} className="hover:text-white">Practice copy</a>}
+          <button onClick={() => supabase.auth.signOut()} className="hover:text-white">Sign out</button>
+        </div>
+      </div>
+    </>
+  );
+}

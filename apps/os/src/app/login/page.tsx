@@ -10,10 +10,8 @@ export default function LoginPage() {
   const router = useRouter();
 
   useEffect(() => {
-    if (session) {
-      if (userRole === 'Employee') router.push('/dashboard');
-      else router.push('/admin');
-    }
+    // The start page decides: My day for Minimal Stroke OS roles, SalaryBox for everyone else.
+    if (session) router.push('/');
   }, [session, userRole, router]);
 
   return (

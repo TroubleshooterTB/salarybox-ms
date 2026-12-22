@@ -10,7 +10,7 @@ import { useStudioAccess } from '@/components/studio/StudioShell';
 
 interface Person { id: string; name: string; role: string; role_code: string; department: string; user_type: string; active: boolean; test: boolean }
 
-// Where each person starts: the screen they would open first on a normal day.
+// Where each person would go first from My day (kept for reference in the list).
 const START: Record<string, string> = {
   md: '/mis', gm: '/mis', sales_head: '/sales', bdm: '/sales', store_manager: '/sales', asst_store_manager: '/sales', field_sales: '/sales',
   digital_marketer: '/marketing', social_media: '/marketing', design_lead: '/design', product_designer: '/design', jr_designer: '/design',
@@ -53,7 +53,7 @@ export default function TryAsPage() {
     setBusy(p.id); setErr('');
     const e = await startTryAs({ id: p.id, name: p.name, role: p.role });
     if (e) { setErr(e); setBusy(''); return; }
-    window.location.href = START[p.role_code] || '/me';
+    window.location.href = p.user_type !== 'staff' ? '/p' : '/home';
   };
 
   if (!access.isSuperAdmin) return <Notice tone="warn">Only the Super Admin can open this page.</Notice>;

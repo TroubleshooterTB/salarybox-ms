@@ -56,7 +56,8 @@ export default function Quotes() {
 
   return (
     <>
-      <PageHeader title="Quotations" subtitle="New quotes start from a lead. Imported Odoo quotes keep their S-number." />
+      <PageHeader title="Quotations" subtitle="Every quotation, newest first. Imported Odoo quotes keep their S-number."
+        actions={access.can('sales.quotes', 'create') && <Link href="/sales/quotes/new"><Button>New quotation</Button></Link>} />
       <div className="mb-4 flex flex-wrap gap-2">
         <Select value={who} onChange={(e) => setWho(e.target.value as 'mine' | 'all')} className="w-auto">
           <option value="mine">My quotes</option><option value="all">Everyone I can see</option>
