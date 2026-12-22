@@ -33,6 +33,8 @@ const WORKSPACES: { href: string; label: string; module: string | null }[] = [
   { href: '/service', label: 'After-sales', module: 'service' },
   { href: '/mis', label: 'Reports', module: 'mis.reports' },
   { href: '/marketing', label: 'Marketing', module: 'marketing' },
+  { href: '/hr', label: 'HR', module: 'hr.recruitment' },
+  { href: '/me', label: 'My page', module: null },
   { href: '/network', label: 'Partners', module: 'partners' },
   { href: '/ideas', label: 'Ideas', module: null },
   { href: '/studio', label: 'Admin Studio', module: 'studio.settings' },

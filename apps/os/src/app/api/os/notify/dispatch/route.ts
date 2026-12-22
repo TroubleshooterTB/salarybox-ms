@@ -66,6 +66,7 @@ async function handle(req: NextRequest) {
   const salesTools = await db.rpc('os_sales_tools_sweep');
   // Marketing: consented installation photos to review, referral codes and rewards, monthly nurture on the 1st.
   const marketing = await db.rpc('os_marketing_sweep');
+  const hr = await db.rpc('os_hr_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -85,6 +86,7 @@ async function handle(req: NextRequest) {
     partners: partnerSweep.error ? { error: partnerSweep.error.message } : partnerSweep.data,
     salesTools: salesTools.error ? { error: salesTools.error.message } : salesTools.data,
     marketing: marketing.error ? { error: marketing.error.message } : marketing.data,
+    hr: hr.error ? { error: hr.error.message } : hr.data,
   };
 
   if (!pushReady() && !emailReady()) {
