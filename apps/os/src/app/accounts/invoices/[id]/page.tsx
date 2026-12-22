@@ -103,6 +103,18 @@ export default function InvoicePage() {
         </div>
 
         <div className="grid content-start gap-6">
+          {inv.kind === 'export_invoice' ? (
+            <Card title="Export invoice">
+              <div className="grid gap-1 text-sm">
+                <div><b>{inv.bill_to_name}</b></div>
+                {inv.bill_to_address && <div className="text-ms-muted">{inv.bill_to_address}</div>}
+                <div className="mt-2">{inv.currency} {Number(inv.foreign_total || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} at ₹{Number(inv.fx_rate)} per {inv.currency}</div>
+                <div className="text-ms-muted">{inv.lut ? 'Under LUT: no GST charged' : 'IGST paid, to be refunded'}</div>
+                <p className="mt-2 text-xs text-ms-muted">Buyer, currency, rate and prices come from the order’s export page.</p>
+                <div className="mt-1"><Link href={`/orders/${inv.order_id}/export`}><Button size="sm" variant="ghost">Open export page</Button></Link></div>
+              </div>
+            </Card>
+          ) : (
           <Card title="Billed to">
             <div className="grid gap-3">
               <Field label="Name"><Input disabled={!edit} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
@@ -119,8 +131,9 @@ export default function InvoicePage() {
                   p_ship_to: f.ship, p_pos_state: f.pos, p_note: f.note }, 'Saved. Taxes worked out again.')}>Save changes</Button></div>}
             </div>
           </Card>
+          )}
           {inv.status === 'issued' && inv.can_edit && (
-            <Card title="E-way bill and e-invoice">
+            <Card title={inv.kind === 'export_invoice' ? 'E-way bill to the port and e-invoice' : 'E-way bill and e-invoice'}>
               <div className="grid gap-3">
                 <Field label="E-way bill number"><Input value={refs.eway} onChange={(e) => setRefs({ ...refs, eway: e.target.value })} /></Field>
                 <Field label="IRN (e-invoice)"><Input className="font-mono text-xs" value={refs.irn} onChange={(e) => setRefs({ ...refs, irn: e.target.value })} /></Field>

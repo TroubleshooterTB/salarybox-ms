@@ -45,6 +45,7 @@ export interface Invoice {
   note: string | null; issued_at: string | null; issued_by_name: string | null; cancelled_at: string | null; cancel_reason: string | null;
   created_at: string; payments: { voucher: string | null; amount: number; on: string; mode: string }[]; brand_code: string | null;
   can_edit: boolean;
+  currency?: string | null; fx_rate?: number | null; foreign_total?: number | null; lut?: boolean | null;
 }
 export interface InvoiceLine {
   id: string; invoice_id: string; sort: number; description: string; hsn: string; qty: number; unit: string; rate: number;
