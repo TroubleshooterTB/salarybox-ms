@@ -60,6 +60,8 @@ async function handle(req: NextRequest) {
   const exportSweep = await db.rpc('os_export_sweep');
   // Reports: the GM/MD morning brief daily, the weekly pack on Mondays, last month's scorecards on the 1st.
   const misSweep = await db.rpc('os_mis_sweep');
+  // Partners: royalty and commissions once paid, held orders that can now go ahead, exclusivity reviews, renewals.
+  const partnerSweep = await db.rpc('os_partner_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -76,6 +78,7 @@ async function handle(req: NextRequest) {
     service: service.error ? { error: service.error.message } : service.data,
     exports: exportSweep.error ? { error: exportSweep.error.message } : exportSweep.data,
     reports: misSweep.error ? { error: misSweep.error.message } : misSweep.data,
+    partners: partnerSweep.error ? { error: partnerSweep.error.message } : partnerSweep.data,
   };
 
   if (!pushReady() && !emailReady()) {

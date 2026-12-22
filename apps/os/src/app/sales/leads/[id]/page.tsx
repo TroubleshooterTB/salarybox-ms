@@ -9,6 +9,7 @@ import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
+import LeadPartnerPanel from '@/components/network/LeadPartnerPanel';
 import {
   type LeadRow, type QuoteRow, QUOTE_STATE, QUOTE_TYPE, TEMP_TONE, ago, inDays, isOverdue, money, rpcError,
   telHref, toLocalInput, useSalesSettings, waHref, when,
@@ -357,6 +358,8 @@ export default function LeadPage() {
               </ul>
             )}
           </Card>
+
+          {open && <LeadPartnerPanel leadId={lead.id} />}
 
           {access.can('sales.leads', 'approve') && people.length > 0 && (
             <Card title="Reassign">
