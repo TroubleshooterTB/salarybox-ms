@@ -5,7 +5,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Input, Notice, PageHeader, Select } from '@ms/ui/components';
+import { Badge, Button, Card, Input, Notice, PageHeader, Select, Steps } from '@ms/ui/components';
+import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -69,7 +70,23 @@ export default function TicketPage() {
         {late && <Badge tone="bad">Late</Badge>}
         <span className="text-sm text-ms-muted">Owner {t.owner_name || '—'} · {SOURCE[t.source] || t.source} {when(t.created_at)}</span>
       </div>
-      {step && <div className="mb-4"><Notice tone={late ? 'bad' : 'neutral'}>Next: {step}. {closed ? '' : t.first_response_at ? `Fix by ${longDate(t.due_at)}.` : `Call back by ${when(t.respond_by)}, fix by ${longDate(t.due_at)}.`}</Notice></div>}
+      {t.status !== 'cancelled' && (() => {
+        const st = t.status;
+        const at = st === 'resolved' ? 4 : st === 'to_fix' ? 3 : st === 'waiting_customer' || st === 'cover_check' || t.cover ? 2 : t.first_response_at ? 1 : 0;
+        const due = closed ? '' : t.first_response_at ? ` Fix by ${longDate(t.due_at)}.` : ` Call back by ${when(t.respond_by)}, fix by ${longDate(t.due_at)}.`;
+        return (
+          <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            <Steps steps={['Customer called', 'Warranty decided', 'Repair planned', 'Resolved']} current={at} />
+            {step && (
+              <div className={`mt-4 flex items-center gap-3 rounded-[12px] px-4 py-3 ${late ? 'bg-ms-bad-soft' : 'bg-ms-accent-soft'}`}>
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white ${late ? 'bg-ms-bad' : 'bg-ms-accent'}`}><ArrowRight className="h-4 w-4" /></span>
+                <div className="text-sm"><span className={`font-bold ${late ? 'text-ms-bad' : 'text-ms-accent'}`}>{late ? 'Late. Next step: ' : 'Next step: '}</span><span className="font-semibold text-ms-ink">{step}.{due}</span></div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+      {t.status === 'cancelled' && step && <div className="mb-4"><Notice tone="neutral">{step}.</Notice></div>}
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
@@ -364,6 +381,9 @@ function Finish({ d, busy, act }: { d: TicketDetail; busy: boolean; act: Act }) 
           <Button size="sm" disabled={busy || !note.trim()} onClick={() => act('resolve', { note, no_fix: noFix ? 'true' : 'false' }, 'Resolved.')}>Resolve</Button>
         </div>
       )}
+      {(d.can.work || d.can.manage) && (
+        <details className="mt-3 border-t border-ms-line pt-3">
+          <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-ms-muted"><MoreHorizontal className="h-4 w-4" />Priority and cancelling</summary>
       {d.can.work && (
         <div className="mt-3 flex items-center gap-2 border-t border-ms-line pt-3 text-sm">
           <span className="text-ms-muted">Priority</span>
@@ -376,6 +396,8 @@ function Finish({ d, busy, act }: { d: TicketDetail; busy: boolean; act: Act }) 
           <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason to cancel (e.g. opened twice)" />
           <Button size="sm" variant="ghost" disabled={busy || !note.trim()} onClick={() => act('cancel', { note }, 'Cancelled.')}>Cancel ticket</Button>
         </div>
+      )}
+        </details>
       )}
     </Card>
   );

@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Card, Notice, PageHeader, Stat, Table } from '@ms/ui/components';
+import { IndianRupee } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, moneyShort, rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -31,7 +32,7 @@ export default function MoneyPage() {
     <>
       <PageHeader title="Money to collect" subtitle="Balances customers still owe on invoices, by how long ago we invoiced, and advances not yet received." />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Stat label="To collect" value={moneyShort(a.total)} note={`${a.count} invoices`} />
+        <Stat label="To collect" value={moneyShort(a.total)} icon={<IndianRupee />} tone="accent" note={`${a.count} invoices`} />
         {buckets.map(([l, v], i) => (
           <Stat key={l} label={l} value={<span className={i >= 2 && v > 0 ? 'text-ms-bad' : ''}>{moneyShort(v)}</span>}
             note={a.total ? `${Math.round((v / a.total) * 100)}% of the total` : undefined} />

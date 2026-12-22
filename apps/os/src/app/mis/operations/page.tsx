@@ -5,6 +5,7 @@
 // watch and after-sales.
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Button, Card, Notice, PageHeader, Stat, Table } from '@ms/ui/components';
+import { CheckCircle2, Clock, Headphones, Truck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, moneyShort, rpcError } from '@/lib/sales';
 import { iso, pct } from '@/lib/mis';
@@ -47,10 +48,10 @@ export default function OperationsPage() {
         {[7, 30, 90].map((n) => <Button key={n} size="sm" variant={days === n ? 'primary' : 'ghost'} onClick={() => setDays(n)}>Last {n} days</Button>)}
       </div>
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Job cards finished on time" value={pct(d.cards.pct)} note={`${d.cards.on_time} of ${d.cards.finished} finished`} />
-        <Stat label="Pass the check first time" value={pct(d.quality.fpy_pct)} note={`${Number(d.quality.passed)} of ${Number(d.quality.checked)} pieces`} />
-        <Stat label="Delivered on time" value={pct(d.delivery.pct)} note={`${d.delivery.on_time} of ${d.delivery.delivered} orders`} />
-        <Stat label="After-sales fixed in time" value={pct(d.service.on_time_pct)}
+        <Stat label="Job cards finished on time" value={pct(d.cards.pct)} icon={<Clock />} note={`${d.cards.on_time} of ${d.cards.finished} finished`} />
+        <Stat label="Pass the check first time" value={pct(d.quality.fpy_pct)} icon={<CheckCircle2 />} note={`${Number(d.quality.passed)} of ${Number(d.quality.checked)} pieces`} />
+        <Stat label="Delivered on time" value={pct(d.delivery.pct)} icon={<Truck />} note={`${d.delivery.on_time} of ${d.delivery.delivered} orders`} />
+        <Stat label="After-sales fixed in time" value={pct(d.service.on_time_pct)} icon={<Headphones />}
           note={<>{d.service.open} open{d.service.late > 0 && <span className="text-ms-bad"> · {d.service.late} late</span>}{d.service.transit_damage > 0 && ` · ${d.service.transit_damage} damaged on the way`}</>} />
       </div>
       <div className="mb-6 grid gap-4 lg:grid-cols-2">

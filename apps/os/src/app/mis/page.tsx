@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge, Card, Notice, PageHeader, Stat } from '@ms/ui/components';
+import { Target, TrendingUp, Truck, Wallet } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, moneyShort, rpcError } from '@/lib/sales';
 import { KIND_LABEL, MODE_LABEL, change, pct, sevTone, type Overview } from '@/lib/mis';
@@ -28,12 +29,12 @@ export default function MisOverview() {
     <>
       <PageHeader title="Overview" subtitle="How the company is doing today. Every figure comes from what the teams record in the system; nobody types it." />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Booked this month" value={moneyShort(b.this_month)}
+        <Stat label="Booked this month" value={moneyShort(b.this_month)} icon={<TrendingUp />} tone="accent"
           note={<>{b.this_month_count} orders · {change(b.this_month, b.last_month_same_day, 'last month to this day')}</>} />
-        <Stat label="Against target" value={ofTarget == null ? '—' : `${ofTarget}%`}
+        <Stat label="Against target" value={ofTarget == null ? '—' : `${ofTarget}%`} icon={<Target />}
           note={b.target ? <>Target {moneyShort(b.target)} · heading for {moneyShort(runRate)}</> : <Link className="underline" href="/mis/targets">Set this month's target</Link>} />
-        <Stat label="Orders in hand" value={moneyShort(d.order_book.amount)} note={`${d.order_book.count} orders not yet delivered`} />
-        <Stat label="Delivered on time" value={pct(d.on_time.pct)}
+        <Stat label="Orders in hand" value={moneyShort(d.order_book.amount)} icon={<Wallet />} note={`${d.order_book.count} orders not yet delivered`} />
+        <Stat label="Delivered on time" value={pct(d.on_time.pct)} icon={<Truck />} tone={d.on_time.pct != null && d.on_time.pct < d.on_time.target ? 'bad' : 'ok'}
           note={<span className={d.on_time.pct != null && d.on_time.pct < d.on_time.target ? 'text-ms-bad' : ''}>
             {d.on_time.on_time} of {d.on_time.delivered} in the last 90 days · aim {d.on_time.target}%</span>} />
       </div>

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
+import { AlertTriangle, Headphones, ShieldCheck, Zap } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -55,10 +56,10 @@ function Tickets() {
       {showNew && <NewTicket preset={params.get('order') || ''} onDone={(id) => router.push(`/service/${id}`)} />}
       {tab !== 'resolved' && (
         <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label="Open" value={open.length} />
-          <Stat label="Late" value={open.filter((t) => t.late).length} note="call-back or fix overdue" />
-          <Stat label="Warranty check" value={open.filter((t) => t.status === 'cover_check').length} />
-          <Stat label="Urgent" value={open.filter((t) => t.priority === 'urgent').length} />
+          <Stat label="Open" value={open.length} icon={<Headphones />} tone="accent" />
+          <Stat label="Late" value={open.filter((t) => t.late).length} note="call-back or fix overdue" icon={<AlertTriangle />} tone={open.some((t) => t.late) ? 'bad' : 'ok'} />
+          <Stat label="Warranty check" value={open.filter((t) => t.status === 'cover_check').length} icon={<ShieldCheck />} />
+          <Stat label="Urgent" value={open.filter((t) => t.priority === 'urgent').length} icon={<Zap />} tone={open.some((t) => t.priority === 'urgent') ? 'warn' : 'neutral'} />
         </div>
       )}
       <div className="mb-4 flex flex-wrap gap-2">

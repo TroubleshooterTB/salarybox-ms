@@ -5,6 +5,7 @@
 // A Sales Head sees only their own team.
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Field, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
+import { FileText, Target, TrendingUp, Trophy, Hourglass } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, moneyShort, rpcError } from '@/lib/sales';
 import { iso, pct } from '@/lib/mis';
@@ -90,11 +91,11 @@ export default function SalesReport() {
         <>
           {!r.all && <div className="mb-4"><Notice tone="neutral">You are seeing your own team only.</Notice></div>}
           <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <Stat label="Booked" value={moneyShort(t.bookings)} note={`${t.orders} orders · average ${moneyShort(t.avg_order)}`} />
-            <Stat label="Against target" value={t.target ? `${Math.round((t.bookings / t.target) * 100)}%` : '—'} note={t.target ? `Target ${moneyShort(t.target)}` : 'No person targets set'} />
-            <Stat label="Quotes made" value={t.quotes} note={moneyShort(t.quote_value)} />
-            <Stat label="Deals won" value={pct(t.win_pct)} note={`${t.won} won · ${t.lost} lost`} />
-            <Stat label="Open quotes" value={moneyShort(t.open_pipeline)} note="Still valid, not yet decided" />
+            <Stat label="Booked" value={moneyShort(t.bookings)} icon={<TrendingUp />} tone="accent" note={`${t.orders} orders · average ${moneyShort(t.avg_order)}`} />
+            <Stat label="Against target" icon={<Target />} value={t.target ? `${Math.round((t.bookings / t.target) * 100)}%` : '—'} note={t.target ? `Target ${moneyShort(t.target)}` : 'No person targets set'} />
+            <Stat label="Quotes made" value={t.quotes} icon={<FileText />} note={moneyShort(t.quote_value)} />
+            <Stat label="Deals won" value={pct(t.win_pct)} icon={<Trophy />} note={`${t.won} won · ${t.lost} lost`} />
+            <Stat label="Open quotes" value={moneyShort(t.open_pipeline)} icon={<Hourglass />} note="Still valid, not yet decided" />
           </div>
           <div className="mb-6">
             <Card title="Bookings by month">
