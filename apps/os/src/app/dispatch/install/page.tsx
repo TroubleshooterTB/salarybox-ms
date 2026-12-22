@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, PageHeader, Stat, Table } from '@ms/ui/components';
+import { AlertTriangle, CalendarDays, ClipboardList, Search } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { when } from '@/lib/sales';
 import { INSTALL_STATUS, SITE_CHECK, SLOT, addDays, dayLabel, weekStart, ymd, type Installation, type Team } from '@/lib/install';
@@ -58,10 +59,10 @@ export default function Installations() {
       {planner && (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label="To plan" value={String(toPlan.length)} />
-            <Stat label="Site check first" value={String(check.length)} note="Ceilings for swings" />
-            <Stat label="This week" value={String(week.length)} />
-            <Stat label="Date passed, not signed" value={String(late.length)} />
+            <Stat label="To plan" value={String(toPlan.length)} icon={<ClipboardList />} tone={toPlan.length ? 'accent' : 'neutral'} />
+            <Stat label="Site check first" value={String(check.length)} note="Ceilings for swings" icon={<Search />} tone={check.length ? 'warn' : 'neutral'} />
+            <Stat label="This week" value={String(week.length)} icon={<CalendarDays />} tone="ok" />
+            <Stat label="Date passed, not signed" value={String(late.length)} icon={<AlertTriangle />} tone={late.length ? 'bad' : 'neutral'} />
           </div>
 
           <Card title={`To plan (${toPlan.length})`} className="mb-4">

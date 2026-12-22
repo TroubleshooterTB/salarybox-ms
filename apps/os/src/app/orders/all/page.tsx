@@ -59,14 +59,16 @@ export default function AllOrders() {
 
   return (
     <>
-      <PageHeader title="All orders" subtitle="Orders imported from Odoo keep their S-number and Odoo stage." />
+      <PageHeader title="All orders" subtitle="Every order and where it stands. Tap one to see what is next. Old orders from Odoo keep their old number." />
+      <div className="mb-3 flex flex-wrap gap-2">
+        {([['', 'All'], ['booked', 'Waiting to start'], ['in_design', 'In design'], ['in_production', 'In the factory'], ['ready', 'Ready'], ['dispatched', 'On the way'], ['delivered', 'Delivered'], ['cancelled', 'Cancelled']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setStatus(k)}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${status === k ? 'bg-ms-accent text-white shadow-ms' : 'border border-ms-line bg-ms-surface text-ms-ink hover:bg-ms-surface-2'}`}>{l}</button>
+        ))}
+      </div>
       <div className="mb-4 flex flex-wrap gap-2">
         <Select value={who} onChange={(e) => setWho(e.target.value as 'mine' | 'all')} className="w-auto">
           <option value="mine">My orders</option><option value="all">Everyone I can see</option>
-        </Select>
-        <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-auto">
-          <option value="">Any status</option>
-          {Object.entries(ORDER_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
         <Select value={brand} onChange={(e) => setBrand(e.target.value)} className="w-auto">
           <option value="">All brands</option>
@@ -78,22 +80,28 @@ export default function AllOrders() {
         <Input placeholder="Order, quote, customer, city…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full sm:w-64" />
       </div>
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
-      <Table head={['Order', 'Customer', 'Status', 'Checks', 'Salesperson', 'Value', 'Paid', 'Date']}>
-        {rows.map((o) => (
+      <Table head={['Customer and order', 'Where it is', 'Value', 'Paid', 'Salesperson', 'Date']}>
+        {rows.map((o) => {
+          const pct = !o.imported && o.amount_total ? Math.min(100, Math.round((Number(o.paid_verified || 0) / Number(o.amount_total)) * 100)) : null;
+          return (
           <tr key={o.id} className="hover:bg-ms-surface-2">
-            <td className="whitespace-nowrap font-semibold"><Link href={`/orders/${o.id}`} className="hover:underline">{orderRef(o)}</Link></td>
-            <td><div className="max-w-[220px] truncate">{o.contact_name || '—'}</div><div className="text-xs text-ms-muted">{o.site_city || ''}</div></td>
+            <td><Link href={`/orders/${o.id}`} className="block max-w-[260px] hover:underline">
+              <span className="block truncate font-bold">{o.contact_name || '—'}</span>
+              <span className="block text-xs text-ms-muted">{orderRef(o)}{o.site_city ? ` · ${o.site_city}` : ''}</span></Link></td>
             <td>
               <Badge tone={STATUS_TONE[o.status]}>{ORDER_STATUS[o.status] || o.status}</Badge>
+              {o.status === 'booked' && <div className="mt-1"><GateChips order={o} /></div>}
               {o.imported && o.legacy_stage && <div className="mt-0.5 max-w-[180px] truncate text-[11px] text-ms-muted">Odoo: {o.legacy_stage}</div>}
             </td>
-            <td>{o.status === 'booked' ? <GateChips order={o} /> : <span className="text-xs text-ms-muted">—</span>}</td>
+            <td className="whitespace-nowrap text-right font-semibold">{money(o.amount_total)}</td>
+            <td className="whitespace-nowrap">{pct == null ? <span className="text-xs text-ms-muted">—</span> : (
+              <div className="w-28"><div className="flex justify-between text-xs"><span>{money(o.paid_verified)}</span><span className="text-ms-muted">{pct}%</span></div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ms-surface-2"><div className={`h-full rounded-full ${pct >= 100 ? 'bg-ms-ok' : 'bg-ms-info'}`} style={{ width: `${pct}%` }} /></div></div>)}</td>
             <td className="whitespace-nowrap">{o.salesperson_name || '—'}</td>
-            <td className="whitespace-nowrap text-right">{money(o.amount_total)}</td>
-            <td className="whitespace-nowrap text-right">{o.imported ? '—' : money(o.paid_verified)}</td>
             <td className="whitespace-nowrap">{when(o.order_date, false)}</td>
           </tr>
-        ))}
+          );
+        })}
       </Table>
       {!loading && rows.length === 0 && <p className="mt-4 text-sm text-ms-muted">No orders match.</p>}
       <div className="mt-4 flex items-center justify-between text-sm text-ms-muted">

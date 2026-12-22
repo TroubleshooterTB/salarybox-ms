@@ -91,10 +91,10 @@ export const AREAS: MenuArea[] = [
     { href: '/dispatch', label: 'To pack and ship', module: 'dispatch', exact: true },
     { href: '/dispatch/on-the-way', label: 'On the way', module: 'dispatch' },
     { href: '/dispatch/install', label: 'Installations', module: 'installation' },
-    { href: '/dispatch/teams', label: 'Installation teams', module: 'installation' },
+    { href: '/dispatch/teams', label: 'Installation teams', module: 'installation', more: true },
     { href: '/dispatch/reports', label: 'Problems and ratings', module: 'installation' },
-    { href: '/dispatch/bills', label: 'Contractor bills', module: 'installation', action: 'approve' },
-    { href: '/dispatch/specs', label: 'How products are packed', module: 'dispatch' },
+    { href: '/dispatch/bills', label: 'Contractor bills', module: 'installation', action: 'approve', more: true },
+    { href: '/dispatch/specs', label: 'How products are packed', module: 'dispatch', more: true },
   ] },
   { key: 'accounts', label: 'Accounts', feature: 'module_accounts', home: '/accounts/invoices', module: 'accounts', pages: [
     { href: '/accounts/invoices', label: 'Invoices', module: 'accounts' },

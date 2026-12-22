@@ -5,7 +5,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps } from '@ms/ui/components';
+import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, waHref, when } from '@/lib/sales';
 import { listAttachments, uploadAttachment, type Attachment } from '@/lib/files';
@@ -71,6 +72,29 @@ export default function InstallJob() {
         {j.open_issues === 1 ? 'One problem' : `${j.open_issues} problems`} reported on this job and not handled yet.{' '}
         <Link className="underline" href="/dispatch/reports">See problems and ratings</Link></Notice></div>}
 
+      {j.status !== 'cancelled' && (() => {
+        const check = j.site_check !== 'not_needed';
+        const items: [string, boolean, string][] = [
+          ...(check ? [['Site OK', j.site_check === 'ok', 'Visit the site and check the ceiling can hold the swing, then mark it Ready.'] as [string, boolean, string]] : []),
+          ['Planned', j.status !== 'to_plan' && !!j.scheduled_on, 'Pick a team, a date and a time, then save the plan.'],
+          ['Told', !!j.customer_told_at || j.status === 'on_site' || j.status === 'done',
+            j.can_plan ? 'Send the date to the customer on WhatsApp, or mark them as told.' : 'The office tells the customer the date.'],
+          ['At site', !!j.arrived_at || j.status === 'done', `On ${j.scheduled_on ? dayLabel(j.scheduled_on) : 'the day'}, press "Arrived" when the team reaches the site.`],
+          ['Signed', j.status === 'done', 'Take the before photos, tick the checklist, take the after photos and get the customer to sign.'],
+        ];
+        const at = items.findIndex((x) => !x[1]);
+        const cur = at === -1 ? items.length : at;
+        return (
+          <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            <Steps steps={items.map((x) => x[0])} current={cur} />
+            <div className="mt-4 flex items-center gap-3 rounded-[12px] bg-ms-accent-soft px-4 py-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent text-white"><ArrowRight className="h-4 w-4" /></span>
+              <div className="text-sm"><span className="font-bold text-ms-accent">Next step: </span>
+                <span className="font-semibold text-ms-ink">{at === -1 ? 'Installed and signed. Nothing more to do.' : items[at][2]}</span></div>
+            </div>
+          </div>
+        );
+      })()}
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         <div className="space-y-4">
           {j.status !== 'to_plan' && (
@@ -86,6 +110,11 @@ export default function InstallJob() {
             </Card>
           )}
 
+          <Card title={`What to install · ${j.boxes} boxes`}>
+            <ul className="space-y-1 text-sm">
+              {j.items.map((i, k) => <li key={k}>{Number(i.qty)} × {i.name}{i.note && <span className="text-ms-muted"> · {i.note}</span>}</li>)}
+            </ul>
+          </Card>
           {j.can_act && (j.status === 'planned' || j.status === 'on_site') && (
             <InstallWork job={{ ...j, files }} onChange={load} api={{
               act: async (action, p) => {
@@ -99,11 +128,6 @@ export default function InstallJob() {
             }} />
           )}
 
-          <Card title={`What to install · ${j.boxes} boxes`}>
-            <ul className="space-y-1 text-sm">
-              {j.items.map((i, k) => <li key={k}>{Number(i.qty)} × {i.name}{i.note && <span className="text-ms-muted"> · {i.note}</span>}</li>)}
-            </ul>
-          </Card>
 
           <Attachments key={fileKey} entityType="installation" entityId={j.id} canAdd={j.can_act} canRemove={j.can_plan}
             title="Photos and signature" emptyText="Before and after photos and the customer's signature appear here." />
@@ -199,12 +223,14 @@ export default function InstallJob() {
           )}
 
           {j.can_plan && j.status !== 'done' && j.status !== 'cancelled' && (
-            <Card title="Cancel this job">
-              <div className="space-y-2">
+            <details className="rounded-ms border border-ms-line/70 bg-ms-surface px-5 py-4 shadow-ms">
+              <summary className="flex cursor-pointer items-center gap-2 font-bold"><MoreHorizontal className="h-4 w-4 text-ms-muted" />More for this job</summary>
+              <div className="mt-3 space-y-2">
+                <p className="text-sm font-semibold">Cancel this job</p>
                 <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why (e.g. customer will install themselves)" />
                 <Button size="sm" variant="ghost" disabled={busy || !reason.trim()} onClick={() => rpc('os_install_cancel', { p_inst: j.id, p_reason: reason }, 'Job cancelled.')}>Cancel job</Button>
               </div>
-            </Card>
+            </details>
           )}
         </div>
       </div>

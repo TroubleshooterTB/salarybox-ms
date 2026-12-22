@@ -5,7 +5,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Table } from '@ms/ui/components';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps, Table } from '@ms/ui/components';
+import { ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, rpcError, when } from '@/lib/sales';
 import { uploadAttachment } from '@/lib/files';
@@ -72,10 +73,34 @@ export default function DispatchOrderPage() {
           <Link href={`/orders/${o.order_id}`}><Button size="sm" variant="ghost">Order page</Button></Link>
           {boxes.length > 0 && <Link href={`/dispatch/${o.order_id}/labels`}><Button size="sm" variant="ghost">Print box labels</Button></Link>}</div>} />
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+      {(() => {
+        const made = ['ready', 'dispatched', 'delivered'].includes(o.status);
+        const booked = ships.length > 0;
+        const left = o.status === 'dispatched' || o.status === 'delivered' || ships.some((x) => x.status !== 'booked');
+        const at = o.status === 'delivered' ? 6 : !made ? 0 : boxes.length === 0 ? 1 : !o.gate.ok && !booked ? 2 : unshipped > 0 && !booked ? 3 : !left ? 4 : 5;
+        const next = [
+          `Still being made: ${count(o.open_cards, 'job card', 'job cards')} left.`,
+          'Press "Make boxes from the packing list", check the boxes, then print the labels.',
+          `Waiting for: ${o.gate.reasons.join(', ').toLowerCase() || 'the checks on the right'}. Accounts issues the invoice and the salesperson collects the balance.`,
+          'Everything is in order. Book the vehicle below.',
+          'Scan each box as it goes on the vehicle, then press "All loaded, vehicle leaves".',
+          'When it arrives, write who received it and take their signature.',
+          'Delivered. Nothing more to do here.',
+        ][at];
+        return (
+          <div className="mb-6 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            <Steps steps={['Made and checked', 'Packed', 'Invoice and payment', 'Vehicle booked', 'On the way', 'Delivered']} current={at} />
+            <div className="mt-4 flex items-center gap-3 rounded-[12px] bg-ms-accent-soft px-4 py-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent text-white"><ArrowRight className="h-4 w-4" /></span>
+              <div className="text-sm"><span className="font-bold text-ms-accent">Next step: </span><span className="font-semibold text-ms-ink">{next}</span></div>
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="grid gap-6">
-          <Card title={`Boxes (${boxes.length})`} actions={canPack && (
+          <Card className={o.can_dispatch && o.gate.ok && unshipped > 0 && ships.length === 0 ? 'order-last' : ''} title={`Boxes (${boxes.length})`} actions={canPack && (
             <Button size="sm" variant={boxes.length ? 'ghost' : 'primary'} disabled={busy}
               onClick={() => { if (!boxes.length || confirm('Start the boxes again from the packing list? Printed labels will no longer match.')) run('os_order_pack', { p_order: o.order_id }, 'Boxes made from the packing list.'); }}>
               {boxes.length ? 'Start again from the list' : 'Make boxes from the packing list'}</Button>)}>
@@ -98,7 +123,9 @@ export default function DispatchOrderPage() {
               </Table>
             )}
             {canPack && (
-              <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-[2fr_repeat(4,1fr)_auto] md:items-end">
+              <details className="mt-4 group">
+              <summary className="cursor-pointer text-sm font-semibold text-ms-accent">+ Add a box by hand</summary>
+              <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-[2fr_repeat(4,1fr)_auto] md:items-end">
                 <Field label="Add a box"><Input value={newBox.label} placeholder="e.g. Hardware kit" onChange={(e) => setNewBox({ ...newBox, label: e.target.value })} /></Field>
                 <Field label="L cm"><Input inputMode="decimal" value={newBox.l} onChange={(e) => setNewBox({ ...newBox, l: e.target.value })} /></Field>
                 <Field label="W cm"><Input inputMode="decimal" value={newBox.w} onChange={(e) => setNewBox({ ...newBox, w: e.target.value })} /></Field>
@@ -109,6 +136,7 @@ export default function DispatchOrderPage() {
                     setNewBox({ label: '', l: '', w: '', h: '', kg: '' });
                 }}>Add</Button>
               </div>
+              </details>
             )}
           </Card>
 
