@@ -198,6 +198,8 @@ QUOTE_TYPE = {'Selection Quotation': 'selection', 'Primary Quotation': 'primary'
               'Quotation For Approval': 'for_approval', 'Final Approved Quotation': 'final_approved'}
 QUOTE_STATE = {'draft': 'draft', 'sent': 'sent', 'sale': 'confirmed', 'cancel': 'cancelled'}
 CONTACT_KIND = {'Architect': 'architect', 'Interior Designer': 'interior_designer', 'Franchise Partner': 'partner'}
+COLLAB_KINDS = ('architect', 'interior_designer', 'pmc', 'builder', 'purchase_manager', 'developer')
+TEMPERATURE = {'3': 'hot', '2': 'warm', '1': 'cold'}   # Odoo priority stars
 ARCHIVE_COMPANIES = ('APARNA', 'WOLF INDORE')
 
 
@@ -296,7 +298,9 @@ def main():
     partners = db.rows("""
         select p.id, p.parent_id, p.company_id, p.name, p.is_company, p.function, p.email, p.phone, p.street,
                p.street2, p.city, p.zip, p.vat, p.active, s.name as state, c.code as country,
-               p.x_studio_client_type as client_type, p.x_studio_lead_source as lead_source, p.create_date
+               p.x_studio_client_type as client_type, p.x_studio_lead_source as lead_source, p.create_date,
+               coalesce(p.x_studio_principal_architectid_name, p.x_studio_associate_architectid, p.x_studio_architectid_1) as collab,
+               p.x_studio_site_supervisor_name as sup_name, p.x_studio_site_supervisors_number as sup_phone
         from res_partner p
         left join res_country_state s on s.id = p.state_id
         left join res_country c on c.id = p.country_id
@@ -310,6 +314,8 @@ def main():
         kind = CONTACT_KIND.get(p['client_type'] or '', 'customer')
         row = dict(id=sid('res.partner', i), kind=kind, is_company=bool(p['is_company']),
                    parent_id=sid('res.partner', p['parent_id']) if p['parent_id'] in known else None,
+                   collaborator_id=sid('res.partner', p['collab']) if p['collab'] in known and p['collab'] != i else None,
+                   site_supervisor=None if a.mask else (clean(' · '.join(x for x in (p['sup_name'], p['sup_phone']) if x)) or None),
                    city=clean(p['city']), state=clean(p['state']),
                    country='India' if (p['country'] or 'IN') == 'IN' else p['country'],
                    client_type=clean(p['client_type']), scope=scope_of(p['company_id']),
@@ -328,8 +334,20 @@ def main():
                        email=clean(p['email']), street=clean(', '.join(x for x in (p['street'], p['street2']) if x)),
                        pincode=clean(p['zip']), gstin=clean(p['vat']), lead_source=clean(p['lead_source']))
         contacts.append(row)
-    # parents first, so the parent link always points at a row that is already loaded
-    contacts.sort(key=lambda r: (r['parent_id'] is not None, r['legacy_odoo_id']))
+    # Everyone named as an architect / designer somewhere becomes a collaborator (if Odoo had no client type)
+    collab_src = {p['collab'] for p in partners if p['collab']}
+    collab_src |= {r['res_partner_id'] for r in db.rows('select res_partner_id from x_crm_lead_res_partner_rel')}
+    collab_src |= {r['c'] for r in db.rows('select x_studio_architects_contact as c from sale_order where x_studio_architects_contact is not null')}
+    for r in contacts:
+        if r['legacy_odoo_id'] in collab_src and r['kind'] == 'customer':
+            r['kind'] = 'architect'
+    counts['contacts.collaborators'] = sum(r['kind'] in COLLAB_KINDS for r in contacts)
+    # parents and collaborators first, so every link points at a row that is already loaded
+    by_sid = {r['id']: r for r in contacts}
+    def depth(r, seen=()):
+        refs = [x for x in (r['parent_id'], r['collaborator_id']) if x and x in by_sid and x not in seen]
+        return 0 if not refs else 1 + max(depth(by_sid[x], seen + (r['id'],)) for x in refs)
+    contacts.sort(key=lambda r: (depth(r), r['legacy_odoo_id']))
     data['contacts'] = contacts
     counts['contacts'] = len(contacts)
     print(f'contacts: {len(contacts)}')
@@ -341,7 +359,8 @@ def main():
     # 4. Leads -------------------------------------------------------------------------------------------------------
     leads_src = db.rows("""
         select l.id, l.name, l.partner_id, l.user_id, l.company_id, l.type, l.active, l.city, l.expected_revenue,
-               l.probability, l.date_deadline, l.date_closed, l.create_date,
+               l.probability, l.date_deadline, l.date_closed, l.create_date, l.priority,
+               (select min(x.res_partner_id) from x_crm_lead_res_partner_rel x where x.crm_lead_id = l.id) as collab,
                st.name as stage, src.name as source, lr.name as lost_reason
         from crm_lead l
         left join crm_stage st on st.id = l.stage_id
@@ -357,10 +376,14 @@ def main():
             legacy_owner_name=users.get(l['user_id']), source=clean(l['source']), stage=clean(tr(l['stage'])),
             kind='opportunity' if l['type'] == 'opportunity' else 'lead', city=clean(l['city']),
             expected_value=l['expected_revenue'], probability=l['probability'], lost_reason=clean(tr(l['lost_reason'])),
+            confidence_pct=int(round(l['probability'])) if l['probability'] is not None and l['active'] and not l['date_closed'] else None,
+            temperature=TEMPERATURE.get(str(l['priority'] or '')),
+            architect_contact_id=sid('res.partner', l['collab']) if l['collab'] in known else None,
             deadline=l['date_deadline'], closed_at=l['date_closed'], archived=not l['active'],
             scope=scope_of(l['company_id']), legacy_odoo_id=l['id'], created_at=l['create_date']))
     data['leads'] = leads
     counts['leads'] = len(leads)
+    counts['leads.with_collaborator'] = sum(1 for l in leads if l['architect_contact_id'])
     lead_ids = {l['legacy_odoo_id'] for l in leads}
 
     # 5. Quotes, lines, material sets ---------------------------------------------------------------------------------
@@ -368,7 +391,7 @@ def main():
         select o.id, o.name, o.partner_id, o.user_id, o.company_id, o.opportunity_id, o.state, o.date_order,
                o.validity_date, o.amount_untaxed, o.amount_total, o.x_studio_discount_ as disc,
                o.x_total_mrp_qty_amount as total_mrp, o.x_studio_quotation_stage as stage, o.client_order_ref,
-               o.create_date
+               o.create_date, o.x_studio_architects_contact as collab
         from sale_order o order by o.id""")
     quotes = []
     for o in so:
@@ -381,6 +404,7 @@ def main():
             valid_until=o['validity_date'], total_mrp=o['total_mrp'], discount_pct=o['disc'],
             amount_untaxed=o['amount_untaxed'], amount_total=o['amount_total'],
             customer_ref=None if a.mask else clean(o['client_order_ref']),
+            collaborator_id=sid('res.partner', o['collab']) if o['collab'] in known else None,
             scope=scope_of(o['company_id']), legacy_odoo_id=o['id'], created_at=o['create_date']))
     data['quotes'] = quotes
     counts['quotes'] = len(quotes)

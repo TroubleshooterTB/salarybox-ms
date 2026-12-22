@@ -153,3 +153,27 @@ Good screens to compare before and after: Accounts → Accounts day (new), Purch
 Partners → Casa Decor (orders and statement first, settings folded), After-sales → a ticket.
 
 Anything that feels wrong, too hidden or still too busy: **Report a problem** on that screen, or tell me in chat.
+
+## Part H — round 4: what the sales team asked for (about 40 minutes)
+
+Use "Try as" to switch people. Steps 1–7 are done as a **Field Sales** person, step 8 as the **Sales Head**, step 9 as the **GM**.
+
+1. **New enquiry:** tap "Who is this?" (Mr./Mrs. or Architect, ID, PMC, Builder). Search "Brought by" and pick an architect,
+   or add a new one from the search box. Set how sure you are (for example 50%) and the closing month. Save.
+2. **Enquiry page:** the right side shows **Your forecast** and **Brought by**. Change the forecast once.
+3. **Team discussion:** write `@` and pick the Sales Head. Ask something. As the Sales Head, check that it shows on
+   My day ("Discussions you were tagged in") and that you can open the enquiry.
+4. **Ask for help** on the same enquiry: choose the Sales Head and "Price or discount". As the Sales Head, answer it
+   from **Sales → Help and team**. As the salesperson, see the answer on the enquiry and the Sales day.
+5. **WhatsApp:** on the enquiry, tap WhatsApp. Pick "Follow-up", change a word, then tap Open WhatsApp. Your own WhatsApp
+   opens with the message ready, and the enquiry's activity shows "Sent on WhatsApp".
+6. **Pipeline:** each card shows "% sure", the closing month and the collaborator. The boxes at the top show the forecast
+   and what is closing this month. Try the filter "Closing this month".
+7. **Quote with pictures:** open a quote and tap "+ Picture" on a line to add a photo, render or drawing. Save, then Print.
+   The line shows the picture, and every material-selection page shows it large above the swatches.
+8. **Collaborators (Sales → Collaborators):** open one, log a meeting, and see the next meeting date move. Check the
+   "Clients they brought" list. Architect and partner screens say "Collaboration", never fee or commission.
+9. **My incentive (Sales day):** set a target for a salesperson in Reports → Sales targets. As that person, the card shows
+   what has been earned, what was collected, and how much more to collect for the next slab.
+
+The plan for the live sales pilot is in `docs/sales-pilot-launch.md`.
