@@ -1,0 +1,59 @@
+# Load the sample data (supabase/staging/sample_data.sql) into the STAGING database only.
+# Runs when .github/triggers/staging-sample-data changes on the dev branch. The script runs once:
+# a second run finds the sample customers and stops without changing anything.
+# Same hard guards as the migration workflow: never the live SalaryBox project.
+name: Staging · load sample data
+
+on:
+  push:
+    branches: [claude/quirky-ritchie-p9jjrc]
+    paths: ['.github/triggers/staging-sample-data']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-migrate
+  cancel-in-progress: false
+
+jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
+      STAGING_PROJECT_REF: ${{ vars.STAGING_PROJECT_REF }}
+      # Live SalaryBox project. Never a valid target for this workflow.
+      LIVE_PROJECT_REFS: gxekdcwwzebvtxdlddkb
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Safety guard (staging only)
+        id: ready
+        run: |
+          set -e
+          # Ignore stray spaces or line breaks pasted into the variable.
+          STAGING_PROJECT_REF="$(printf '%s' "$STAGING_PROJECT_REF" | tr -d '[:space:]')"
+          # Show which project the connection string points at (user and host only, never the password).
+          DB_USER="$(printf '%s' "$STAGING_DB_URL" | sed -E 's#^[a-z]+://([^:@/]*).*#\1#')"
+          DB_HOST="$(printf '%s' "$STAGING_DB_URL" | sed -E 's#^.*@([^/:?]*).*#\1#')"
+          echo "Variable STAGING_PROJECT_REF: '$STAGING_PROJECT_REF' (${#STAGING_PROJECT_REF} characters)"
+          echo "Connection string user: '$DB_USER'  host: '$DB_HOST'"
+          if [ -z "$STAGING_DB_URL" ] || [ -z "$STAGING_PROJECT_REF" ]; then
+            echo "::notice::Staging is not connected yet (secret STAGING_DB_URL and variable STAGING_PROJECT_REF), so nothing was applied."
+            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          for ref in $LIVE_PROJECT_REFS; do
+            if [ "$STAGING_PROJECT_REF" = "$ref" ] || printf '%s' "$STAGING_DB_URL" | grep -q "$ref"; then
+              echo "::error::Refusing to run: target is the LIVE project ($ref)"; exit 1
+            fi
+          done
+          if ! printf '%s' "$STAGING_DB_URL" | grep -q "$STAGING_PROJECT_REF"; then
+            echo "::error::STAGING_DB_URL does not point at STAGING_PROJECT_REF"; exit 1
+          fi
+          echo "Target confirmed: staging project $STAGING_PROJECT_REF"
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - name: Load sample data
+        if: steps.ready.outputs.go == 'true'
+        run: psql "$STAGING_DB_URL" -v ON_ERROR_STOP=1 -f supabase/staging/sample_data.sql
