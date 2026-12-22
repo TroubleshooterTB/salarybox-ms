@@ -18,6 +18,14 @@ Follow `docs/staging-setup.md` section 4 (a second Vercel project, root folder `
 
 Redeploy after saving. Never put the live project's keys here, and never add `OS_TRY_AS` to the live project.
 
+Notes from setting it up:
+- The Root Directory picker on the import screen only lists folders on `main`, where `apps/os` does not exist yet. Leave it as
+  `./`, create the project, then type `apps/os` in **Settings → Build and Deployment → Root Directory**.
+- The Production Branch can be set only after the branch has one deployment in the project: after a new commit on
+  `claude/quirky-ritchie-p9jjrc` Vercel builds it as a preview; then set the branch and redeploy.
+- Keys: staging Supabase → Project Settings → API Keys. Either the legacy pair (anon public + service_role) or the new pair
+  (publishable + secret); use both from the same tab.
+
 ### A2. Your own Super Admin sign-in on staging
 1. Staging Supabase → **Authentication → Users → Add user → Create new user**. Your email and a new password; tick **Auto Confirm User**.
 2. Staging Supabase → **SQL Editor → New query**. Paste the **one** query below, change the email and name on the first line, **Run**.
