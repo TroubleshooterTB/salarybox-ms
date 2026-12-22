@@ -73,12 +73,12 @@ export default function StudioShell({ children }: { children: React.ReactNode })
       <div className="ms-os min-h-screen bg-ms-bg font-ms text-ms-ink" data-theme={theme}>
         <TrainingBanner />
         <div className="flex min-h-screen">
-          <aside className={`${menuOpen ? 'fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col bg-ms-side text-ms-side-ink md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 print:hidden`}>
+          <aside className={`${menuOpen ? 'fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col border-r border-ms-line bg-ms-side text-ms-side-ink md:sticky md:top-0 md:flex md:h-screen md:w-[264px] md:shrink-0 print:hidden`}>
             <AppSidebar access={access} theme={theme} toggleTheme={toggleTheme} onClose={() => setMenuOpen(false)} />
           </aside>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between border-b border-ms-line px-4 py-3 md:hidden">
-              <button onClick={() => setMenuOpen(true)} className="text-sm font-semibold">☰ Menu</button>
+              <button onClick={() => setMenuOpen(true)} className="flex items-center gap-1.5 rounded-full border border-ms-line bg-ms-surface px-3 py-1.5 text-sm font-semibold shadow-ms">☰ Menu</button>
               <span className="text-sm font-extrabold">Admin Studio</span>
             </div>
             <main className="mx-auto max-w-6xl px-4 pb-20 pt-6 md:px-8 md:pb-20 md:pt-8">{body}</main>

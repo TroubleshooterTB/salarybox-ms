@@ -8,6 +8,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
+import { Steps } from '@ms/ui/components';
+import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { type Attachment, openAttachment } from '@/lib/files';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
@@ -135,6 +137,7 @@ export default function OrderPage() {
           {o.bom_status && o.bom_status !== 'none' && access.can('production', 'view') && <Link href={`/production/orders/${o.id}`}><Button variant="ghost">Materials and making steps</Button></Link>}
           {o.quote_id && <Link href={`/sales/quotes/${o.quote_id}`}><Button variant="ghost">Quote {o.quote_ref}</Button></Link>}
         </div>} />
+      {live && <Journey o={o} gate={gate} />}
       <div className="mb-3"><MoForOrders orderIds={[o.id]} label="In the factory as" /></div>
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       {info && <div className="mb-3"><Notice tone="ok">{info}</Notice></div>}
@@ -148,9 +151,9 @@ export default function OrderPage() {
               canOpenDesign={access.can('design', 'view')} onChanged={load} />
           )}
 
-          {live && gate && (
+          {live && gate && (() => { const first = [gate.advance.ok, gate.po.ok, gate.materials.ok, gate.site.ok].findIndex((x: boolean) => !x) + 1 || undefined; return (
             <Fold folded={!booked} title={`Start-up checks${gate.all_ok ? ' · all done' : ` · ${gate.open} open`} (advance, customer's purchase order, materials, site)`}>
-              <Check n={1} title="Advance" ok={gate.advance.ok}
+              <Check first={first} n={1} title="Advance" ok={gate.advance.ok}
                 status={gate.advance.ok ? `Received ${money(gate.advance.verified)} of ${money(gate.advance.due)} due`
                   : `${money(gate.advance.verified)} verified of ${money(gate.advance.due)} due${gate.advance.pending ? ` · ${money(gate.advance.pending)} waiting for Accounts` : ''}`}>
                 <PaymentList rows={payments} files={files} approver={payApprover} busy={busy}
@@ -163,7 +166,7 @@ export default function OrderPage() {
                 )}
               </Check>
 
-              <Check n={2} title="Client PO or signed quote" ok={gate.po.ok}
+              <Check first={first} n={2} title="Client PO or signed quote" ok={gate.po.ok}
                 status={`${PO_STATUS[o.po_status]}${o.po_kind ? ` · ${o.po_kind === 'client_po' ? `PO ${o.po_ref || ''}` : 'signed quote'}` : ''}`}>
                 {o.po_attachment_id && <div className="mb-2 flex items-center gap-3">{open(o.po_attachment_id)}
                   {o.po_note && <span className="text-xs text-ms-muted">“{o.po_note}”</span>}</div>}
@@ -179,7 +182,7 @@ export default function OrderPage() {
                 )}
               </Check>
 
-              <Check n={3} title="Materials approved by the customer" ok={gate.materials.ok}
+              <Check first={first} n={3} title="Materials approved by the customer" ok={gate.materials.ok}
                 status={o.materials_status === 'approved'
                   ? `Approved ${when(o.materials_approved_at)} · ${MAT_METHOD[o.materials_method || ''] || ''}`
                   : gate.materials.gaps.length ? `${gate.materials.gaps.length} item(s) still need a finish choice for every piece` : 'Finish choices complete · customer approval not recorded yet'}>
@@ -199,14 +202,14 @@ export default function OrderPage() {
                 )}
               </Check>
 
-              <Check n={4} title="Site details" ok={gate.site.ok}
+              <Check first={first} n={4} title="Site details" ok={gate.site.ok}
                 status={gate.site.ok ? 'All captured' : `Missing: ${gate.site.missing.join(', ')}`}>
                 <SiteForm key={`site${tick}`} order={o} busy={busy}
                   editable={(booked && salesSide) || (!booked && access.can('sales.orders', 'edit'))}
                   onSave={(p) => rpc('os_order_set_site', { p_order: o.id, p }, 'Site details saved.')} />
               </Check>
             </Fold>
-          )}
+          ); })()}
 
           <Card title={`Items (${lines.filter((l) => l.line_kind === 'product').length})`}>
             <div className="overflow-x-auto">
@@ -265,14 +268,17 @@ export default function OrderPage() {
           {live && !['booked', 'cancelled'].includes(o.status) && (
             <OrderCustomerPanel orderId={o.id} status={o.status} number={o.number} contactName={o.contact_name}
               phone={o.phone_visible ? o.site_contact_phone : null} />)}
-          {live && <OrderExportPanel orderId={o.id} />}
-          {o.status !== 'cancelled' && <OrderArchitectPanel orderId={o.id} />}
-          {live && salesSide && !['delivered', 'closed', 'cancelled'].includes(o.status) && (
-            <ApprovalLinkPanel orderId={o.id} customer={o.contact_name} phone={o.phone_visible ? o.site_contact_phone : null} approved={o.materials_status === 'approved'} />)}
           {(o.imported || ['dispatched', 'delivered', 'closed'].includes(o.status)) && o.status !== 'cancelled' && <OrderServicePanel orderId={o.id} />}
-          {live && <OrderPlanPanel orderId={o.id} />}
-          {o.bom_status === 'locked' && <OrderRealCost orderId={o.id} />}
           <Card title="Money">
+            {!o.imported && o.amount_total > 0 && (
+              <div className="mb-3">
+                <div className="flex items-baseline justify-between text-xs text-ms-muted"><span>Paid</span>
+                  <span className="font-bold text-ms-ink">{Math.round((o.paid_verified / o.amount_total) * 100)}%</span></div>
+                <div className="mt-1 h-2 overflow-hidden rounded-full bg-ms-surface-2">
+                  <div className="h-full rounded-full bg-ms-ok" style={{ width: `${Math.min(100, (o.paid_verified / o.amount_total) * 100)}%` }} />
+                </div>
+              </div>
+            )}
             <dl className="space-y-1.5 text-sm">
               <Row k="Order value" v={<span className="font-bold">{money(o.amount_total)}</span>} />
               <Row k="GST" v={o.price_includes_gst ? 'Included' : 'Extra'} />
@@ -314,6 +320,20 @@ export default function OrderPage() {
 
           <Attachments entityType="order" entityId={o.id} canAdd={live && (salesSide || verifier)} canRemove={payApprover} title="Files on this order" />
 
+          <details className="group rounded-ms border border-ms-line/70 bg-ms-surface shadow-ms">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-[15px] font-bold">
+              <MoreHorizontal className="h-4 w-4 text-ms-muted" /> More for this order
+                          </summary>
+            <div className="space-y-4 px-3 pb-3">
+              {live && <OrderPlanPanel orderId={o.id} />}
+              {live && salesSide && !['delivered', 'closed', 'cancelled'].includes(o.status) && (
+                <ApprovalLinkPanel orderId={o.id} customer={o.contact_name} phone={o.phone_visible ? o.site_contact_phone : null} approved={o.materials_status === 'approved'} />)}
+              {o.status !== 'cancelled' && <OrderArchitectPanel orderId={o.id} />}
+              {live && <OrderExportPanel orderId={o.id} />}
+              {o.bom_status === 'locked' && <OrderRealCost orderId={o.id} />}
+            </div>
+          </details>
+
           {topExec && live && !['dispatched', 'delivered', 'closed'].includes(o.status) && (
             <Card title="Cancel order">
               <p className="mb-2 text-xs text-ms-muted">Confirmed orders are non-cancellable. Only the GM or MD can make an exception. Refunds are handled by Accounts.</p>
@@ -343,18 +363,50 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="flex justify-between gap-3"><dt className="text-ms-muted">{k}</dt><dd className="text-right">{v}</dd></div>;
 }
 
-function Check({ n, title, ok, status, children }: { n: number; title: string; ok: boolean; status: string; children: React.ReactNode }) {
+function Check({ n, title, ok, status, children, first }: { n: number; title: string; ok: boolean; status: string; children: React.ReactNode; first?: number }) {
   return (
-    <section className={`rounded-ms border bg-ms-surface ${ok ? 'border-ms-ok' : 'border-ms-line'}`}>
-      <header className="flex items-start gap-3 border-b border-ms-line px-4 py-3">
-        <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${ok ? 'bg-ms-ok text-white' : 'border border-ms-line text-ms-muted'}`}>{ok ? '✓' : n}</span>
-        <div className="min-w-0">
-          <h2 className="text-sm font-bold">{title}</h2>
+    <details open={!ok && (first === undefined || first === n)} className={`group rounded-ms border bg-ms-surface shadow-ms ${ok ? 'border-ms-ok/30' : 'border-ms-line/70'}`}>
+      <summary className="flex cursor-pointer list-none items-start gap-3 px-5 py-4">
+        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${ok ? 'bg-ms-ok text-white' : 'bg-ms-accent-soft text-ms-accent'}`}>{ok ? '✓' : n}</span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-bold">{title}</h2>
           <p className={`text-xs ${ok ? 'text-ms-ok' : 'text-ms-muted'}`}>{status}</p>
         </div>
-      </header>
-      <div className="p-4">{children}</div>
-    </section>
+        <span className="text-xs font-semibold text-ms-muted group-open:hidden">{ok ? 'Done · show' : 'Show'}</span>
+      </summary>
+      <div className="border-t border-ms-line/70 px-5 py-4">{children}</div>
+    </details>
+  );
+}
+
+const JOURNEY = ['Booked', 'Start-up checks', 'Design', 'Making', 'Ready', 'On the way', 'Delivered', 'Installed'];
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function Journey({ o, gate }: { o: any; gate: any }) {
+  const st: string = o.status;
+  const at = st === 'booked' ? 1 : st === 'in_design' ? 2 : st === 'in_production' ? 3 : st === 'ready' ? 4
+    : st === 'dispatched' ? 5 : st === 'delivered' ? (o.installation_needed ? 7 : 8) : 8;
+  let next = '';
+  if (st === 'booked' && gate) {
+    if (!gate.advance.ok) next = gate.advance.pending ? 'Accounts to verify the advance payment' : 'Record the advance payment from the customer';
+    else if (!gate.po.ok) next = o.po_status === 'submitted' ? "Admin or Accounts to check the customer's PO or signed quote" : "Upload the customer's PO or signed quote";
+    else if (!gate.materials.ok) next = gate.materials.gaps.length ? 'Choose a finish for every piece on the quote' : "Record the customer's approval of the materials";
+    else if (!gate.site.ok) next = 'Fill in the site details';
+    else next = 'Operations to release the order to design and production';
+  } else if (st === 'in_design') next = 'Design team is preparing the drawings for approval';
+  else if (st === 'in_production') next = 'Being made in the factory';
+  else if (st === 'ready') next = o.balance_due > 1 ? 'Collect the balance, then pack and ship' : 'Pack, raise the invoice and ship';
+  else if (st === 'dispatched') next = 'On the way to the customer';
+  else if (st === 'delivered') next = o.installation_needed ? 'Installation by the team, then customer sign-off' : 'Delivered. Share the customer link for the warranty card';
+  return (
+    <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+      <Steps steps={JOURNEY} current={Math.min(at, JOURNEY.length)} />
+      {next && (
+        <div className="mt-4 flex items-center gap-3 rounded-[12px] bg-ms-accent-soft px-4 py-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent text-white"><ArrowRight className="h-4 w-4" /></span>
+          <div className="text-sm"><span className="font-bold text-ms-accent">Next step: </span><span className="font-semibold text-ms-ink">{next}</span></div>
+        </div>
+      )}
+    </div>
   );
 }
 

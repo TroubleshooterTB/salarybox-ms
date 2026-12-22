@@ -9,6 +9,8 @@ import { supabase } from '@/lib/supabase';
 import type { OsAccess } from '@/lib/os';
 import { AREAS, MY_PAGES, NEW_ACTIONS, currentArea, isActive, type MenuPage } from '@/lib/menu';
 import { trainingUrl } from '@/components/os/HelpBar';
+import { AREA_ICON, PAGE_ICON } from '@/lib/menuIcons';
+import { ChevronDown, ChevronRight, LogOut, Moon, Plus, Search, Sun, X, CalendarDays } from 'lucide-react';
 
 export interface MyMenu { features: string[]; role_code: string | null; role_name: string | null; user_type: string | null; super_admin: boolean }
 let cached: { uid: string; menu: MyMenu } | null = null;
@@ -71,10 +73,11 @@ export default function AppSidebar({ access, theme, toggleTheme, onClose }:
 
   const link = (p: MenuPage, indent = false) => {
     const active = isActive(pathname, p);
+    const Icon = !indent ? PAGE_ICON[p.href] : undefined;
     return (
       <Link key={p.href + p.label} href={p.href} onClick={onClose}
-        className={`flex items-center gap-2 rounded-ms py-1.5 pr-3 text-[13px] font-semibold transition ${indent ? 'pl-6' : 'pl-3'} ${active ? 'bg-white/10 text-white' : 'text-ms-side-muted hover:text-white'}`}>
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-ms-side-active' : 'bg-transparent'}`} />
+        className={`flex items-center gap-2.5 rounded-[10px] py-2 pr-3 text-[13px] font-semibold transition ${indent ? 'ml-[22px] border-l border-ms-line pl-4' : 'pl-3'} ${active ? 'bg-ms-accent-soft text-ms-accent' : 'text-ms-side-muted hover:bg-ms-surface-2 hover:text-ms-side-ink'}`}>
+        {Icon && <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />}
         <span className="truncate">{p.label}</span>
       </Link>
     );
@@ -82,24 +85,32 @@ export default function AppSidebar({ access, theme, toggleTheme, onClose }:
 
   return (
     <>
-      <div className="flex items-center justify-between px-5 pb-3 pt-5">
-        <Link href="/home" onClick={onClose} className="text-[15px] font-extrabold tracking-tight">Minimal Stroke OS</Link>
-        <button className="text-ms-side-muted md:hidden" onClick={onClose} aria-label="Close menu">✕</button>
+      <div className="flex items-center justify-between px-5 pb-4 pt-6">
+        <Link href="/home" onClick={onClose} className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-ms-accent text-sm font-extrabold text-white shadow-ms">MS</span>
+          <span className="leading-tight">
+            <span className="block text-[15px] font-extrabold tracking-tight text-ms-side-ink">Minimal Stroke</span>
+            <span className="block text-[11px] font-semibold text-ms-side-muted">Operating system</span>
+          </span>
+        </Link>
+        <button className="text-ms-side-muted md:hidden" onClick={onClose} aria-label="Close menu"><X className="h-5 w-5" /></button>
       </div>
-      <div className="space-y-2 px-3 pb-3">
-        <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) { router.push(`/search?q=${encodeURIComponent(q.trim())}`); onClose(); } }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customer, order, quote…"
-            className="w-full rounded-ms border border-white/10 bg-white/5 px-3 py-1.5 text-[13px] text-white placeholder:text-ms-side-muted focus:border-white/30 focus:outline-none" />
+      <div className="space-y-2 px-4 pb-3">
+        <form className="relative" onSubmit={(e) => { e.preventDefault(); if (q.trim()) { router.push(`/search?q=${encodeURIComponent(q.trim())}`); onClose(); } }}>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ms-side-muted" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search anything…"
+            className="w-full rounded-full border border-ms-line bg-ms-surface-2 py-2 pl-9 pr-3 text-[13px] text-ms-side-ink placeholder:text-ms-side-muted focus:border-ms-accent focus:outline-none focus:ring-4 focus:ring-ms-accent-soft" />
         </form>
         {news.length > 0 && (
           <div className="relative" ref={newRef}>
             <button onClick={() => setNewOpen((v) => !v)}
-              className="w-full rounded-ms bg-ms-side-active px-3 py-1.5 text-left text-[13px] font-bold text-white">+ New</button>
+              className="flex w-full items-center justify-center gap-1.5 rounded-full bg-ms-accent px-3 py-2 text-[13px] font-bold text-white shadow-ms transition hover:brightness-95">
+              <Plus className="h-4 w-4" strokeWidth={2.5} /> Create new</button>
             {newOpen && (
-              <div className="absolute left-0 right-0 z-50 mt-1 overflow-hidden rounded-ms border border-white/10 bg-[#1b1c20] shadow-xl">
+              <div className="absolute left-0 right-0 z-50 mt-2 overflow-hidden rounded-ms border border-ms-line bg-ms-surface py-1 shadow-ms-lg">
                 {news.map((n) => (
                   <Link key={n.href + n.label} href={n.href} onClick={() => { setNewOpen(false); onClose(); }}
-                    className="block px-3 py-2 text-[13px] font-semibold text-ms-side-ink hover:bg-white/10">{n.label}</Link>
+                    className="block px-4 py-2 text-[13px] font-semibold text-ms-ink hover:bg-ms-accent-soft hover:text-ms-accent">{n.label}</Link>
                 ))}
               </div>
             )}
@@ -108,29 +119,40 @@ export default function AppSidebar({ access, theme, toggleTheme, onClose }:
       </div>
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
         {menu?.user_type === 'staff' || menu?.super_admin || !menu ? MY_PAGES.map((p) => link(p)) : null}
-        {areas.length > 0 && <div className="px-3 pb-1 pt-4 text-[10px] font-bold uppercase tracking-widest text-ms-side-muted">Work areas</div>}
+        {areas.length > 0 && <div className="px-3 pb-1.5 pt-5 text-[10px] font-bold uppercase tracking-[0.14em] text-ms-side-muted">Work areas</div>}
         {areas.map((a) => {
           const isOpen = open[a.key] ?? a.key === here;
+          const Icon = AREA_ICON[a.key] || CalendarDays;
+          const mine = a.key === here;
           return (
             <div key={a.key}>
               <button onClick={() => toggle(a.key)}
-                className={`flex w-full items-center justify-between rounded-ms px-3 py-1.5 text-left text-[13px] font-bold transition ${a.key === here ? 'text-white' : 'text-ms-side-ink/80 hover:text-white'}`}>
-                <span>{a.label}</span>
-                <span className="text-[10px] text-ms-side-muted">{isOpen ? '▾' : '▸'}</span>
+                className={`flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] font-semibold transition ${mine ? 'text-ms-side-ink' : 'text-ms-side-muted hover:bg-ms-surface-2 hover:text-ms-side-ink'}`}>
+                <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] ${mine ? 'bg-ms-accent text-white' : 'bg-ms-surface-2 text-ms-side-muted'}`}><Icon className="h-4 w-4" /></span>
+                <span className="flex-1 truncate">{a.label}</span>
+                {isOpen ? <ChevronDown className="h-4 w-4 text-ms-side-muted" /> : <ChevronRight className="h-4 w-4 text-ms-side-muted" />}
               </button>
-              {isOpen && <div className="pb-1">{a.pages.map((p) => link(p, true))}</div>}
+              {isOpen && <div className="space-y-0.5 pb-2 pt-0.5">{a.pages.map((p) => link(p, true))}</div>}
             </div>
           );
         })}
       </nav>
-      <div className="space-y-1 border-t border-white/10 px-5 py-4 text-xs text-ms-side-muted">
-        <div className="truncate font-semibold text-ms-side-ink">{userProfile?.full_name || session?.user?.email}</div>
-        <div className="truncate">{menu?.role_name || (menu?.super_admin ? 'Super Admin' : '')}{menu?.super_admin && menu?.role_name ? ' · Super Admin' : ''}</div>
-        <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
-          <button onClick={toggleTheme} className="hover:text-white">{theme === 'light' ? 'Dark theme' : 'Light theme'}</button>
-          <Link href="/dashboard" className="hover:text-white">Attendance & leave</Link>
-          {trainingUrl && <a href={trainingUrl} className="hover:text-white">Practice copy</a>}
-          <button onClick={() => supabase.auth.signOut()} className="hover:text-white">Sign out</button>
+      <div className="border-t border-ms-line px-4 py-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ms-accent-soft text-sm font-bold text-ms-accent">
+            {(userProfile?.full_name || session?.user?.email || '?').trim().split(/\s+/).map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()}
+          </span>
+          <div className="min-w-0 flex-1 text-xs">
+            <div className="truncate font-bold text-ms-side-ink">{userProfile?.full_name || session?.user?.email}</div>
+            <div className="truncate text-ms-side-muted">{menu?.role_name || (menu?.super_admin ? 'Super Admin' : '')}{menu?.super_admin && menu?.role_name ? ' · Super Admin' : ''}</div>
+          </div>
+          <button onClick={toggleTheme} className="rounded-full p-1.5 text-ms-side-muted hover:bg-ms-surface-2 hover:text-ms-side-ink" aria-label="Switch theme">
+            {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}</button>
+          <button onClick={() => supabase.auth.signOut()} className="rounded-full p-1.5 text-ms-side-muted hover:bg-ms-surface-2 hover:text-ms-side-ink" aria-label="Sign out"><LogOut className="h-4 w-4" /></button>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-x-3 pl-12 text-[11px] font-semibold text-ms-side-muted">
+          <Link href="/dashboard" className="hover:text-ms-accent">Attendance & leave</Link>
+          {trainingUrl && <a href={trainingUrl} className="hover:text-ms-accent">Practice copy</a>}
         </div>
       </div>
     </>

@@ -66,12 +66,12 @@ export default function WorkspaceShell({ title, feature, nav, children }:
       <div className="ms-os min-h-screen bg-ms-bg font-ms text-ms-ink" data-theme={theme}>
         <TrainingBanner />
         <div className="flex min-h-screen">
-          <aside className={`${menuOpen ? 'fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col bg-ms-side text-ms-side-ink md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 print:hidden`}>
+          <aside className={`${menuOpen ? 'fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col border-r border-ms-line bg-ms-side text-ms-side-ink md:sticky md:top-0 md:flex md:h-screen md:w-[264px] md:shrink-0 print:hidden`}>
             <AppSidebar access={access} theme={theme} toggleTheme={toggleTheme} onClose={() => setMenuOpen(false)} />
           </aside>
           <div className="min-w-0 flex-1">
-            <div className="sticky top-0 z-30 flex items-center justify-between border-b border-ms-line bg-ms-bg px-4 py-3 md:hidden print:hidden">
-              <button onClick={() => setMenuOpen(true)} className="text-sm font-semibold">☰ Menu</button>
+            <div className="sticky top-0 z-30 flex items-center justify-between border-b border-ms-line bg-ms-bg/90 px-4 py-3 backdrop-blur md:hidden print:hidden">
+              <button onClick={() => setMenuOpen(true)} className="flex items-center gap-1.5 rounded-full border border-ms-line bg-ms-surface px-3 py-1.5 text-sm font-semibold shadow-ms">☰ Menu</button>
               <span className="text-sm font-extrabold">{title}</span>
             </div>
             <main className="mx-auto max-w-7xl px-4 pb-20 pt-5 md:px-8 md:pb-20 md:pt-8 print:max-w-none print:p-0">{body}</main>

@@ -1,43 +1,50 @@
 'use client';
 
 /*
- * Minimal Stroke OS components: direction A, "Studio mono".
+ * Minimal Stroke OS components: "Warm & premium".
  * Use inside an element with class "ms-os" (it provides the tokens from tokens.css).
  */
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
-type Variant = 'primary' | 'accent' | 'ghost' | 'danger';
+type Variant = 'primary' | 'accent' | 'ghost' | 'danger' | 'dark' | 'soft';
 export function Button({ variant = 'primary', size = 'md', className, ...rest }:
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' }) {
   return (
     <button
       {...rest}
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-ms font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed',
-        size === 'sm' ? 'h-8 px-3 text-xs' : 'h-9 px-4 text-sm',
-        variant === 'primary' && 'bg-ms-primary text-ms-on-primary hover:opacity-90',
-        variant === 'accent' && 'bg-ms-accent text-white hover:opacity-90',
+        'inline-flex items-center justify-center gap-1.5 rounded-full font-semibold transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed',
+        size === 'sm' ? 'h-8 px-3.5 text-xs' : 'h-10 px-5 text-sm',
+        (variant === 'primary' || variant === 'accent') && 'bg-ms-primary text-ms-on-primary shadow-sm hover:brightness-95',
+        variant === 'dark' && 'bg-ms-dark text-ms-bg hover:opacity-90',
+        variant === 'soft' && 'bg-ms-accent-soft text-ms-accent hover:brightness-95',
         variant === 'ghost' && 'border border-ms-line bg-ms-surface text-ms-ink hover:bg-ms-surface-2',
-        variant === 'danger' && 'border border-ms-bad text-ms-bad bg-ms-surface hover:bg-ms-surface-2',
+        variant === 'danger' && 'border border-ms-bad/40 text-ms-bad bg-ms-surface hover:bg-ms-bad-soft',
         className,
       )}
     />
   );
 }
 
-export function Card({ title, actions, children, className }:
-  { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({ title, subtitle, icon, actions, children, className }:
+  { title?: ReactNode; subtitle?: ReactNode; icon?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx('rounded-ms border border-ms-line bg-ms-surface', className)}>
+    <section className={cx('rounded-ms border border-ms-line/70 bg-ms-surface shadow-ms', className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-ms-line px-4 py-3">
-          <h2 className="text-sm font-bold text-ms-ink">{title}</h2>
+        <header className="flex items-center justify-between gap-3 px-5 pb-1 pt-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {icon && <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent-soft text-ms-accent [&>svg]:h-4 [&>svg]:w-4">{icon}</span>}
+            <div className="min-w-0">
+              <h2 className="truncate text-[15px] font-bold text-ms-ink">{title}</h2>
+              {subtitle && <p className="truncate text-xs text-ms-muted">{subtitle}</p>}
+            </div>
+          </div>
           <div className="flex items-center gap-2">{actions}</div>
         </header>
       )}
-      <div className="p-4">{children}</div>
+      <div className="px-5 pb-5 pt-3">{children}</div>
     </section>
   );
 }
@@ -47,11 +54,11 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   return (
     <span
       className={cx(
-        'inline-flex items-center rounded-ms px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap',
-        tone === 'neutral' && 'bg-ms-surface-2 text-ms-muted',
-        tone === 'ok' && 'bg-ms-surface-2 text-ms-ok',
-        tone === 'warn' && 'bg-ms-surface-2 text-ms-warn',
-        tone === 'bad' && 'bg-ms-surface-2 text-ms-bad',
+        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap',
+        tone === 'neutral' && 'bg-ms-surface-2 text-ms-muted ring-1 ring-inset ring-ms-line',
+        tone === 'ok' && 'bg-ms-ok-soft text-ms-ok',
+        tone === 'warn' && 'bg-ms-warn-soft text-ms-warn',
+        tone === 'bad' && 'bg-ms-bad-soft text-ms-bad',
         tone === 'accent' && 'bg-ms-accent-soft text-ms-accent',
       )}
     >
@@ -62,10 +69,10 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
 
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl font-extrabold tracking-tight text-ms-ink">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-ms-muted">{subtitle}</p>}
+        <h1 className="text-2xl font-extrabold tracking-tight text-ms-ink md:text-[28px]">{title}</h1>
+        {subtitle && <p className="mt-1.5 max-w-2xl text-sm text-ms-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>
@@ -84,7 +91,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 
 // Full width unless the caller gives its own width (cx only joins classes, it does not resolve conflicts)
 const widthCls = (c?: string) => (c && /(^|\s)(w-|min-w-|max-w-)/.test(c) ? '' : 'w-full');
-const inputCls = 'h-9 rounded-ms border border-ms-line bg-ms-surface px-3 text-sm text-ms-ink outline-none focus:border-ms-ink disabled:opacity-60';
+const inputCls = 'h-10 rounded-[10px] border border-ms-line bg-ms-surface px-3 text-sm text-ms-ink outline-none transition placeholder:text-ms-muted/70 focus:border-ms-accent focus:ring-4 focus:ring-ms-accent-soft disabled:opacity-60';
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...rest} className={cx(inputCls, widthCls(className), className)} />;
 }
@@ -114,14 +121,14 @@ export function Toggle({ checked, onChange, disabled, label }:
 
 export function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="-mx-1 overflow-x-auto">
       <table className="w-full border-collapse text-sm">
         <thead>
-          <tr className="border-b border-ms-line text-left text-[11px] uppercase tracking-wider text-ms-muted">
-            {head.map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-semibold">{h}</th>)}
+          <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-ms-muted">
+            {head.map((h, i) => <th key={i} className="whitespace-nowrap bg-ms-surface-2 px-3 py-2.5 font-semibold first:rounded-l-[10px] last:rounded-r-[10px]">{h}</th>)}
           </tr>
         </thead>
-        <tbody className="text-ms-ink [&>tr]:border-b [&>tr]:border-ms-line [&>tr:last-child]:border-0 [&_td]:px-3 [&_td]:py-2 [&_td]:align-middle">
+        <tbody className="text-ms-ink [&>tr]:border-b [&>tr]:border-ms-line/70 [&>tr:last-child]:border-0 [&>tr]:transition-colors hover:[&>tr]:bg-ms-surface-2/60 [&_td]:px-3 [&_td]:py-3 [&_td]:align-middle">
           {children}
         </tbody>
       </table>
@@ -133,9 +140,10 @@ export function Notice({ tone = 'neutral', children }: { tone?: Tone; children: 
   return (
     <div
       className={cx(
-        'rounded-ms border px-3 py-2 text-sm',
-        tone === 'bad' ? 'border-ms-bad text-ms-bad' : tone === 'ok' ? 'border-ms-ok text-ms-ok'
-          : tone === 'warn' ? 'border-ms-warn text-ms-warn' : 'border-ms-line text-ms-muted',
+        'mb-3 rounded-ms px-4 py-3 text-sm font-medium',
+        tone === 'bad' ? 'bg-ms-bad-soft text-ms-bad' : tone === 'ok' ? 'bg-ms-ok-soft text-ms-ok'
+          : tone === 'warn' ? 'bg-ms-warn-soft text-ms-warn' : tone === 'accent' ? 'bg-ms-accent-soft text-ms-accent'
+          : 'bg-ms-surface-2 text-ms-muted',
       )}
     >
       {children}
@@ -143,12 +151,55 @@ export function Notice({ tone = 'neutral', children }: { tone?: Tone; children: 
   );
 }
 
-export function Stat({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
+const toneBg: Record<Tone, string> = {
+  neutral: 'bg-ms-surface-2 text-ms-muted', ok: 'bg-ms-ok-soft text-ms-ok', warn: 'bg-ms-warn-soft text-ms-warn',
+  bad: 'bg-ms-bad-soft text-ms-bad', accent: 'bg-ms-accent-soft text-ms-accent',
+};
+
+export function Stat({ label, value, note, icon, tone = 'neutral' }:
+  { label: string; value: ReactNode; note?: ReactNode; icon?: ReactNode; tone?: Tone }) {
   return (
-    <div className="rounded-ms border border-ms-line bg-ms-surface p-4">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-ms-muted">{label}</div>
-      <div className="mt-1 text-2xl font-extrabold tracking-tight text-ms-ink">{value}</div>
-      {note && <div className="mt-1 text-xs text-ms-muted">{note}</div>}
+    <div className="rounded-ms border border-ms-line/70 bg-ms-surface p-5 shadow-ms">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-xs font-semibold text-ms-muted">{label}</div>
+        {icon && <span className={cx('flex h-8 w-8 items-center justify-center rounded-full [&>svg]:h-4 [&>svg]:w-4', toneBg[tone])}>{icon}</span>}
+      </div>
+      <div className="mt-2 text-[28px] font-extrabold leading-none tracking-tight text-ms-ink">{value}</div>
+      {note && <div className="mt-2 text-xs text-ms-muted">{note}</div>}
+    </div>
+  );
+}
+
+/** A row of steps (e.g. an order's journey). current = index of the step in progress; steps before it are done. */
+export function Steps({ steps, current }: { steps: string[]; current: number }) {
+  return (
+    <ol className="flex w-full items-start overflow-x-auto pb-1">
+      {steps.map((s, i) => {
+        const done = i < current, now = i === current;
+        return (
+          <li key={s} className="flex min-w-[84px] flex-1 flex-col items-center text-center">
+            <div className="flex w-full items-center">
+              <span className={cx('h-0.5 flex-1', i === 0 ? 'bg-transparent' : done || now ? 'bg-ms-accent' : 'bg-ms-line')} />
+              <span className={cx('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
+                done ? 'bg-ms-accent text-white' : now ? 'bg-ms-surface text-ms-accent ring-2 ring-ms-accent' : 'bg-ms-surface-2 text-ms-muted ring-1 ring-ms-line')}>
+                {done ? '✓' : i + 1}
+              </span>
+              <span className={cx('h-0.5 flex-1', i === steps.length - 1 ? 'bg-transparent' : done ? 'bg-ms-accent' : 'bg-ms-line')} />
+            </div>
+            <span className={cx('mt-1.5 px-1 text-[11px] leading-tight', now ? 'font-bold text-ms-ink' : done ? 'text-ms-ink' : 'text-ms-muted')}>{s}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function EmptyState({ icon, title, children }: { icon?: ReactNode; title: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-ms border border-dashed border-ms-line px-6 py-10 text-center">
+      {icon && <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-ms-accent-soft text-ms-accent [&>svg]:h-5 [&>svg]:w-5">{icon}</span>}
+      <div className="text-sm font-bold text-ms-ink">{title}</div>
+      {children && <div className="mt-1 max-w-sm text-xs text-ms-muted">{children}</div>}
     </div>
   );
 }
