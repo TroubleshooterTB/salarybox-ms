@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { IndianRupee, Plus, CalendarClock, Search, Loader2 } from 'lucide-react';
+import { staffOnly } from '@/lib/employeeFilters';
 
 export default function AdminLoans({ selectedBranch }: { selectedBranch: string }) {
   const [profiles, setProfiles] = useState<any[]>([]);
@@ -35,7 +36,7 @@ export default function AdminLoans({ selectedBranch }: { selectedBranch: string 
         query = query.eq('branch', selectedBranch);
       }
       const { data } = await query;
-      if (data) setProfiles(data);
+      if (data) setProfiles(await staffOnly(data));
 
       // Fetch Global Loan Summary
       const { data: allLoans } = await supabase.from('loans').select('user_id, type, loan_amount, remaining_balance').order('transaction_date', { ascending: false });

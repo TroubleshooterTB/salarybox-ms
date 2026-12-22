@@ -4,6 +4,7 @@ import { Clock, Search, Loader2, AlertTriangle, ShieldCheck, RefreshCw, Timer, C
 import AttendanceCalendar from '../dashboard/AttendanceCalendar';
 
 import { StorageImg, StorageLink } from '../../lib/storageUrl';
+import { staffOnly } from '@/lib/employeeFilters';
 interface PunchGroup {
   profile: any;
   punches: any[];
@@ -139,7 +140,7 @@ export default function AdminDailyAttendance({ selectedBranch }: { selectedBranc
                 console.error('Failed to load profiles:', error);
                 alert('Failed to load employee list: ' + error.message);
               }
-              if (data) setAllProfiles(data);
+              if (data) setAllProfiles(await staffOnly(data));
               setShowQuickAdd(true);
             }}
             className="flex items-center space-x-2 px-4 py-2.5 bg-emerald-600 text-white border border-emerald-700 rounded-xl font-bold text-sm hover:bg-emerald-700 transition shadow-lg shadow-emerald-500/20"

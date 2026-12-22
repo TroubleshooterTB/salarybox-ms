@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { Search, Loader2, Download, Edit2, X, Check } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { staffOnly } from '@/lib/employeeFilters';
 
 export default function AdminLeaveMatrix({ selectedBranch }: { selectedBranch: string }) {
   const [loading, setLoading] = useState(true);
@@ -18,7 +19,8 @@ export default function AdminLeaveMatrix({ selectedBranch }: { selectedBranch: s
     if (selectedBranch && selectedBranch !== 'All Branches') {
       profileQuery = profileQuery.eq('branch', selectedBranch);
     }
-    const { data: profiles } = await profileQuery;
+    const { data: allProfiles } = await profileQuery;
+    const profiles = allProfiles ? await staffOnly(allProfiles) : null;
     const { data: balances } = await supabase.from('leave_quotas').select('*').eq('year', currentYear);
 
     if (profiles) {

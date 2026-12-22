@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { ChevronLeft, ChevronRight, Loader2, Calendar as CalendarIcon } from 'lucide-react';
+import { staffOnly } from '@/lib/employeeFilters';
 
 export default function AdminCalendar({ selectedBranch }: { selectedBranch: string }) {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -20,7 +21,7 @@ export default function AdminCalendar({ selectedBranch }: { selectedBranch: stri
       profQuery = profQuery.eq('branch', selectedBranch);
     }
     const { data: profs } = await profQuery;
-    if (profs) setProfiles(profs);
+    if (profs) setProfiles(await staffOnly(profs));
 
     // Fetch month attendance
     const startDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).toISOString();

@@ -6,6 +6,7 @@ import PayslipView from './PayslipView';
 import AttendanceCalendar from '../dashboard/AttendanceCalendar';
 import { useLanguage } from '../../lib/i18n';
 import useStore from '../../store';
+import { staffOnly } from '@/lib/employeeFilters';
 
 // Server-side onboarding will handle all administrative auth actions
 
@@ -98,7 +99,7 @@ export default function AdminStaff({ selectedBranch }: { selectedBranch: string 
     }
 
     const { data } = await query;
-    if (data) setStaff(data);
+    if (data) setStaff(await staffOnly(data));
 
     // Fetch Reset Requests
     const { data: rData } = await supabase.from('password_reset_requests').select('*').eq('status', 'pending').order('created_at', { ascending: false });

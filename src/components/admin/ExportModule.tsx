@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
 import { calculatePayroll, getDaysInMonth } from '../../lib/payrollEngine';
 import { fetchInChunks } from '../../lib/chunkedFetch';
-import { isOnRollsInMonth } from '../../lib/employeeFilters';
+import { isOnRollsInMonth, staffOnly } from '../../lib/employeeFilters';
 import { Download, FileSpreadsheet, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { getSignedUrls } from '../../lib/storageUrl';
@@ -46,7 +46,7 @@ export default function ExportModule({ selectedBranch }: { selectedBranch: strin
       }
       const { data: allProfiles } = await profileQuery;
       // Only people on the rolls this month (active, or left during/after this month).
-      const profiles = (allProfiles || []).filter((p: any) => isOnRollsInMonth(p, exportYear, exportMonth));
+      const profiles = (await staffOnly(allProfiles)).filter((p: any) => isOnRollsInMonth(p, exportYear, exportMonth));
       const startDate = new Date(exportYear, exportMonth, 1).toISOString();
       const endDate = new Date(exportYear, exportMonth + 1, 0, 23, 59, 59).toISOString();
       

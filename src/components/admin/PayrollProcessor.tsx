@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { calculatePayroll, processEmployeePayroll } from '../../lib/payrollEngine';
 import { fetchInChunks } from '../../lib/chunkedFetch';
-import { isOnRollsInMonth } from '../../lib/employeeFilters';
+import { isOnRollsInMonth, staffOnly } from '../../lib/employeeFilters';
 import { Calculator, Download, Lock, Loader2, IndianRupee } from 'lucide-react';
 import useStore from '../../store';
 
@@ -29,7 +29,7 @@ export default function PayrollProcessor({ selectedBranch }: { selectedBranch: s
       }
       const { data: allProfiles, error: pError } = await profileQuery;
       if (pError) throw pError;
-      const profiles = (allProfiles || []).filter((p: any) => isOnRollsInMonth(p, year, month));
+      const profiles = (await staffOnly(allProfiles)).filter((p: any) => isOnRollsInMonth(p, year, month));
 
       // 2. Fetch branches for OT settings
       const { data: branchesData } = await supabase.from('branches').select('name, overtime_applicable, overtime_hourly_rate, shift_start, shift_end, buffer_minutes');
