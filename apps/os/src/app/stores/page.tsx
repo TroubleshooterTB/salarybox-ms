@@ -6,7 +6,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Input, Notice, PageHeader } from '@ms/ui/components';
-import { ChevronRight, ClipboardCheck, PackageCheck, Truck, ArrowLeftRight } from 'lucide-react';
+import LinkTile from '@/components/os/LinkTile';
+import { ClipboardCheck, PackageCheck, Truck, ArrowLeftRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { dueText, shortDate, type PoRow, type ReceiptLine, type StockCount, type Transfer } from '@/lib/purchase';
 
@@ -44,11 +45,11 @@ export default function DeliveriesDue() {
     <>
       <PageHeader title="Deliveries due" subtitle="What vendors are bringing in. Tap one when it arrives to record what came." />
       <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile href="#list" icon={<Truck />} tone={dueToday ? 'bad' : 'neutral'} big={dueToday} label="Due today or late" sub={`${pos.length} expected in all`} />
-        <Tile href="/stores/qc" icon={<PackageCheck />} tone={qc.length ? 'warn' : 'neutral'} big={qc.length} label="Waiting for quality check" sub="Check before use" />
-        {counts.length > 0 && <Tile href="/stores/count" icon={<ClipboardCheck />} tone="warn" big={counts.reduce((n, c) => n + c.to_count, 0)}
+        <LinkTile href="#list" icon={<Truck />} tone={dueToday ? 'bad' : 'neutral'} big={dueToday} label="Due today or late" sub={`${pos.length} expected in all`} />
+        <LinkTile href="/stores/qc" icon={<PackageCheck />} tone={qc.length ? 'warn' : 'neutral'} big={qc.length} label="Waiting for quality check" sub="Check before use" />
+        {counts.length > 0 && <LinkTile href="/stores/count" icon={<ClipboardCheck />} tone="warn" big={counts.reduce((n, c) => n + c.to_count, 0)}
           label="Items to count today" sub={counts.map((c) => c.location_name).join(', ')} />}
-        {coming.length > 0 && <Tile href="/stores/transfers" icon={<ArrowLeftRight />} tone="neutral" big={coming.length}
+        {coming.length > 0 && <LinkTile href="/stores/transfers" icon={<ArrowLeftRight />} tone="neutral" big={coming.length}
           label={`Transfer${coming.length === 1 ? '' : 's'} on the way`} sub={coming.slice(0, 2).map((t) => `${t.number} to ${t.to_name}`).join(', ')} />}
       </div>
       <div id="list" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vendor or PO number" className="mb-3 w-full" />
@@ -75,17 +76,3 @@ export default function DeliveriesDue() {
   );
 }
 
-/** A big tappable summary tile for the stores keeper's phone. */
-function Tile({ href, icon, label, sub, big, tone }: { href: string; icon: React.ReactNode; label: string; sub: string; big: number; tone: 'bad' | 'warn' | 'neutral' }) {
-  const t = tone === 'bad' ? 'bg-ms-bad-soft text-ms-bad' : tone === 'warn' ? 'bg-ms-warn-soft text-ms-warn' : 'bg-ms-surface-2 text-ms-muted';
-  return (
-    <Link href={href} className="flex items-center gap-3 rounded-ms border border-ms-line/70 bg-ms-surface p-4 shadow-ms transition hover:shadow-ms-lg">
-      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full [&>svg]:h-5 [&>svg]:w-5 ${t}`}>{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-2"><span className="text-2xl font-extrabold text-ms-ink">{big}</span><span className="truncate text-sm font-bold text-ms-ink">{label}</span></span>
-        <span className="block truncate text-xs text-ms-muted">{sub}</span>
-      </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-ms-muted" />
-    </Link>
-  );
-}

@@ -3,6 +3,7 @@
 import WorkspaceShell, { type NavItem } from '@/components/os/WorkspaceShell';
 
 const NAV: NavItem[] = [
+  { href: '/accounts', label: 'Accounts day', module: 'accounts', exact: true },
   { href: '/accounts/invoices', label: 'Invoices', module: 'accounts' },
   { href: '/accounts/balances', label: 'Balances to collect', module: 'accounts' },
   { href: '/accounts/exports', label: 'Exports', module: 'accounts' },

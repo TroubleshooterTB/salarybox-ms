@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Notice, PageHeader, Stat } from '@ms/ui/components';
+import { AlertTriangle, BadgeCheck, ShoppingCart, Truck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
@@ -71,15 +72,15 @@ export default function PurchaseDay() {
 
   return (
     <>
-      <PageHeader title="My day"
+      <PageHeader title="Purchase day"
         subtitle="What to buy today, purchase orders waiting for you, deliveries that are late and stock that is running low."
         actions={canEdit ? <Button onClick={plan} disabled={busy}>{busy ? 'Working it out…' : 'Work out what to buy now'}</Button> : undefined} />
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Items to buy" value={reqs.length} note={lateReqs.length ? `${lateReqs.length} needed already` : 'none late'} />
-        <Stat label="Waiting for approval" value={toApprove.length + jwApprove.length} note={jwApprove.length ? `${jwApprove.length} job work` : undefined} />
-        <Stat label="Late deliveries" value={late.length} />
-        <Stat label="Below minimum stock" value={low.length} />
+        <Stat label="Items to buy" value={reqs.length} icon={<ShoppingCart />} tone={lateReqs.length ? 'bad' : reqs.length ? 'accent' : 'neutral'} note={lateReqs.length ? `${lateReqs.length} needed already` : 'none late'} />
+        <Stat label="Waiting for approval" value={toApprove.length + jwApprove.length} icon={<BadgeCheck />} tone={toApprove.length + jwApprove.length ? 'warn' : 'neutral'} note={jwApprove.length ? `${jwApprove.length} job work` : undefined} />
+        <Stat label="Late deliveries" value={late.length} icon={<Truck />} tone={late.length ? 'bad' : 'ok'} />
+        <Stat label="Below minimum stock" value={low.length} icon={<AlertTriangle />} tone={low.length ? 'warn' : 'ok'} />
       </div>
       {!loaded ? <p className="text-sm text-ms-muted">Loading…</p> : (
         <div className="grid gap-4 lg:grid-cols-2">

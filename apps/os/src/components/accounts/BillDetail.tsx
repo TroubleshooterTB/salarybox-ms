@@ -4,7 +4,8 @@
 // approval, payments and debit notes. Used by Accounts and by the people who approve flagged bills.
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Table } from '@ms/ui/components';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps, Table } from '@ms/ui/components';
+import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -122,6 +123,24 @@ export default function BillDetail({ id, backHref, backLabel }: { id: string; ba
       )}
       {bill.approval_note && <div className="mb-4"><Notice tone="neutral">Note from the approver: {bill.approval_note}</Notice></div>}
 
+      {bill.status !== 'cancelled' && (() => {
+        const st = bill.status;
+        const at = st === 'draft' ? 0 : st === 'to_approve' ? 1 : st === 'paid' ? 3 : 2;
+        const who = bill.kind === 'contractor' ? 'the Logistics Manager' : 'the Purchase Manager';
+        const next = st === 'draft' ? 'Check the lines against the vendor\'s bill, attach its photo, then send it for approval.'
+          : st === 'to_approve' ? (bill.can_approve ? 'Approve it, or send it back, on the right.' : `Waiting for ${who} or the GM to approve.`)
+          : st === 'paid' ? 'Paid in full. Nothing more to do.'
+          : `Pay ${money(bill.left_to_pay)} by ${shortDate(bill.due_date)}${bill.overdue ? ' (overdue)' : ''}. Use any advance already paid first, then record the payment.`;
+        return (
+          <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            <Steps steps={['Entered', 'Approved', st === 'part_paid' ? 'Part paid' : 'To pay', 'Paid']} current={at} />
+            <div className={`mt-4 flex items-center gap-3 rounded-[12px] px-4 py-3 ${bill.overdue && at === 2 ? 'bg-ms-bad-soft' : 'bg-ms-accent-soft'}`}>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent text-white"><ArrowRight className="h-4 w-4" /></span>
+              <div className="text-sm"><span className="font-bold text-ms-accent">Next step: </span><span className="font-semibold text-ms-ink">{next}</span></div>
+            </div>
+          </div>
+        );
+      })()}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card title="Bill details">
@@ -291,10 +310,11 @@ export default function BillDetail({ id, backHref, backLabel }: { id: string; ba
           )}
 
           {bill.can_edit && !['cancelled', 'paid'].includes(bill.status) && bill.paid === 0 && bill.debited === 0 && !bill.in_tally && (
-            <Card title="Cancel this bill">
-              <Field label="Reason"><Input value={cancel} onChange={(e) => setCancel(e.target.value)} placeholder="e.g. entered twice" /></Field>
-              <div className="mt-3"><Button variant="ghost" disabled={busy} onClick={() => run('os_bill_cancel', { p_bill: id, p_reason: cancel }, 'Bill cancelled.')}>Cancel bill</Button></div>
-            </Card>
+            <details className="rounded-ms border border-ms-line/70 bg-ms-surface px-5 py-4 shadow-ms">
+              <summary className="flex cursor-pointer items-center gap-2 font-bold"><MoreHorizontal className="h-4 w-4 text-ms-muted" />Cancel this bill</summary>
+              <div className="mt-3"><Field label="Reason"><Input value={cancel} onChange={(e) => setCancel(e.target.value)} placeholder="e.g. entered twice" /></Field>
+              <div className="mt-3"><Button variant="ghost" disabled={busy} onClick={() => run('os_bill_cancel', { p_bill: id, p_reason: cancel }, 'Bill cancelled.')}>Cancel bill</Button></div></div>
+            </details>
           )}
           {bill.status === 'cancelled' && <Notice tone="neutral">Cancelled: {bill.cancel_reason}</Notice>}
         </div>

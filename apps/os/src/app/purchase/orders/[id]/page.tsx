@@ -5,7 +5,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps } from '@ms/ui/components';
+import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, rpcError, waHref, when } from '@/lib/sales';
 import Attachments from '@/components/os/Attachments';
@@ -85,6 +86,28 @@ export default function PurchaseOrderPage() {
         } />
       <div className="mb-3"><MoForOrders orderIds={lines.map((l) => l.order_id)} /></div>
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
+      {po.status !== 'cancelled' && (() => {
+        const st = po.status;
+        const confirmed = !!po.vendor_confirmed_date;
+        const at = st === 'draft' ? 0 : st === 'to_approve' ? 1 : st === 'approved' ? 2 : st === 'received' ? 5 : st === 'partial' || confirmed ? 4 : 3;
+        const by = po.due_date ? ` by ${shortDate(po.due_date)}` : '';
+        const next = st === 'draft' ? 'Check the items and rates, then send it for approval.'
+          : st === 'to_approve' ? (canDecide ? 'Approve it, or send it back with a note, below.' : 'Waiting for approval. Nothing to do yet.')
+          : st === 'approved' ? 'Send it to the vendor on WhatsApp or email, below.'
+          : st === 'received' ? 'Everything is delivered. The bill is entered by Accounts.'
+          : st !== 'partial' && !confirmed ? `Ask the vendor to confirm the delivery date: share the vendor link on the right.`
+          : st === 'partial' ? `Part delivered. The rest is due${by}. Stores receives it when it comes.`
+          : `Due${by}. Stores receives it when it arrives.`;
+        return (
+          <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            <Steps steps={['Drafted', 'Approved', 'Sent to vendor', 'Date confirmed', 'Delivered']} current={at} />
+            <div className="mt-4 flex items-center gap-3 rounded-[12px] bg-ms-accent-soft px-4 py-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent text-white"><ArrowRight className="h-4 w-4" /></span>
+              <div className="text-sm"><span className="font-bold text-ms-accent">Next step: </span><span className="font-semibold text-ms-ink">{next}</span></div>
+            </div>
+          </div>
+        );
+      })()}
       {po.sees_rates && po.flags.length > 0 && !['received', 'cancelled'].includes(po.status) && (
         <div className="mb-4"><Notice tone="warn"><b>For the approver to look at:</b><ul className="ml-4 list-disc">{po.flags.map((f) => <li key={f}>{f}</li>)}</ul></Notice></div>
       )}
@@ -150,6 +173,9 @@ export default function PurchaseOrderPage() {
           <Card title="Deliver to">
             <div className="text-sm">{po.plant_name || 'Factory'}{po.plant_address && <div className="text-ms-muted">{po.plant_address}</div>}</div>
           </Card>
+          <details className="rounded-ms border border-ms-line/70 bg-ms-surface px-5 py-4 shadow-ms">
+            <summary className="flex cursor-pointer items-center gap-2 font-bold"><MoreHorizontal className="h-4 w-4 text-ms-muted" />History and cancelling</summary>
+            <div className="mt-3 space-y-4 [&>section]:border-0 [&>section]:p-0 [&>section]:shadow-none">
           <Card title="History">
             <ul className="space-y-1 text-sm">
               <li>Made {when(po.created_at)}{po.created_by_name ? ' by ' + po.created_by_name : ''}</li>
@@ -162,6 +188,8 @@ export default function PurchaseOrderPage() {
           {po.can_edit && !['received', 'cancelled'].includes(po.status) && receipts.length === 0 && (
             <CancelBox onCancel={(reason) => run('os_po_cancel', { p_po: po.id, p_reason: reason })} busy={busy} />
           )}
+            </div>
+          </details>
         </div>
       </div>
 

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
+import { FileCheck2, PencilLine, ReceiptText, Wallet } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -61,10 +62,10 @@ export default function BillsPage() {
       <PageHeader title="Vendor bills" subtitle="Enter each vendor's bill against what we actually received, so we only pay for what came in good." />
       {msg && <div className="mb-4"><Notice tone="bad">{msg}</Notice></div>}
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Stat label="Received, no bill yet" value={String(groups.length)} note="vendors" />
-        <Stat label="Being entered" value={String(bills.filter((b) => b.status === 'draft').length)} />
-        <Stat label="Waiting for approval" value={String(bills.filter((b) => b.status === 'to_approve').length)} />
-        <Stat label="To pay" value={money(owed.reduce((a, b) => a + Number(b.left_to_pay), 0))} note={`${owed.filter((b) => b.overdue).length} overdue`} />
+        <Stat label="Received, no bill yet" value={String(groups.length)} note="vendors" icon={<ReceiptText />} tone={groups.length ? 'accent' : 'neutral'} />
+        <Stat label="Being entered" value={String(bills.filter((b) => b.status === 'draft').length)} icon={<PencilLine />} />
+        <Stat label="Waiting for approval" value={String(bills.filter((b) => b.status === 'to_approve').length)} icon={<FileCheck2 />} tone="warn" />
+        <Stat label="To pay" value={money(owed.reduce((a, b) => a + Number(b.left_to_pay), 0))} note={`${owed.filter((b) => b.overdue).length} overdue`} icon={<Wallet />} tone={owed.some((b) => b.overdue) ? 'bad' : 'neutral'} />
       </div>
 
       {!loaded ? <p className="text-sm text-ms-muted">Loading…</p> : (
