@@ -1,0 +1,106 @@
+# Testing Minimal Stroke OS on staging
+
+Everything here happens on the **staging** copy. Nothing touches the live SalaryBox app or real customers.
+Staging holds the Odoo catalogue, leads, quotes and orders with customer names and phones masked, plus test people.
+
+## Part A — set up once (about 20 minutes)
+
+### A1. The staging app on Vercel
+Follow `docs/staging-setup.md` section 4 (a second Vercel project, root folder `apps/os`, branch
+`claude/quirky-ritchie-p9jjrc`). In that project's **Settings → Environment Variables** add:
+
+| Name | Value |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://yydqivpfxzkwyienapyy.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | staging **anon / publishable** key (staging Supabase → Project Settings → API) |
+| `SUPABASE_SERVICE_ROLE_KEY` | staging **service_role / secret** key (same page) |
+| `OS_TRY_AS` | `1` (turns on "Try as a person"; it refuses to work on any database but staging) |
+
+Redeploy after saving. Never put the live project's keys here, and never add `OS_TRY_AS` to the live project.
+
+### A2. Your own Super Admin sign-in on staging
+1. Staging Supabase → **Authentication → Users → Add user → Create new user**. Your email and a new password; tick **Auto Confirm User**.
+2. Staging Supabase → **SQL Editor → New query**. Paste the **one** query below, change the email and name on the first line, **Run**.
+   This is the only SQL for testing, and it goes on **staging only** (project `yydqivpfxzkwyienapyy`). There is no SQL to run on live.
+
+```sql
+with me as (select id from auth.users where email = 'you@example.com')
+, p as (
+  update public.profiles set role = 'Super Admin', full_name = 'Your name', status = 'Active', is_active = true
+  where id = (select id from me) returning id
+)
+insert into public.user_access (user_id, user_type, role_template_id, department_code, is_active, notes)
+select (select id from p), 'staff', (select id from public.role_templates where code = 'gm'), 'management', true, 'Super Admin (GM)'
+on conflict (user_id) do update set role_template_id = excluded.role_template_id, department_code = excluded.department_code,
+  is_active = true, notes = excluded.notes;
+```
+
+It should say "1 row affected". If it says 0, the email did not match the user you created in step 1.
+
+### A3. Check
+Open the staging app → sign in → go to `/studio`. You should see Admin Studio with every menu, including **Try as a person**.
+
+Already done on staging for you: every module switched on, "approved devices only" off, 36 test people (one for every
+job role, two field salespeople so team views have a team), a sample dealer **Casa Decor, Nashik** (owner Nikhil Agarwal,
+staff Prerna Sethi) and an architect **Ar. Kavita Rao Studio**. The open imported leads, quotes and orders are shared
+among the test salespeople (Rahul Patil, Rohan Pawar, Kunal Mehta, Pooja Patil, Sneha More).
+
+## Part B — seeing the app as each person
+- **As yourself** (Super Admin) you see every workspace and every record. Use the workspace menu (top left) to move between them.
+- **As someone else:** Admin Studio → **Try as a person** → pick a name → **Try as**. The app opens on that person's
+  first screen with their menus, lists and buttons only. A red bar at the bottom says who you are seeing it as;
+  **Back to my account** returns you to Admin Studio. Every switch is recorded in the audit trail.
+- Good pairs to compare: Sales Head Amit Shinde vs field salesperson Rahul Patil (team vs own leads), Accountant Meena Iyer vs
+  Cost Accountant Nitin Bhat (money vs cost), Rahul Patil vs Nitin Bhat on the same quote (salespeople never see cost),
+  dealer owner Nikhil Agarwal vs his staff Prerna Sethi (staff never see dealer prices), Ramesh Gaikwad (factory worker:
+  only his page), Balu Shinde (security: only the gate log).
+- Something wrong or unclear? Press **Report a problem** on that screen (bottom corner). It reaches Admin Studio → System health
+  with a screenshot, so you don't need to note it elsewhere.
+
+## Part C — one order from enquiry to after-sales (who does each step)
+Do it in this order; each step names the person to "try as". Tick as you go.
+
+| # | Step | Try as | Where |
+|---|---|---|---|
+| 1 | New enquiry (try a duplicate phone to see the warning) | Rahul Patil (field sales) | Sales → New enquiry |
+| 2 | Log a call, set a follow-up, move the stage | Rahul Patil | Lead page |
+| 3 | Ask for costing of a custom size, with a photo | Rahul Patil | Lead page → Request costing |
+| 4 | Pick up the request, price it from a similar sheet | Nitin Bhat (cost accountant) | Costing → Queue |
+| 5 | Make a Selection quote, then the Primary quote with material sets; give 25% discount | Rahul Patil | Quote builder |
+| 6 | Approve the discount (above Rahul's 15%) | Amit Shinde (sales head) | Sales → Approvals |
+| 7 | Mark sent, book the order | Rahul Patil | Quote page |
+| 8 | Record the advance (UPI with reference) | Rahul Patil | Order page |
+| 9 | Verify the payment | Meena Iyer (accountant) | Orders → Payments to verify |
+| 10 | Upload and verify the signed quote; record material approval; site details | Kavita Desai (admin) / Rahul | Order page → four checks |
+| 11 | Release the order (kickoff) | Sanjay Kale (OM) | Orders → Kickoff board |
+| 12 | Design job: drawing, approval, final sign-off | Aditi Gokhale / Mihir Shah | Design |
+| 13 | Check and lock the materials list and making steps | Akash Deshpande (production engineer) | Production → BOMs to check |
+| 14 | Manufacturing order appears (MO/26-27/0271 onwards); print the factory sheet | Rajesh Patwardhan (factory manager) | Production |
+| 15 | Work out what to buy; approve the POs (automatic ones need the OM) | Deepak Rane / Sanjay Kale | Purchase → My day |
+| 16 | Receive the goods, quality check | Mahesh Shirke (stores) | Stores |
+| 17 | Job work order to a vendor (wood work, powder coating); vendor link | Mahesh Shirke / Deepak Rane | Stores → Send for job work |
+| 18 | Floor tablet: start/finish a job card with a badge | Santosh Pawar (line supervisor) | Production → Tablets and badges |
+| 19 | Quality check, a failed check and rework approval | Manoj Salunkhe / Rajesh Patwardhan | Production → Checks due |
+| 20 | Pack, print box labels, GST invoice, balance payment, dispatch gate | Ganesh Mane / Meena Iyer | Dispatch, Accounts |
+| 21 | Plan the installation, sign-off with photo | Prakash Jadhav / Ravi Chavan | Dispatch → Installations |
+| 22 | Customer link: tracking, warranty card, rating, "Need help?" | (open the link from the order page) | Customer page |
+| 23 | Service ticket from the low rating, warranty decision | Manoj Salunkhe / Rahul Patil | After-sales |
+| 24 | Vendor bill, payment, Tally export, CA pack | Meena Iyer | Accounts |
+| 25 | Reports: overview, sales by person, money to collect | Vikram Deshmukh (MD) / yourself | Reports |
+
+## Part D — the other workspaces (any order)
+- **Partners:** as yourself, Partners → Casa Decor (discounts, credit, pincodes, logins). As Nikhil Agarwal: portal catalogue
+  at dealer price, cart → order (the brand sample set is added to a first order), requests, my stock. As Prerna Sethi: MRP only.
+  As Ar. Kavita Rao: refer a client, fees.
+- **Marketing** (Isha Kapoor): campaign, post for approval (you approve as yourself), photo library, referrals, Google reviews.
+- **HR** (Shweta Naik): job opening → candidate → interview → offer link; joining checklist; probation (6 months); review;
+  letters; company items; announcement (then read it as anyone); staff purchase (60% off MRP).
+- **Office** (Kavita Desai / Swati Kadam): filing deadlines, document vault, insurance, year-end checklist.
+  Gate log as Balu Shinde.
+- **Admin Studio** (yourself): users and access, role templates, sales settings (enter your real GSTIN and company details),
+  numbering, notifications, feature switches, devices, audit trail, Odoo archive, system health, Ask the ERP.
+- **My page** (anyone): attendance summary, job description to sign, letters, Google Calendar connect.
+
+## Part E — your settings to enter while testing
+Commission slabs and increment bands (Sales settings / HR settings), referral rewards, Tally ledger names, TDS per vendor,
+cash points and keepers, warranty months for Urban Jula, Google review links per brand, export details (IEC, LUT).

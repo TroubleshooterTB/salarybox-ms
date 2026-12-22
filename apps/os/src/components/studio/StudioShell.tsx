@@ -24,6 +24,7 @@ const NAV = [
   { href: '/studio/odoo-archive', label: 'Odoo archive', module: 'studio.settings' },
   { href: '/studio/health', label: 'System health', module: 'studio.settings' },
   { href: '/studio/devices', label: 'Devices', module: 'studio.users' },
+  { href: '/studio/try-as', label: 'Try as a person', module: 'studio.users' },
 ];
 
 const AccessContext = createContext<OsAccess | null>(null);
