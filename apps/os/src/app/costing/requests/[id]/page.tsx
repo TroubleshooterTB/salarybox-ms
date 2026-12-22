@@ -6,7 +6,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Toggle } from '@ms/ui/components';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps, Toggle } from '@ms/ui/components';
+import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
@@ -99,16 +100,29 @@ export default function CostingRequestPage() {
           {openReq && <Badge tone={sla.tone === 'ok' ? 'neutral' : sla.tone}>{sla.text}</Badge>}</span>}
         subtitle={[req.title, `× ${Number(req.qty)}`, req.brand_code, req.requested_by_name && `from ${req.requested_by_name}`,
           req.assigned_name && `with ${req.assigned_name}`].filter(Boolean).join(' · ')}
-        actions={req.can_cancel && openReq ? (
-          <div className="flex items-center gap-2">
-            <Input placeholder="Reason to cancel" value={text.cancel} onChange={(e) => setText({ ...text, cancel: e.target.value })} className="w-48" />
-            <Button variant="ghost" disabled={busy || !text.cancel.trim()}
-              onClick={() => run('os_costing_request_cancel', { p_request: id, p_reason: text.cancel }, 'Cancelled.')}>Cancel request</Button>
-          </div>
-        ) : undefined}
       />
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       {info && <div className="mb-3"><Notice tone="ok">{info}</Notice></div>}
+      {req.status !== 'cancelled' && (() => {
+        const st = req.status;
+        const at = st === 'new' ? 0 : st === 'need_info' || (st === 'in_progress' && !sheet) ? 1 : st === 'in_progress' || st === 'waiting_approval' ? 2 : 4;
+        const next = st === 'new' ? 'Pick it up and start the cost sheet from a similar product.'
+          : st === 'need_info' ? 'Waiting for Sales to answer your question. The clock is paused until they do.'
+          : st === 'in_progress' && !sheet ? 'Start the cost sheet from a similar sheet, or a blank one, below.'
+          : st === 'in_progress' ? 'Check the lines and the margin, then send the price to Sales.'
+          : st === 'waiting_approval' ? 'The price is with the GM / MD to approve before Sales gets it.'
+          : 'Sales has the price. They add it to the quote with "Use in quotation".';
+        return (
+          <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            <Steps steps={['Picked up', 'Cost sheet', 'Price checked', 'Price with Sales']} current={at} />
+            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[12px] bg-ms-accent-soft px-4 py-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent text-white"><ArrowRight className="h-4 w-4" /></span>
+              <div className="min-w-[200px] flex-1 text-sm"><span className="font-bold text-ms-accent">Next step: </span><span className="font-semibold text-ms-ink">{next}</span></div>
+              {st === 'in_progress' && sheet && <a href="#price"><Button size="sm" variant="accent">Go to the price</Button></a>}
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="grid gap-5 xl:grid-cols-[380px_1fr]">
         <div className="space-y-4">
@@ -228,7 +242,7 @@ export default function CostingRequestPage() {
           )}
 
           {sheet && openReq && handler && (
-            <Card title="Price for Sales">
+            <Card title={<span id="price" className="scroll-mt-6">Price for Sales</span>}>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="Unit MRP (incl. GST)"><Input value={text.mrp} inputMode="numeric" onChange={(e) => setText({ ...text, mrp: e.target.value.replace(/[^\d]/g, '') })} /></Field>
                 <Field label="Note for Sales (optional)"><Input value={text.note} onChange={(e) => setText({ ...text, note: e.target.value })} /></Field>
@@ -267,6 +281,18 @@ export default function CostingRequestPage() {
           )}
         </div>
       </div>
+      {req.can_cancel && openReq && (
+        <details className="mt-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 py-4 shadow-ms">
+          <summary className="flex cursor-pointer items-center gap-2 font-bold"><MoreHorizontal className="h-4 w-4 text-ms-muted" />Cancel this request</summary>
+          <div className="mt-3">
+          <div className="flex items-center gap-2">
+            <Input placeholder="Reason to cancel" value={text.cancel} onChange={(e) => setText({ ...text, cancel: e.target.value })} className="w-48" />
+            <Button variant="ghost" disabled={busy || !text.cancel.trim()}
+              onClick={() => run('os_costing_request_cancel', { p_request: id, p_reason: text.cancel }, 'Cancelled.')}>Cancel request</Button>
+          </div>
+                  </div>
+        </details>
+      )}
     </>
   );
 }

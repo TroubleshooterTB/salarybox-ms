@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Input, Notice, PageHeader, Stat } from '@ms/ui/components';
+import { Clock, PenTool, Ruler, UserCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
 import { JOB_STATUS, JOB_TONE, type JobRow, dueLabel } from '@/lib/design';
@@ -45,10 +46,10 @@ export default function DesignJobsPage() {
     <>
       <PageHeader title="Design jobs" subtitle="Custom lines from released orders. Drawings go to the customer, technical drawings to the Design Lead, then the final design sign-off." />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Mine, open" value={lists.mine.length} />
-        <Stat label="Overdue" value={(lead ? active : lists.mine).filter((r) => r.overdue).length} />
-        <Stat label="With the customer" value={lists.customer.length} />
-        <Stat label={lead ? 'Technical drawings to approve' : 'Ready for final sign-off'} value={lead ? active.reduce((n, r) => n + r.waiting_lead, 0) : lists.freeze.length} />
+        <Stat label="Mine, open" value={lists.mine.length} icon={<PenTool />} tone={lists.mine.length ? 'accent' : 'neutral'} />
+        <Stat label="Overdue" value={(lead ? active : lists.mine).filter((r) => r.overdue).length} icon={<Clock />} tone={(lead ? active : lists.mine).some((r) => r.overdue) ? 'bad' : 'ok'} />
+        <Stat label="With the customer" value={lists.customer.length} icon={<UserCheck />} />
+        <Stat label={lead ? 'Technical drawings to approve' : 'Ready for final sign-off'} value={lead ? active.reduce((n, r) => n + r.waiting_lead, 0) : lists.freeze.length} icon={<Ruler />} tone="warn" />
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {tabs.map(([k, label]) => (
@@ -68,7 +69,7 @@ export default function DesignJobsPage() {
               <Link href={`/design/jobs/${j.id}`} className="block rounded-ms border border-ms-line bg-ms-surface p-4 transition hover:border-ms-ink">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-bold">{j.order_ref} <span className="font-semibold text-ms-muted">· {j.contact_name}</span></div>
+                    <div className="font-bold">{j.order_ref}{j.contact_name && <span className="font-semibold text-ms-muted"> · {j.contact_name}</span>}</div>
                     <div className="text-xs text-ms-muted">{[j.site_city, j.brand_code, j.salesperson_name].filter(Boolean).join(' · ')}</div>
                   </div>
                   <Badge tone={JOB_TONE[j.status]}>{JOB_STATUS[j.status]}</Badge>

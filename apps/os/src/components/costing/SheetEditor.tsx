@@ -38,6 +38,7 @@ export default function SheetEditor({ sheet, onSaved, extraPayload }:
   const [heads, setHeads] = useState<Head[]>([]);
   const [lines, setLines] = useState<EditLine[]>([]);
   const [dirty, setDirty] = useState(false);
+  const [noteOpen, setNoteOpen] = useState<Record<number, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const editable = sheet.can_edit;
@@ -153,7 +154,8 @@ export default function SheetEditor({ sheet, onSaved, extraPayload }:
                   </>
                 )}
                 <div className="col-span-10 sm:col-span-10 sm:order-last">
-                  {editable ? <Input value={l.note} placeholder="Note (optional)" onChange={(e) => change(i, { note: e.target.value })} />
+                  {editable ? (l.note || noteOpen[i] ? <Input value={l.note} autoFocus={!l.note} placeholder="Note (optional)" onChange={(e) => change(i, { note: e.target.value })} />
+                    : <button type="button" className="text-xs font-semibold text-ms-muted hover:text-ms-accent" onClick={() => setNoteOpen({ ...noteOpen, [i]: true })}>+ note</button>)
                     : l.note ? <span className="text-xs text-ms-muted">{l.note}</span> : null}
                 </div>
                 <div className="col-span-1 text-right font-semibold tabular-nums">{cost == null ? '—' : rupees(cost)}</div>

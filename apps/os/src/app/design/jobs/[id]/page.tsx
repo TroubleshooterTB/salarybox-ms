@@ -6,7 +6,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Toggle } from '@ms/ui/components';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps, Toggle } from '@ms/ui/components';
+import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { type Attachment, useSignedUrls } from '@/lib/files';
 import { rpcError, when } from '@/lib/sales';
@@ -84,6 +85,32 @@ export default function DesignJobPage() {
       {job.overdue && !frozen && <div className="mb-3"><Notice tone="warn">This job is past its due date. The Design Lead can move the date on the Team board.</Notice></div>}
       {job.brief && <div className="mb-3"><Notice>Brief: {job.brief}</Notice></div>}
 
+      {(() => {
+        const live = outputs.filter((o) => o.status !== 'superseded');
+        const has = (lineId: string, kinds: OutputKind[], ok?: boolean) => live.some((o) => o.order_line_id === lineId && kinds.includes(o.kind) && (!ok || o.status === 'approved'));
+        const CUST: OutputKind[] = ['customer_drawing', 'render'];
+        const TECH: OutputKind[] = ['technical_drawing'];
+        const noDrawing = lines.filter((l) => (l.needs_customer_drawing && !has(l.order_line_id, CUST)) || (l.needs_technical_drawing && !has(l.order_line_id, TECH)));
+        const noCust = lines.filter((l) => l.needs_customer_drawing && !has(l.order_line_id, CUST, true));
+        const noTech = lines.filter((l) => l.needs_technical_drawing && !has(l.order_line_id, TECH, true));
+        const names = (ls: JobLine[]) => ls.map((l) => l.description).join(', ');
+        const at = frozen ? 4 : noDrawing.length ? 0 : noCust.length ? 1 : noTech.length ? 2 : 3;
+        const next = frozen ? 'Signed off. The factory works from these drawings; any change now needs a change request.'
+          : noDrawing.length ? `Add the drawings for: ${names(noDrawing)}.`
+          : noCust.length ? `Send the customer drawing and record their answer for: ${names(noCust)}.`
+          : noTech.length ? (job.is_lead ? `Approve the technical drawing for: ${names(noTech)}.` : `The Design Lead approves the technical drawing for: ${names(noTech)}.`)
+          : job.freeze_missing.length ? `Before sign-off: ${job.freeze_missing[0].replace(/^[^:]*: /, '')} (${job.freeze_missing[0].split(':')[0]}).`
+          : job.is_lead ? 'Everything is approved. Sign off the final design on the right.' : 'Everything is approved. Waiting for the Design Lead to sign off.';
+        return (
+          <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            <Steps steps={['Drawings made', 'Customer approved', 'Technical approved', 'Final sign-off']} current={at} />
+            <div className="mt-4 flex items-center gap-3 rounded-[12px] bg-ms-accent-soft px-4 py-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent text-white"><ArrowRight className="h-4 w-4" /></span>
+              <div className="text-sm"><span className="font-bold text-ms-accent">Next step: </span><span className="font-semibold text-ms-ink">{next}</span></div>
+            </div>
+          </div>
+        );
+      })()}
       <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
         <div className="space-y-4">
           {lines.map((l) => (
@@ -283,8 +310,9 @@ function AddDrawing({ job, lineId, busy, onRpc }: { job: JobRow; lineId: string;
 function AddLine({ lines, busy, onAdd }: { lines: { id: string; description: string | null }[]; busy: boolean; onAdd: (id: string) => void }) {
   const [v, setV] = useState('');
   return (
-    <Card title="Add a line to this job">
-      <p className="mb-2 text-xs text-ms-muted">For a catalogue item that needs a drawing after all.</p>
+    <details className="rounded-ms border border-ms-line/70 bg-ms-surface px-5 py-4 shadow-ms">
+      <summary className="flex cursor-pointer items-center gap-2 font-bold"><MoreHorizontal className="h-4 w-4 text-ms-muted" />Add a line to this job</summary>
+      <p className="mb-2 mt-3 text-xs text-ms-muted">For a catalogue item that needs a drawing after all.</p>
       <div className="flex gap-2">
         <Select value={v} onChange={(e) => setV(e.target.value)}>
           <option value="">Choose a line</option>
@@ -292,6 +320,6 @@ function AddLine({ lines, busy, onAdd }: { lines: { id: string; description: str
         </Select>
         <Button size="sm" variant="ghost" disabled={busy || !v} onClick={() => { onAdd(v); setV(''); }}>Add</Button>
       </div>
-    </Card>
+    </details>
   );
 }

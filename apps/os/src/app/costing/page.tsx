@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Input, Notice, PageHeader, Stat } from '@ms/ui/components';
+import { BadgeCheck, Calculator, Clock, Gauge, Timer } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { REQ_STATUS, REQ_TONE, type QueueRow, isOpenReq, pct, rupees, slaLabel } from '@/lib/costing';
 import { ago } from '@/lib/sales';
@@ -53,11 +54,11 @@ export default function CostingQueue() {
     <>
       <PageHeader title="Costing queue" subtitle="Custom items from Sales. Start from a similar sheet, price it, and Sales gets the MRP only." />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Stat label="Open" value={open.length} />
-        <Stat label="Overdue" value={open.filter((r) => r.overdue).length} />
-        <Stat label="With GM / MD" value={lists.approval.length} />
-        <Stat label="Average turnaround" value={avg == null ? '—' : `${avg.toFixed(1)} h`} />
-        <Stat label="Within 24 h" value={within == null ? '—' : pct(within, 0)} />
+        <Stat label="Open" value={open.length} icon={<Calculator />} tone={open.length ? 'accent' : 'neutral'} />
+        <Stat label="Overdue" value={open.filter((r) => r.overdue).length} icon={<Clock />} tone={open.some((r) => r.overdue) ? 'bad' : 'ok'} />
+        <Stat label="With GM / MD" value={lists.approval.length} icon={<BadgeCheck />} tone={lists.approval.length ? 'warn' : 'neutral'} />
+        <Stat label="Average turnaround" value={avg == null ? '—' : `${avg.toFixed(1)} h`} icon={<Timer />} />
+        <Stat label="Within 24 h" value={within == null ? '—' : pct(within, 0)} icon={<Gauge />} tone="ok" />
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {tabs.map(([k, label]) => (
