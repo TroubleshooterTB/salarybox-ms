@@ -156,7 +156,7 @@ Anything that feels wrong, too hidden or still too busy: **Report a problem** on
 
 ## Part H — round 4: what the sales team asked for (about 40 minutes)
 
-Salespeople earn **incentives**; the word "commission" is not used for them. Use "Try as" to switch people. Steps 1–7 are done as a **Field Sales** person, step 8 as the **Sales Head**, step 9 as the **GM**.
+Salespeople and franchise partners earn **incentives**; the word "commission" is not used on screens. Use "Try as" to switch people. Steps 1–7 are done as a **Field Sales** person, step 8 as the **Sales Head**, step 9 as the **GM**.
 
 1. **New enquiry:** tap "Who is this?" (Mr./Mrs. or Architect, ID, PMC, Builder). Search "Brought by" and pick an architect,
    or add a new one from the search box. Set how sure you are (for example 50%) and the closing month. Save.

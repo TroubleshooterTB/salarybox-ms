@@ -1,6 +1,6 @@
 'use client';
 
-// One partner: details and onboarding status, brands with discount and target, credit and commission terms,
+// One partner: details and onboarding status, brands with discount and target, credit and incentive terms,
 // territory pincodes, logins with their discount limits, the account statement and their orders.
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -224,9 +224,9 @@ function Terms({ p, top, onDone }: { p: PartnerRow; top: boolean; onDone: () => 
         {franchise && <>
           {p.partner_type === 'franchise_master' && <Field label="Royalty from its units (%)" hint="Blank = 5% (setting)">
             <Input value={String(f.royalty_pct)} disabled={!top} onChange={(e) => setF({ ...f, royalty_pct: e.target.value })} /></Field>}
-          <Field label="Commission on leads passed to us (%)" hint="Blank = 5%">
+          <Field label="Incentive on leads passed to us (%)" hint="Blank = 5%">
             <Input value={String(f.lead_commission_pct)} disabled={!top} onChange={(e) => setF({ ...f, lead_commission_pct: e.target.value })} /></Field>
-          <Field label="Commission on our sales in their territory (%)" hint="Blank = 5%">
+          <Field label="Incentive on our sales in their territory (%)" hint="Blank = 5%">
             <Input value={String(f.territory_commission_pct)} disabled={!top} onChange={(e) => setF({ ...f, territory_commission_pct: e.target.value })} /></Field>
         </>}
       </div>
@@ -271,7 +271,7 @@ function Territory({ p, canEdit, onDone }: { p: PartnerRow; canEdit: boolean; on
   return (
     <Card title="Territory">
       {mine.length === 0 ? <p className="text-sm text-ms-muted">Give the partner a brand first.</p> : <>
-        <p className="mb-3 text-xs text-ms-muted">Pincodes are exclusive per brand: leads there go to this partner, and our own sales there earn them territory commission.</p>
+        <p className="mb-3 text-xs text-ms-muted">Pincodes are exclusive per brand: leads there go to this partner, and our own sales there earn them a territory incentive.</p>
         <Field label="Brand">
           <Select value={brand} onChange={(e) => setBrand(e.target.value)}>
             {mine.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}

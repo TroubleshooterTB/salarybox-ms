@@ -1,7 +1,7 @@
 'use client';
 
 // Account (owners only): what you owe us and what we owe you: invoices, payments, credit notes, fees, royalty and
-// commission, with the credit left and anything overdue.
+// incentives, with the credit left and anything overdue.
 import { useEffect, useState } from 'react';
 import { Card, Notice, PageHeader, Stat, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';

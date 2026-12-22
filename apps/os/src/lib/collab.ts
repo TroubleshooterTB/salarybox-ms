@@ -1,5 +1,5 @@
 // Collaborators: architects, interior designers, PMCs, builders, purchase managers and developers who bring clients.
-// Screens never say commission or fee for them: it is a collaboration.
+// Screens never say fee or incentive for them: it is a collaboration.
 
 export const COLLAB_KINDS: [string, string][] = [
   ['architect', 'Architect'], ['interior_designer', 'Interior designer'], ['pmc', 'PMC'],

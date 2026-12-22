@@ -1,7 +1,7 @@
 'use client';
 
 // Leads: customers we passed to you from your territory, and your own walk-ins. Call new leads within 24 hours.
-// A customer who wants Minimal Stroke furniture you do not sell can be passed to us: you earn commission when they buy.
+// A customer who wants Minimal Stroke furniture you do not sell can be passed to us: you earn an incentive when they buy.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
@@ -30,7 +30,7 @@ export default function PortalLeads() {
     setMsg(null);
     const { error } = await supabase.rpc('os_partner_lead_save', { p: f });
     if (error) setMsg({ tone: 'bad', text: rpcError(error) });
-    else { setMsg({ tone: 'ok', text: f.for_ms ? 'Passed to Minimal Stroke. You earn commission if they buy.' : 'Lead added.' }); setF({ name: '', phone: '', city: '', pincode: '', interest: '', note: '', for_ms: false }); setShow(false); load(); }
+    else { setMsg({ tone: 'ok', text: f.for_ms ? 'Passed to Minimal Stroke. You earn an incentive if they buy.' : 'Lead added.' }); setF({ name: '', phone: '', city: '', pincode: '', interest: '', note: '', for_ms: false }); setShow(false); load(); }
   };
   const upd = async (l: Lead, stage: string, note?: string, next?: string) => {
     const { error } = await supabase.rpc('os_partner_lead_save', { p: { lead_id: l.id, stage, note: note ?? null, ...(next !== undefined ? { next_followup_at: next } : {}) } });
@@ -52,7 +52,7 @@ export default function PortalLeads() {
           </div>
           <label className="mt-3 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={f.for_ms} onChange={(e) => setF({ ...f, for_ms: e.target.checked })} />
-            Pass this customer to Minimal Stroke (furniture I don&apos;t sell). I earn commission when they buy.
+            Pass this customer to Minimal Stroke (furniture I don&apos;t sell). I earn an incentive when they buy.
           </label>
           {msg && <div className="mt-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
           <div className="mt-3"><Button onClick={add} disabled={!f.name.trim()}>Save lead</Button></div>
