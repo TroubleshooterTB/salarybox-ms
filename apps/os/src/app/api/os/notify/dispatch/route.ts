@@ -48,6 +48,8 @@ async function handle(req: NextRequest) {
   const jobwork = await db.rpc('os_jobwork_sweep');
   // Stores: today's stock count for each plant, and the weekly automatic minimum and maximum levels.
   const stores = await db.rpc('os_stores_sweep');
+  // Factory orders: draft job work orders and purchase orders by themselves (each PO still waits for the Purchase Manager).
+  const autodraft = await db.rpc('os_factory_autodraft');
   const floor = await db.rpc('os_floor_sweep');
   // Daily plan: re-plan the factory, chase delay messages not sent, machine services due, short-staffed work centres.
   const plan = await db.rpc('os_plan_sweep');
@@ -80,6 +82,7 @@ async function handle(req: NextRequest) {
     purchase: purchase.error ? { error: purchase.error.message } : purchase.data,
     jobwork: jobwork.error ? { error: jobwork.error.message } : jobwork.data,
     stores: stores.error ? { error: stores.error.message } : stores.data,
+    autodraft: autodraft.error ? { error: autodraft.error.message } : autodraft.data,
     floor: floor.error ? { error: floor.error.message } : floor.data,
     plan: plan.error ? { error: plan.error.message } : plan.data,
     storage: storage.error ? { error: storage.error.message } : storage.data,

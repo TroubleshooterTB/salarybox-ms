@@ -19,7 +19,7 @@ export default function OutsideWorkStatus({ orderId }: { orderId: string }) {
   const back = rows.filter((r) => r.status === 'back').length;
   const late = rows.filter((r) => r.late).length;
   return (
-    <Card title="Outside work" actions={back === rows.length ? <Badge tone="ok">All back</Badge> : late ? <Badge tone="bad">{late} late</Badge> : <Badge>{back} of {rows.length} back</Badge>}>
+    <Card title="Job work" actions={back === rows.length ? <Badge tone="ok">All back</Badge> : late ? <Badge tone="bad">{late} late</Badge> : <Badge>{back} of {rows.length} back</Badge>}>
       <ul className="divide-y divide-ms-line text-sm">
         {rows.map((r) => {
           const st = outsideStatusText(r, shortDate);

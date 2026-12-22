@@ -8,6 +8,7 @@ import { Badge, Button, Card, Notice, PageHeader, Stat } from '@ms/ui/components
 import { supabase } from '@/lib/supabase';
 import { rpcError } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
+import AutoDraftCard from '@/components/factory/AutoDraftCard';
 import { dueText, PO_STATUS, PO_TONE, qty, shortDate, type ItemToBuy, type PoRow, type Rfq, type StockCount, type StockItem } from '@/lib/purchase';
 import { CHALLAN_STATUS, CHALLAN_TONE, type Challan, type VendorScore } from '@/lib/outside';
 
@@ -76,7 +77,7 @@ export default function PurchaseDay() {
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Items to buy" value={reqs.length} note={lateReqs.length ? `${lateReqs.length} needed already` : 'none late'} />
-        <Stat label="Waiting for approval" value={toApprove.length + jwApprove.length} note={jwApprove.length ? `${jwApprove.length} outside work` : undefined} />
+        <Stat label="Waiting for approval" value={toApprove.length + jwApprove.length} note={jwApprove.length ? `${jwApprove.length} job work` : undefined} />
         <Stat label="Late deliveries" value={late.length} />
         <Stat label="Below minimum stock" value={low.length} />
       </div>
@@ -145,7 +146,8 @@ export default function PurchaseDay() {
               </ul>
             )}
           </Card>
-          <Card title="Outside work to approve or chase" actions={<Link href="/purchase/outside" className="text-sm font-semibold text-ms-accent">All outside work</Link>}>
+          <AutoDraftCard canRun={canEdit} onDone={load} />
+          <Card title="Job work to approve or chase" actions={<Link href="/purchase/outside" className="text-sm font-semibold text-ms-accent">All job work</Link>}>
             {jwApprove.length + jwLate.length === 0 ? <p className="text-sm text-ms-muted">Nothing waiting and nothing late.</p> : (
               <ul className="divide-y divide-ms-line text-sm">
                 {[...jwApprove, ...jwLate].map((c) => (

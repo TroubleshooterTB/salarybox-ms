@@ -1,6 +1,6 @@
 'use client';
 
-// Stores, outside work at vendors: every challan that has gone out, when it is due back, and what the vendor says.
+// Stores, job work at vendors: every challan that has gone out, when it is due back, and what the vendor says.
 // Open one when the work comes back to count it in.
 
 import Link from 'next/link';
@@ -31,8 +31,8 @@ export default function AtVendors() {
 
   return (
     <>
-      <div className="mb-2 text-sm"><Link href="/stores/outside" className="text-ms-muted hover:text-ms-ink">← Send for outside work</Link></div>
-      <PageHeader title="Outside work at vendors"
+      <div className="mb-2 text-sm"><Link href="/stores/outside" className="text-ms-muted hover:text-ms-ink">← Send for job work</Link></div>
+      <PageHeader title="Job work at vendors"
         subtitle="What is out with vendors, when it is due back, and what the vendor last said. When work comes back, open the challan and count it in." />
       <div className="mb-4 grid grid-cols-3 gap-3">
         <Stat label="Late" value={late} />

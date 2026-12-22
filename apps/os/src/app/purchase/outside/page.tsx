@@ -1,6 +1,6 @@
 'use client';
 
-// Purchase, outside work: every challan for coating, cushions, wood work and other work done by vendors.
+// Purchase, job work: every challan for coating, cushions, wood work and other work done by vendors.
 // Approve the ones without an agreed rate, see what is late, and what each vendor said by their link.
 
 import Link from 'next/link';
@@ -38,7 +38,7 @@ export default function PurchaseOutside() {
 
   return (
     <>
-      <PageHeader title="Outside work"
+      <PageHeader title="Job work"
         subtitle="Challans for work done by vendors: coating, cushions, wood work and more. Stores makes them; you approve the ones without an agreed rate or above it, and follow up what is late." />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Waiting for approval" value={rows.filter((c) => c.status === 'to_approve').length} />

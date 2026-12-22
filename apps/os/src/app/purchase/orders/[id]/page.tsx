@@ -10,6 +10,8 @@ import { supabase } from '@/lib/supabase';
 import { money, rpcError, waHref, when } from '@/lib/sales';
 import Attachments from '@/components/os/Attachments';
 import VendorLinkCard from '@/components/purchase/VendorLinkCard';
+import AdvanceCard from '@/components/factory/AdvanceCard';
+import MoForOrders from '@/components/factory/MoForOrders';
 import type { LinkEvent } from '@/lib/outside';
 import { dueText, PO_STATUS, PO_TONE, qty, rate, shadeText, shortDate, type PoLine, type PoRow, type ReceiptLine, type StockItem } from '@/lib/purchase';
 
@@ -79,6 +81,7 @@ export default function PurchaseOrderPage() {
             {po.can_edit && draft && !editing && <Button onClick={() => run('os_po_submit', { p_po: po.id })} disabled={busy || lines.length === 0}>Send for approval</Button>}
           </div>
         } />
+      <div className="mb-3"><MoForOrders orderIds={lines.map((l) => l.order_id)} /></div>
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
       {po.sees_rates && po.flags.length > 0 && !['received', 'cancelled'].includes(po.status) && (
         <div className="mb-4"><Notice tone="warn"><b>For the approver to look at:</b><ul className="ml-4 list-disc">{po.flags.map((f) => <li key={f}>{f}</li>)}</ul></Notice></div>
@@ -141,6 +144,7 @@ export default function PurchaseOrderPage() {
               <ul className="space-y-1 text-sm">{events.map((e) => <li key={e.id}>{e.body} <span className="text-xs text-ms-muted">· {when(e.created_at)}</span></li>)}</ul>
             </Card>
           )}
+          <AdvanceCard poId={po.id} />
           <Card title="Deliver to">
             <div className="text-sm">{po.plant_name || 'Factory'}{po.plant_address && <div className="text-ms-muted">{po.plant_address}</div>}</div>
           </Card>

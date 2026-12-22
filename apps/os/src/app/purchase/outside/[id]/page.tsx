@@ -7,5 +7,5 @@ import ChallanView from '@/components/purchase/ChallanView';
 
 export default function PurchaseChallan() {
   const { id } = useParams<{ id: string }>();
-  return <ChallanView id={id} backHref="/purchase/outside" backLabel="Outside work" />;
+  return <ChallanView id={id} backHref="/purchase/outside" backLabel="Job work" />;
 }

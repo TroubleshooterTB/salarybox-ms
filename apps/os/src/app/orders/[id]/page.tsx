@@ -14,6 +14,7 @@ import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
 import FileButton from '@/components/orders/FileButton';
 import OrderKickoff from '@/components/orders/OrderKickoff';
+import MoForOrders from '@/components/factory/MoForOrders';
 import MaterialStatus from '@/components/purchase/MaterialStatus';
 import OutsideWorkStatus from '@/components/purchase/OutsideWorkStatus';
 import OrderProgress from '@/components/production/OrderProgress';
@@ -134,6 +135,7 @@ export default function OrderPage() {
           {o.bom_status && o.bom_status !== 'none' && access.can('production', 'view') && <Link href={`/production/orders/${o.id}`}><Button variant="ghost">Materials and making steps</Button></Link>}
           {o.quote_id && <Link href={`/sales/quotes/${o.quote_id}`}><Button variant="ghost">Quote {o.quote_ref}</Button></Link>}
         </div>} />
+      <div className="mb-3"><MoForOrders orderIds={[o.id]} label="In the factory as" /></div>
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       {info && <div className="mb-3"><Notice tone="ok">{info}</Notice></div>}
       {o.imported && <div className="mb-3"><Notice>Imported from Odoo ({o.legacy_number}){o.legacy_stage ? `, last Odoo stage: ${o.legacy_stage}` : ''}. Payments and documents are added at cutover.</Notice></div>}

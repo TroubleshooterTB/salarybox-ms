@@ -1,6 +1,6 @@
 'use client';
 
-// Stores, send for outside work: pieces that must go to a vendor for coating, cushions, wood work and so on.
+// Stores, send for job work: pieces that must go to a vendor for coating, cushions, wood work and so on.
 // The list fills itself when an order's materials list is locked. Tick what goes together and make a challan.
 
 import Link from 'next/link';
@@ -83,9 +83,9 @@ export default function SendOutside() {
 
   return (
     <>
-      <PageHeader title="Send for outside work"
+      <PageHeader title="Send for job work"
         subtitle="Pieces that go to a vendor for coating, cushions, wood work and similar work. They appear here when an order's materials list is locked. Tick what goes together and make a delivery challan."
-        actions={<Button variant="ghost" onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add outside work by hand'}</Button>} />
+        actions={<Button variant="ghost" onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add job work by hand'}</Button>} />
       <div className="mb-4 grid grid-cols-3 gap-3">
         <Stat label="To send today or late" value={dueNow} />
         <Stat label="Waiting to go" value={needs.length} />
@@ -177,7 +177,7 @@ function AddByHand({ centres, onDone }: { centres: WorkCentre[]; onDone: () => v
     if (e) setError(rpcError(e)); else onDone();
   };
   return (
-    <Card title="Add outside work by hand" className="mb-4">
+    <Card title="Add job work by hand" className="mb-4">
       <p className="mb-3 text-sm text-ms-muted">For work that is not on an order&apos;s making steps, such as a repair or a display piece.</p>
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       <div className="grid gap-3 sm:grid-cols-3">

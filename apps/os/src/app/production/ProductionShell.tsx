@@ -3,6 +3,7 @@
 import WorkspaceShell, { type NavItem } from '@/components/os/WorkspaceShell';
 
 const NAV: NavItem[] = [
+  { href: '/production/mo', label: 'Manufacturing orders', module: 'production' },
   { href: '/production/floor', label: 'Floor today', module: 'production' },
   { href: '/production/plan', label: 'Daily plan', module: 'production' },
   { href: '/production/checks', label: 'Quality checks', module: 'qc' },

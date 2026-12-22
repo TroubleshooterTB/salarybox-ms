@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { money, rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import Attachments from '@/components/os/Attachments';
+import BillAdvances from '@/components/factory/BillAdvances';
 import {
   BILL_KIND, BILL_STATUS, DN_REASON, GST_RATES, PAY_MODE, ymdLocal,
   type Bill, type BillLine, type DebitNote, type VendorPayment,
@@ -194,6 +195,9 @@ export default function BillDetail({ id, backHref, backLabel }: { id: string; ba
             )}
           </Card>
 
+          {bill.can_edit && ['approved', 'part_paid'].includes(bill.status) && (
+            <BillAdvances billId={id} vendorId={bill.vendor_id} leftToPay={Number(bill.left_to_pay)} onDone={load} />
+          )}
           {bill.can_edit && bill.status !== 'draft' && (
             <Card title="Payments and debit notes">
               {pays.length === 0 && dns.length === 0 ? <p className="text-sm text-ms-muted">Nothing paid or taken off yet.</p> : (

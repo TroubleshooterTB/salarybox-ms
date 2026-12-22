@@ -2,7 +2,7 @@
 
 // The vendor's page, opened from the link we send on WhatsApp or email. No login: the link itself is the key, and it
 // shows only this one purchase order, challan or quote request. The vendor confirms the date or asks for a new one, says
-// how outside work is going, uploads their invoice or photos, or sends their price for a quote request.
+// how job work is going, uploads their invoice or photos, or sends their price for a quote request.
 
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -70,7 +70,7 @@ export default function VendorLinkPage() {
   return (
     <Shell company={v.company}>
       <div className="mb-4">
-        <div className="text-xs font-semibold uppercase tracking-wider text-ms-muted">{isPo ? 'Purchase order' : `Outside work · ${v.process}`}</div>
+        <div className="text-xs font-semibold uppercase tracking-wider text-ms-muted">{isPo ? 'Purchase order' : `Job work · ${v.process}`}</div>
         <h1 className="text-2xl font-extrabold tracking-tight">{v.number}</h1>
         <div className="text-sm text-ms-muted">For {v.vendor_name} · from {v.company.name}</div>
       </div>

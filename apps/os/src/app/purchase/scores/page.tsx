@@ -37,10 +37,10 @@ export default function VendorScores() {
   return (
     <>
       <PageHeader title="Vendor scores"
-        subtitle={`Last six months. A vendor is flagged below ${mark.onTime}% on time or above ${mark.rejected}% rejected, for deliveries or for outside work.`} />
+        subtitle={`Last six months. A vendor is flagged below ${mark.onTime}% on time or above ${mark.rejected}% rejected, for deliveries or for job work.`} />
       <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vendor" className="mb-3 w-full" />
-      {!loaded ? <p className="text-sm text-ms-muted">Loading…</p> : shown.length === 0 ? <Notice>No deliveries or outside work in the last six months yet.</Notice> : (
-        <Table head={['Vendor', 'Deliveries', 'On time', 'Rejected', 'Outside work', 'On time', 'Rejected', 'Avg days late', 'Late now', '']}>
+      {!loaded ? <p className="text-sm text-ms-muted">Loading…</p> : shown.length === 0 ? <Notice>No deliveries or job work in the last six months yet.</Notice> : (
+        <Table head={['Vendor', 'Deliveries', 'On time', 'Rejected', 'Job work', 'On time', 'Rejected', 'Avg days late', 'Late now', '']}>
             {shown.map((r) => (
               <tr key={r.vendor_id}>
                 <td><Link href={`/purchase/vendors?open=${r.vendor_id}`} className="font-semibold hover:text-ms-accent">{r.vendor_name}</Link></td>

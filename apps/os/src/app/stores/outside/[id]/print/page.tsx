@@ -21,6 +21,7 @@ export default function PrintChallan() {
   const [lines, setLines] = useState<ChallanLine[]>([]);
   const [ps, setPs] = useState<PrintSettings | null>(null);
   const [error, setError] = useState('');
+  const [extra, setExtra] = useState<{ vendor_makes: boolean; mo_numbers: string | null } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -29,6 +30,8 @@ export default function PrintChallan() {
         supabase.from('job_work_challan_line_list').select('*').eq('challan_id', id).order('sort'),
         supabase.rpc('os_jobwork_print_settings'),
       ]);
+      supabase.from('job_work_order_extra').select('vendor_makes, mo_numbers').eq('challan_id', id).maybeSingle()
+        .then(({ data }) => setExtra(data as { vendor_makes: boolean; mo_numbers: string | null } | null));
       if (!h.data) { setError('This challan does not exist or you cannot see it.'); return; }
       setC(h.data as Challan);
       setLines((l.data as ChallanLine[]) || []);
@@ -59,8 +62,9 @@ export default function PrintChallan() {
       <div className="sheet">
         <div className="flex items-start justify-between border-b-2 border-black pb-3">
           <div>
-            <div className="text-2xl font-extrabold tracking-tight">Delivery challan</div>
-            <div className="text-sm font-semibold">Goods sent for job work · not a sale</div>
+            <div className="text-2xl font-extrabold tracking-tight">{extra?.vendor_makes ? 'Job work order' : 'Delivery challan'}</div>
+            <div className="text-sm font-semibold">{extra?.vendor_makes ? 'Made by the vendor for our order · nothing sent from our side' : 'Goods sent for job work · not a sale'}</div>
+            {extra?.mo_numbers && <div className="text-sm font-semibold">For manufacturing order {extra.mo_numbers}</div>}
             {!final && <div className="text-sm font-bold text-red-600">DRAFT · not sent</div>}
           </div>
           <div className="text-right text-[10px] leading-snug text-neutral-600">

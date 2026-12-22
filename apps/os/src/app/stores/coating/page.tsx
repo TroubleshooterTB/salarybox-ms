@@ -101,7 +101,7 @@ export default function CoatingByColour() {
               </Card>
             ))}
           </div>
-          <p className="mt-3 text-xs text-ms-muted">Pick the coater on <Link href="/stores/outside" className="underline">Send for outside work</Link> if a line has none.</p>
+          <p className="mt-3 text-xs text-ms-muted">Pick the coater on <Link href="/stores/outside" className="underline">Send for job work</Link> if a line has none.</p>
         </>
       )}
     </>

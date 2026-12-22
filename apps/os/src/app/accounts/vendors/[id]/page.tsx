@@ -12,7 +12,7 @@ import { download, type AcVendor } from '@/lib/accounts';
 
 interface Entry { vendor_id: string; on_date: string; kind: string; number: string; ref: string | null; debit: number; credit: number; ref_id: string }
 const SECTIONS = [
-  { code: '194C', label: '194C · contractors and outside work (1% person, 2% company)' },
+  { code: '194C', label: '194C · contractors and job work (1% person, 2% company)' },
   { code: '194J', label: '194J · professional or technical fees (10%, 2% technical)' },
   { code: '194I', label: '194I · rent (10% building, 2% machines)' },
   { code: '194Q', label: '194Q · buying goods over ₹50 lakh a year (0.1%)' },

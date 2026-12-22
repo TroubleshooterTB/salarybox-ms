@@ -10,6 +10,8 @@ import { supabase } from '@/lib/supabase';
 import { money, rpcError, when } from '@/lib/sales';
 import Attachments from '@/components/os/Attachments';
 import VendorLinkCard from '@/components/purchase/VendorLinkCard';
+import JobWorkExtra from '@/components/factory/JobWorkExtra';
+import AdvanceCard from '@/components/factory/AdvanceCard';
 import { dueText, qty, rate, shadeText, shortDate, type OnHand, type Vendor } from '@/lib/purchase';
 import { CHALLAN_STATUS, CHALLAN_TONE, VENDOR_STATUS, type Challan, type ChallanLine, type ChallanReturn, type LinkEvent, type VendorProcess } from '@/lib/outside';
 
@@ -48,14 +50,14 @@ export default function ChallanView({ id, backHref, backLabel }: { id: string; b
   };
 
   if (!loaded) return <p className="text-sm text-ms-muted">Loading…</p>;
-  if (!c) return <Notice>This challan was not found, or you cannot see it.</Notice>;
+  if (!c) return <Notice>This job work order was not found, or you cannot see it.</Notice>;
 
   const beforeSend = ['draft', 'to_approve', 'approved'].includes(c.status);
   const out = ['sent', 'partial'].includes(c.status);
   const send = async () => {
     const r = await run('os_jobwork_send', { p_challan: c.id });
     if (r === 'to_approve') setInfo('Sent to the Purchase Manager first: it has no agreed rate or is above it. You will be told when it is approved.');
-    else if (r === 'sent') setInfo('Challan numbered and marked as gone. Print it for the driver, and share the vendor link below.');
+    else if (r === 'sent') setInfo('Job work order numbered and marked as gone. Print it for the driver, and share the vendor link below.');
   };
   const pieces = lines.filter((l) => l.kind === 'pieces');
   const material = lines.filter((l) => l.kind === 'material');
@@ -69,7 +71,7 @@ export default function ChallanView({ id, backHref, backLabel }: { id: string; b
           c.due_back ? 'back by ' + shortDate(c.due_back) + (c.late ? ' (' + dueText(c.due_back) + ')' : '') : null].filter(Boolean).join(' · ')}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Link href={`/stores/outside/${c.id}/print`} target="_blank"><Button variant="ghost">{c.number ? 'Print challan' : 'Preview challan'}</Button></Link>
+            <Link href={`/stores/outside/${c.id}/print`} target="_blank"><Button variant="ghost">{c.number ? 'Print' : 'Preview the printout'}</Button></Link>
             {c.can_edit && beforeSend && c.status !== 'to_approve' && <Button onClick={send} disabled={busy || lines.length === 0}>{c.status === 'approved' ? 'Mark as gone' : 'Send to vendor'}</Button>}
           </div>
         } />
@@ -81,7 +83,7 @@ export default function ChallanView({ id, backHref, backLabel }: { id: string; b
       {c.status === 'draft' && c.approval_note && !c.approved_at && <div className="mb-4"><Notice tone="warn">Sent back by the Purchase Manager: {c.approval_note}</Notice></div>}
       {c.status === 'to_approve' && !c.can_approve && <div className="mb-4"><Notice>Waiting for the Purchase Manager to approve it before it goes.</Notice></div>}
       {c.status === 'to_approve' && c.can_approve && (
-        <Card title="Approve this outside work" className="mb-4">
+        <Card title="Approve this job work" className="mb-4">
           <Field label="Note" hint="Needed for either choice: say why it is fine, or what to change">
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Rate agreed on the phone" />
           </Field>
@@ -122,9 +124,11 @@ export default function ChallanView({ id, backHref, backLabel }: { id: string; b
           </Card>
         </div>
         <div className="space-y-4">
+          <JobWorkExtra challanId={c.id} />
+          <AdvanceCard challanId={c.id} />
           {out && (c.can_edit || c.can_receive) && (
             <VendorLinkCard refType="job_work_challan" refId={c.id} vendorPhone={c.vendor_phone} vendorEmail={c.vendor_email}
-              docLabel={`Outside work challan ${c.number}`} createdAt={c.link_created_at} seenAt={c.link_seen_at} />
+              docLabel={`Job work order ${c.number}`} createdAt={c.link_created_at} seenAt={c.link_seen_at} />
           )}
           <Card title="What the vendor said">
             {c.vendor_status ? <p className="mb-2 text-sm"><Badge tone={c.vendor_status === 'ready' ? 'ok' : 'neutral'}>{VENDOR_STATUS[c.vendor_status]}</Badge> <span className="text-ms-muted">{when(c.vendor_status_at)}</span></p> : null}
@@ -259,7 +263,7 @@ function EditChallan({ c, pieces, material, onSaved }: { c: Challan; pieces: Cha
   };
 
   return (
-    <Card title="Lines on this challan">
+    <Card title="Lines on this job work order">
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       {saved && <div className="mb-3"><Notice tone="ok">Saved.</Notice></div>}
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
@@ -316,7 +320,7 @@ function EditChallan({ c, pieces, material, onSaved }: { c: Challan; pieces: Cha
         </div>
         <Button variant="ghost" className="mt-2" onClick={addMaterial} disabled={busy || !add.key || !(Number(add.qty) > 0)}>Add material</Button>
       </div>
-      <div className="mt-4"><Field label="Note on the challan"><Input value={head.notes} onChange={(e) => setHead({ ...head, notes: e.target.value })} placeholder="e.g. Handle with care, frames already primed" /></Field></div>
+      <div className="mt-4"><Field label="Note on the job work order"><Input value={head.notes} onChange={(e) => setHead({ ...head, notes: e.target.value })} placeholder="e.g. Handle with care, frames already primed" /></Field></div>
       <div className="mt-3 flex items-center justify-between gap-2">
         {c.sees_rates && c.total_value != null ? <span className="text-sm text-ms-muted">Value on the challan: {money(c.total_value)}</span> : <span />}
         <Button variant="ghost" onClick={() => save()} disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</Button>
@@ -388,13 +392,13 @@ function ReceiveCard({ c, pieces, material, onDone }: { c: Challan; pieces: Chal
 function CancelBox({ onCancel, busy }: { onCancel: (reason: string) => void; busy: boolean }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
-  if (!open) return <button className="text-sm text-ms-muted hover:text-ms-bad" onClick={() => setOpen(true)}>Cancel this challan…</button>;
+  if (!open) return <button className="text-sm text-ms-muted hover:text-ms-bad" onClick={() => setOpen(true)}>Cancel this job work order…</button>;
   return (
-    <Card title="Cancel this challan">
+    <Card title="Cancel this job work order">
       <p className="mb-2 text-sm text-ms-muted">The pieces go back to the list to send.</p>
       <Field label="Why"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       <div className="mt-2 flex gap-2">
-        <Button variant="ghost" onClick={() => onCancel(reason)} disabled={busy || !reason.trim()}>Cancel challan</Button>
+        <Button variant="ghost" onClick={() => onCancel(reason)} disabled={busy || !reason.trim()}>Cancel job work order</Button>
         <Button variant="ghost" onClick={() => setOpen(false)}>Keep it</Button>
       </div>
     </Card>

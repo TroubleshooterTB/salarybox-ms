@@ -24,13 +24,13 @@ export default function OrderRealCost({ orderId }: { orderId: string }) {
         {row('Planned cost', c.planned_cost != null ? money(c.planned_cost) : '—')}
         {row('Materials given to the factory', money(c.material_cost))}
         {row(`Labour (${hm(c.labour_minutes)})`, money(c.labour_cost))}
-        {row('Outside work', money(c.outside_cost))}
+        {row('Job work', money(c.outside_cost))}
         {row('Real cost so far', money(real), true)}
         {c.planned_cost != null && Number(c.planned_cost) > 0 &&
           row('Against plan', <span className={real > Number(c.planned_cost) ? 'text-ms-bad' : 'text-ms-ok'}>{Math.round((100 * real) / Number(c.planned_cost))}%</span>)}
         {sale > 0 && row('Margin so far (before GST)', `${Math.round((100 * (sale - real)) / sale)}%`)}
       </dl>
-      <p className="mt-2 text-xs text-ms-muted">Only people with costing access see this. It grows as materials are given, work is done and outside work is billed.</p>
+      <p className="mt-2 text-xs text-ms-muted">Only people with costing access see this. It grows as materials are given, work is done and job work is billed.</p>
     </Card>
   );
 }

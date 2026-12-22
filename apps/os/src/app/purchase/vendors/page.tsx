@@ -227,8 +227,8 @@ function VendorProcesses({ vendorId, canEdit }: { vendorId: string; canEdit: boo
   };
   const blank = { work_centre_id: '', rate: '', unit: 'piece', lead_days: '', preferred: false, notes: '' };
   return (
-    <Card title="Outside work they do" actions={canEdit && !edit ? <Button size="sm" variant="ghost" onClick={() => setEdit(blank)}>Add work</Button> : undefined}>
-      <p className="mb-3 text-xs text-ms-muted">Coating, cushions, wood work and similar work this vendor does for us. The usual vendor for each kind of work is suggested first on new outside work.</p>
+    <Card title="Job work they do" actions={canEdit && !edit ? <Button size="sm" variant="ghost" onClick={() => setEdit(blank)}>Add work</Button> : undefined}>
+      <p className="mb-3 text-xs text-ms-muted">Coating, cushions, wood work and similar work this vendor does for us. The usual vendor for each kind of work is suggested first on new job work.</p>
       {edit && (
         <div className="mb-4 rounded-ms border border-ms-line p-3">
           <div className="grid gap-2 sm:grid-cols-3">
@@ -252,7 +252,7 @@ function VendorProcesses({ vendorId, canEdit }: { vendorId: string; canEdit: boo
           <div className="mt-3 flex gap-2"><Button size="sm" onClick={save} disabled={!edit.work_centre_id}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button></div>
         </div>
       )}
-      {rows.length === 0 ? <p className="text-sm text-ms-muted">No outside work yet.</p> : (
+      {rows.length === 0 ? <p className="text-sm text-ms-muted">No job work yet.</p> : (
         <ul className="divide-y divide-ms-line text-sm">
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -287,8 +287,8 @@ function VendorScoreCard({ vendorId }: { vendorId: string }) {
       <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
         <div><div className="text-xs text-ms-muted">Deliveries on time</div><div className="text-lg font-bold">{pct(s.delivery_on_time_pct)}</div></div>
         <div><div className="text-xs text-ms-muted">Deliveries rejected</div><div className="text-lg font-bold">{pct(s.delivery_rejected_pct)}</div></div>
-        <div><div className="text-xs text-ms-muted">Outside work back on time</div><div className="text-lg font-bold">{pct(s.outside_on_time_pct)}</div></div>
-        <div><div className="text-xs text-ms-muted">Outside work rejected</div><div className="text-lg font-bold">{pct(s.outside_rejected_pct)}</div></div>
+        <div><div className="text-xs text-ms-muted">Job work back on time</div><div className="text-lg font-bold">{pct(s.outside_on_time_pct)}</div></div>
+        <div><div className="text-xs text-ms-muted">Job work rejected</div><div className="text-lg font-bold">{pct(s.outside_rejected_pct)}</div></div>
         <div><div className="text-xs text-ms-muted">Average days late</div><div className="text-lg font-bold">{s.avg_days_late == null ? '—' : Number(s.avg_days_late).toFixed(1)}</div></div>
         <div><div className="text-xs text-ms-muted">Late right now</div><div className="text-lg font-bold">{s.open_late}</div></div>
       </div>

@@ -13,6 +13,7 @@ import { qty, shortDate, type OnHand, type StockItem } from '@/lib/purchase';
 import Attachments from '@/components/os/Attachments';
 import OrderProgress from '@/components/production/OrderProgress';
 import { CARD_STATUS, CARD_TONE, hm, pcs, type FloorWorker, type Inspection, type JobCard, type TimeLog } from '@/lib/floor';
+import MoForOrders from '@/components/factory/MoForOrders';
 
 type Msg = { tone: 'ok' | 'bad'; text: string } | null;
 
@@ -63,6 +64,7 @@ export default function JobCardPage() {
         subtitle={[c.number, c.order_number, c.plant_code ? `Plant ${c.plant_code}` : null, c.note].filter(Boolean).join(' · ')}
         actions={<div className="flex items-center gap-2"><Badge tone={c.late ? 'bad' : CARD_TONE[c.status]}>{c.late ? 'Late' : CARD_STATUS[c.status]}</Badge>
           <Link href={`/production/cards/${c.id}/print`}><Button size="sm" variant="ghost">Print card</Button></Link></div>} />
+      {c.order_id && <div className="mb-3"><MoForOrders orderIds={[c.order_id]} /></div>}
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
         {[['Pieces to make', pcs(c.qty)], ['Ready from the step before', c.kind === 'rework' ? pcs(c.qty) : pcs(c.available_qty)], ['Finished', pcs(c.done_qty)],
