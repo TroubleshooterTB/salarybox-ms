@@ -58,6 +58,8 @@ async function handle(req: NextRequest) {
   // After-sales: late tickets climb the ladder (owner, Operations, GM); yearly care calls on delivery anniversaries.
   const service = await db.rpc('os_service_sweep');
   const exportSweep = await db.rpc('os_export_sweep');
+  // Reports: the GM/MD morning brief daily, the weekly pack on Mondays, last month's scorecards on the 1st.
+  const misSweep = await db.rpc('os_mis_sweep');
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -73,6 +75,7 @@ async function handle(req: NextRequest) {
     accounts: accounts.error ? { error: accounts.error.message } : accounts.data,
     service: service.error ? { error: service.error.message } : service.data,
     exports: exportSweep.error ? { error: exportSweep.error.message } : exportSweep.data,
+    reports: misSweep.error ? { error: misSweep.error.message } : misSweep.data,
   };
 
   if (!pushReady() && !emailReady()) {
