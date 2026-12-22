@@ -16,7 +16,7 @@ It works in two steps:
 - **Do not commit** the backup, the bundle or the cleanup sheet. They contain business data. Keep them in the session scratchpad and delete them when the work is done. `.gitignore` already blocks `*.dump`, `dump.sql` and `filestore/`.
 - **Mask customer details on staging** with `--mask`:
   - **Replaced with fake values that stay the same on every run:** customer, architect and partner names, phones, emails, street addresses, pincodes and GSTINs.
-  - **Left out:** lead titles, client references, chatter, and customer-side attachments.
+  - **Left out:** lead titles, client references and all files. Note, email and WhatsApp texts are replaced with "(text kept for the launch import)", and personal fields in tracked changes are skipped. The history itself (who, when, which stage) still comes across.
   - **Kept:** city, state, stages, sources, amounts and staff names.
   - Real details go in only at launch.
 - **`load.py` only loads into the staging project.** It exits if pointed at any other URL. Live SalaryBox can never be a target.
@@ -31,6 +31,15 @@ python3 -I tools/odoo-import/extract.py --zip /path/backup.zip --out /scratch/od
 # 3. Load into staging and reconcile (safe to re-run: every row has a stable id)
 python3 -I tools/odoo-import/load.py --bundle /scratch/odoo-bundle
 ```
+
+## History (`history.py`, run by `extract.py`)
+
+- **Lead activity log:** Odoo log notes, emails, WhatsApp and SMS messages, stage and owner changes, and open follow-ups (open ones also set the lead's next follow-up date). Each entry keeps its Odoo author and shows "from Odoo".
+- **Lead tags.**
+- **Notes from Odoo on quotes and contacts**, and Odoo projects, tasks and calendar meetings, all in a read-only Odoo archive (Studio → Odoo archive). Meetings linked to a lead go on that lead's log instead.
+- **Files** on leads, quotes, contacts and tasks, including files attached to messages (only without `--mask`).
+- **The Studio recruitment list**, imported as candidates in HR → Hiring.
+- **Not in Odoo, so not imported:** invoices, payments, stock and opening balances. These come from Tally at cutover.
 
 ## Mapping
 

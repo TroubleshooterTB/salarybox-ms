@@ -38,6 +38,7 @@ export default function LeadPage() {
   const settings = useSalesSettings();
   const [lead, setLead] = useState<LeadRow | null>(null);
   const [acts, setActs] = useState<Activity[]>([]);
+  const [tags, setTags] = useState<string[]>([]);
   const [quotes, setQuotes] = useState<QuoteRow[]>([]);
   const [revealed, setRevealed] = useState<{ phone: string | null; email: string | null } | null>(null);
   const [error, setError] = useState('');
@@ -57,16 +58,18 @@ export default function LeadPage() {
   const [assignTo, setAssignTo] = useState('');
 
   const load = useCallback(async () => {
-    const [l, a, q] = await Promise.all([
+    const [l, a, q, t] = await Promise.all([
       supabase.from('sales_lead_list').select('*').eq('id', id).maybeSingle(),
       supabase.from('lead_activity_list').select('*').eq('lead_id', id).order('created_at', { ascending: false }).limit(200),
       supabase.from('sales_quote_list').select('*').eq('lead_id', id).order('created_at', { ascending: false }),
+      supabase.from('lead_tag_list').select('tags').eq('lead_id', id).maybeSingle(),
     ]);
     if (l.error) setError(l.error.message);
     if (!l.data) { setNotFound(true); return; }
     setLead(l.data as LeadRow);
     setActs((a.data as Activity[]) || []);
     setQuotes((q.data as QuoteRow[]) || []);
+    setTags(((t.data as { tags: string[] } | null)?.tags) || []);
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
@@ -149,7 +152,8 @@ export default function LeadPage() {
         title={<span className="flex flex-wrap items-center gap-2">{lead.contact_name || lead.title}
           {lead.temperature && <Badge tone={TEMP_TONE[lead.temperature]}>{lead.temperature}</Badge>}
           <Badge tone={lead.stage_code === 'won' ? 'ok' : lead.stage_code === 'lost' ? 'bad' : 'accent'}>{settings.stageName(lead.stage_code)}</Badge>
-          {lead.archived && <Badge>archived</Badge>}</span>}
+          {lead.archived && <Badge>archived</Badge>}
+          {tags.map((t) => <Badge key={t}>{t}</Badge>)}</span>}
         subtitle={[lead.product_interest || lead.title, lead.brand_code, settings.segmentName(lead.segment_code),
           settings.sourceName(lead.source_code), lead.owner_name ? 'Owner: ' + lead.owner_name : 'Unassigned'].filter(Boolean).join(' · ')}
         actions={canEdit && !editing && <Button variant="ghost" onClick={startEdit}>Edit details</Button>}
@@ -279,7 +283,9 @@ export default function LeadPage() {
                         <span className="font-semibold text-ms-ink">{KIND_LABEL[a.kind] || a.kind}</span>
                         {a.kind === 'stage' && a.meta?.to ? ` → ${settings.stageName(String(a.meta.to))}` : ''}
                         {a.kind === 'stage' && a.meta?.lost_reason ? ` (${settings.lostName(String(a.meta.lost_reason))})` : ''}
-                        {' · '}{a.author_name || 'System'} · {ago(a.created_at)}
+                        {' · '}{a.author_name || (a.meta?.author ? String(a.meta.author) : 'System')} · {ago(a.created_at)}
+                        {a.meta?.source === 'odoo' && <span className="ml-1 rounded-ms bg-ms-surface-2 px-1">from Odoo</span>}
+                        {a.meta?.planned ? <span className="ml-1 rounded-ms bg-ms-surface-2 px-1">planned</span> : null}
                       </div>
                       {a.body && <p className="mt-0.5 whitespace-pre-wrap text-sm">{a.body}</p>}
                     </div>
@@ -289,7 +295,7 @@ export default function LeadPage() {
             )}
             {lead.legacy_odoo_id && (
               <p className="mt-4 border-t border-ms-line pt-3 text-xs text-ms-muted">
-                Imported from Odoo (stage there: {lead.legacy_stage || '—'}). Older chatter arrives with the launch import.
+                Imported from Odoo (stage there: {lead.legacy_stage || '—'}). Its Odoo notes, follow-ups and stage changes are in the activity above.
               </p>
             )}
           </Card>

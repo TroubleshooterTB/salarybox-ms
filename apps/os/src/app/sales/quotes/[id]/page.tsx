@@ -15,6 +15,7 @@ import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
 import FinishPicker, { type FinishLite } from '@/components/sales/FinishPicker';
 import QuotePromise from '@/components/sales/QuotePromise';
+import OdooNotes from '@/components/os/OdooNotes';
 import { type QuoteRow, APPROVAL, QUOTE_STATE, QUOTE_TYPE, money, rpcError, useSalesSettings, when } from '@/lib/sales';
 
 interface Product { id: string; name: string; code: string | null; legacy_code: string | null; mrp: number | null; image_path: string | null; brand_id: string | null }
@@ -269,6 +270,7 @@ export default function QuotePage() {
           {quote.lead_id && (
             <Attachments entityType="quote" entityId={quote.id} canAdd={access.can('sales.quotes', 'edit')} canRemove={access.can('sales.quotes', 'delete')} title="Files on this quote" />
           )}
+          {quote.legacy_number && <OdooNotes quoteId={quote.id} />}
         </div>
 
         <div className="space-y-4">

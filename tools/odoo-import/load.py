@@ -12,6 +12,7 @@ Usage:
 """
 import argparse
 import json
+import mimetypes
 import os
 import sys
 import time
@@ -32,6 +33,10 @@ ORDER = [
     ('quote_lines', 'id'),
     ('quote_line_material_sets', 'id'),
     ('quote_material_choices', 'set_id,slot_key'),
+    ('lead_activities', 'id'),
+    ('odoo_archive', 'id'),
+    ('attachments', 'legacy_odoo_id'),
+    ('candidates', 'id'),
 ]
 BATCH = 500
 
@@ -85,7 +90,7 @@ class Api:
             body = f.read()
         for attempt in range(4):
             r = self.s.post(f'{self.base}/storage/v1/object/{bucket}/{path}', data=body,
-                            headers={'Content-Type': 'image/webp', 'x-upsert': 'true', 'cache-control': '86400'},
+                            headers={'Content-Type': mimetypes.guess_type(path)[0] or 'application/octet-stream', 'x-upsert': 'true', 'cache-control': '86400'},
                             timeout=120)
             if r.status_code < 300:
                 return True
@@ -122,6 +127,15 @@ def main():
                 ok = sum(ex.map(lambda p: api.upload('os-catalogue', p, os.path.join(root, p)), files))
             print(f'  images uploaded: {ok}/{len(files)}')
             src['images.uploaded'] = ok
+
+        froot = os.path.join(a.bundle, 'files')
+        if os.path.isdir(froot) and (only is None or 'files' in only):
+            files = [os.path.relpath(os.path.join(d, f), froot) for d, _, fs in os.walk(froot) for f in fs]
+            print(f'uploading {len(files)} files to os-files …')
+            with ThreadPoolExecutor(6) as ex:
+                ok = sum(ex.map(lambda p: api.upload('os-files', p, os.path.join(froot, p)), files))
+            print(f'  files uploaded: {ok}/{len(files)}')
+            src['files.uploaded'] = ok
 
         for table, conflict in ORDER:
             if only and table not in only:

@@ -21,6 +21,7 @@ const NAV = [
   { href: '/studio/imports', label: 'Data imports', module: 'studio.settings' },
   { href: '/studio/audit', label: 'Audit trail', module: 'studio.audit' },
   { href: '/studio/connections', label: 'Connections', module: 'studio.settings' },
+  { href: '/studio/odoo-archive', label: 'Odoo archive', module: 'studio.settings' },
   { href: '/studio/health', label: 'System health', module: 'studio.settings' },
   { href: '/studio/devices', label: 'Devices', module: 'studio.users' },
 ];

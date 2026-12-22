@@ -5,11 +5,12 @@ Reads a restored Odoo database (plain SQL through psql) and the backup zip's fil
 
     <out>/data/<table>.json      rows ready to upsert (ids are stable, so re-runs update instead of duplicating)
     <out>/images/<bucket path>   compressed WebP swatches and product photos
+    <out>/files/odoo/...         files on leads, quotes, contacts and tasks (launch import only, not with --mask)
     <out>/counts.json            source counts, for reconciliation after loading
     <out>/catalogue_cleanup.csv  one row per catalogue product, for the brand / series / collection review
 
 --mask (staging): customer, architect and partner names, phones, emails, street addresses, pincodes and GSTINs are
-replaced with fake but stable values; chatter and customer attachments are left out. City and state are kept.
+replaced with fake but stable values; note texts and customer files are left out (history.py). City and state are kept.
 Without --mask (launch only) real values are kept.
 
 The bundle holds business data: keep it in the session scratchpad, never in the repository.
@@ -414,6 +415,12 @@ def main():
     data['quote_material_choices'] = choices
     counts.update(quote_lines=len(lines), quote_line_material_sets=len(sets), quote_material_choices=len(choices))
     print(f'leads {len(leads)}, quotes {len(quotes)}, lines {len(lines)}, material sets {len(sets)}, choices {len(choices)}')
+
+    # 6. History: log notes, follow-ups, stage changes, tags, files, projects and tasks, meetings, recruitment -------
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import history                                                                   # noqa: E402 — sibling module
+    history.extract(db, a, sid, tr, clean, known, lead_ids, {q['legacy_odoo_id'] for q in quotes}, users, data, counts,
+                    zipfile.ZipFile(a.zip), out)
 
     # ── write ──
     for table, rows in data.items():
