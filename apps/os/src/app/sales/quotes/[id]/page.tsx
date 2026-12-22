@@ -8,7 +8,8 @@ import QuoteOffersPanel from '@/components/sales/QuoteOffersPanel';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Toggle } from '@ms/ui/components';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps, Toggle } from '@ms/ui/components';
+import { ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useSignedUrls } from '@/lib/files';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
@@ -248,6 +249,30 @@ export default function QuotePage() {
         <div className="mb-3"><Notice>Imported from Odoo ({quote.legacy_number}). Read-only here; make a revision to change it.</Notice></div>
       )}
 
+      {quote.number && quote.state !== 'cancelled' && (() => {
+        const ready = ['not_needed', 'approved'].includes(quote.approval_status);
+        const at = quote.state === 'confirmed' ? 4 : quote.state === 'sent' ? 3 : productLines.length === 0 ? 0 : ready ? 2 : 1;
+        const pct = approvals.find((a) => a.status === 'pending')?.requested_pct;
+        const next = quote.state === 'confirmed' ? 'Order booked. Materials and payments continue on the order.'
+          : quote.state === 'sent' ? (canBook ? 'When the customer confirms and pays the advance, press Book order'
+            : isSelection ? 'When the customer picks their items, make the Primary quote from this one (below)'
+            : 'Follow up with the customer on this quote')
+          : productLines.length === 0 ? 'Add the items the customer is interested in'
+          : quote.approval_status === 'pending' ? `Waiting for approval of the ${pct ?? ''}% discount. Editing is locked until then.`
+          : quote.approval_status === 'rejected' ? 'Approval was declined. Change the discount or ask again with a reason.'
+          : quote.approval_status === 'needed' ? 'The discount is above your limit. Ask for approval on the right.'
+          : 'Print or share the PDF with the customer, then press Mark as sent';
+        return (
+          <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            <Steps steps={['Items added', 'Discount approved', 'Ready to send', 'Sent to customer', 'Order booked']} current={at} />
+            <div className="mt-4 flex items-center gap-3 rounded-[12px] bg-ms-accent-soft px-4 py-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent text-white"><ArrowRight className="h-4 w-4" /></span>
+              <div className="text-sm"><span className="font-bold text-ms-accent">Next step: </span><span className="font-semibold text-ms-ink">{next}</span></div>
+            </div>
+          </div>
+        );
+      })()}
+
       <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
         <div className="space-y-4">
           <Card title={`Items (${productLines.length})`}>
@@ -286,10 +311,6 @@ export default function QuotePage() {
             {dirty && <p className="mt-2 text-xs font-semibold text-ms-warn">Unsaved changes</p>}
           </Card>
 
-          <QuoteOffersPanel quoteId={quote.id} draft={quote.state === 'draft'} dirty={dirty} onChanged={load} />
-
-          {quote.number && !isSelection && quote.state !== 'cancelled' && <QuotePromise quoteId={quote.id} open={quote.state === 'draft' || quote.state === 'sent'} />}
-
           {quote.state === 'draft' && quote.approval_status !== 'not_needed' && (
             <Card title={pricing && pricing !== 'discount' ? 'Approval (pricing)' : 'Discount approval'}>
               {quote.approval_status === 'pending' ? (
@@ -324,7 +345,19 @@ export default function QuotePage() {
             </Card>
           )}
 
-          <Card title="On the printed quote">
+          <Fold title="Sets and partner price" hint="Bundle sets, dealer or franchise quotes">
+            <QuoteOffersPanel quoteId={quote.id} draft={quote.state === 'draft'} dirty={dirty} onChanged={load} />
+          </Fold>
+
+          {quote.number && !isSelection && quote.state !== 'cancelled' && (
+            <Fold title="Delivery date" hint="Earliest date and what you promise">
+              <QuotePromise quoteId={quote.id} open={quote.state === 'draft' || quote.state === 'sent'} />
+            </Fold>
+          )}
+
+
+          <Fold title="On the printed quote" hint="Totals, GST, advance, validity, note">
+            <Card>
             <div className="space-y-2.5 text-sm">
               {([
                 ['show_total', 'Show the grand total'], ['show_unit_discounted', 'Show discounted unit price'],
@@ -353,9 +386,10 @@ export default function QuotePage() {
               </Field>
             </div>
           </Card>
+          </Fold>
 
           {access.can('sales.quotes', 'create') && quote.state !== 'confirmed' && (
-            <Card title="Next steps">
+            <Card title="Other actions">
               <div className="space-y-2">
                 {isSelection && productLines.length > 0 && (pickPrimary ? (
                   <>
@@ -640,5 +674,18 @@ function AddBar({ onAdd, isSelection, groups, onProducts }: {
         </ul>
       )}
     </div>
+  );
+}
+
+/** A folded section for settings that are rarely changed, so the side column stays short. */
+function Fold({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
+  return (
+    <details className="group rounded-ms border border-ms-line/70 bg-ms-surface shadow-ms">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-4">
+        <span className="text-[15px] font-bold">{title}</span>
+        <span className="text-xs font-semibold text-ms-accent group-open:hidden" title={hint}>Show</span>
+      </summary>
+      <div className="px-2 pb-2 [&>section]:border-0 [&>section]:shadow-none">{children}</div>
+    </details>
   );
 }

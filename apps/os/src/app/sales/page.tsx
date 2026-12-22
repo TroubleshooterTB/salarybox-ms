@@ -7,7 +7,8 @@ import CashToClose from '@/components/accounts/CashToClose';
 import MyTickets from '@/components/service/MyTickets';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Badge, Button, Card, Notice, PageHeader, Stat } from '@ms/ui/components';
+import { Badge, Button, Card, EmptyState, Notice, PageHeader, Stat } from '@ms/ui/components';
+import { BadgeCheck, CheckCircle2, FileText, PhoneCall, Trophy, Users } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
@@ -78,10 +79,41 @@ export default function MyDay() {
 
   const hello = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening';
   const overdue = d?.due.filter((l) => isOverdue(l.next_followup_at)) || [];
+  type Call = { kind: string; lead: LeadRow; why: string; sub: string; tone: 'bad' | 'warn' | 'neutral'; rank: number };
+  const calls: Call[] = !d ? [] : [
+    ...d.fresh.map((l) => {
+      const sla = settings.sources.find((x) => x.code === l.source_code)?.sla_minutes || 480;
+      const late = Date.now() - new Date(l.created_at).getTime() > sla * 60000;
+      return { kind: 'new', lead: l, rank: late ? 0 : 1, tone: (late ? 'bad' : 'warn') as Call['tone'],
+        sub: `New enquiry · ${settings.sourceName(l.source_code)}${l.city ? ` · ${l.city}` : ''}`,
+        why: late ? `First call is late · came in ${when(l.created_at)}` : `First call within ${sla >= 60 ? `${sla / 60} h` : `${sla} min`} · came in ${when(l.created_at)}` };
+    }),
+    ...d.due.filter((l) => !d.fresh.some((f) => f.id === l.id)).map((l) => {
+      const late = isOverdue(l.next_followup_at);
+      return { kind: 'due', lead: l, rank: late ? 2 : 3, tone: (late ? 'bad' : 'neutral') as Call['tone'],
+        sub: `${settings.stageName(l.stage_code)}${leadSubtitle(l) ? ` · ${leadSubtitle(l)}` : ''}`,
+        why: `${late ? 'Follow-up overdue' : 'Follow-up today'} · ${when(l.next_followup_at)}` };
+    }),
+  ].sort((a, b) => a.rank - b.rank);
+  type Todo = { key: string; href: string; title: string; sub: string; badge: string; tone: 'ok' | 'warn' | 'bad'; extra?: React.ReactNode };
+  const todo: Todo[] = !d ? [] : [
+    ...d.drafts.map((q) => ({ key: 'q' + q.id, href: `/sales/quotes/${q.id}`, title: `${q.contact_name || q.lead_title}`,
+      sub: `${q.number} · ${QUOTE_TYPE[q.quote_type || ''] || 'Quote'} · ${money(q.amount_total)}`,
+      tone: (q.approval_status === 'approved' ? 'ok' : q.approval_status === 'rejected' ? 'bad' : 'warn') as Todo['tone'],
+      badge: q.approval_status === 'approved' ? 'Approved · send it' : APPROVAL[q.approval_status] })),
+    ...d.costing.map((c) => ({ key: 'c' + c.id, href: `/sales/costing/${c.id}`, title: c.title, sub: `${c.number} · ${c.contact_name || 'No enquiry'}`,
+      tone: (c.status === 'need_info' ? 'warn' : 'ok') as Todo['tone'], badge: c.status === 'need_info' ? 'Costing asked you' : `${money(c.unit_mrp)} · use in quote` })),
+    ...d.orders.map((o) => ({ key: 'o' + o.id, href: `/orders/${o.id}`, title: `${o.contact_name || o.lead_title}`,
+      sub: `${orderRef(o)} · ${money(o.amount_total)}`, tone: 'warn' as const, badge: 'Start-up checks',
+      extra: <span className="mt-1 block"><GateChips order={o} /></span> })),
+    ...d.expiring.map((q) => ({ key: 'e' + q.id, href: `/sales/quotes/${q.id}`, title: `${q.contact_name || q.lead_title}`,
+      sub: `${q.number} · ${money(q.amount_total)}`, tone: 'warn' as const, badge: `Ends ${when(q.valid_until, false)}` })),
+  ];
+  const quoteCount = todo.length;
 
   return (
     <>
-      <PageHeader title={hello} subtitle="Your follow-ups, new enquiries and quotes for today."
+      <PageHeader title={hello} subtitle="Who to call, and which quotes and orders need you today."
         actions={access.can('sales.leads', 'create') && <Link href="/sales/leads/new"><Button variant="accent">+ New enquiry</Button></Link>} />
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
       {!d ? <p className="text-sm text-ms-muted">Loading…</p> : (
@@ -105,139 +137,60 @@ export default function MyDay() {
             </Notice>
           )}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Follow-ups today" value={d.due.length} note={overdue.length ? `${overdue.length} overdue` : 'None overdue'} />
-            <Stat label="Open leads" value={d.openCount} note={moneyShort(d.openValue) + ' expected'} />
-            <Stat label="Won this month" value={moneyShort(d.wonMonth)} />
+            <Stat icon={<PhoneCall />} tone={overdue.length ? 'bad' : 'ok'} label="Calls to make today" value={calls.length}
+              note={overdue.length ? `${overdue.length} follow-ups overdue` : 'None overdue'} />
+            <Stat icon={<Users />} label="Open enquiries" value={d.openCount} note={moneyShort(d.openValue) + ' expected'} />
+            <Stat icon={<Trophy />} tone="ok" label="Won this month" value={moneyShort(d.wonMonth)} />
             {access.can('sales.quotes', 'approve')
-              ? <Stat label="Approvals for you" value={<Link href="/sales/approvals" className="hover:underline">{d.approvals}</Link>} />
-              : <Stat label="New, not yet called" value={d.fresh.length} />}
+              ? <Stat icon={<BadgeCheck />} tone={d.approvals ? 'warn' : 'neutral'} label="Discounts for you to approve"
+                  value={<Link href="/sales/approvals" className="hover:underline">{d.approvals}</Link>} />
+              : <Stat icon={<FileText />} tone={quoteCount ? 'warn' : 'neutral'} label="Quotes and orders to act on" value={quoteCount} />}
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Card title={`Follow-ups due (${d.due.length})`}>
-              {d.due.length === 0 ? <Empty text="Nothing due today. Good work." /> : (
-                <ul className="divide-y divide-ms-line">
-                  {d.due.map((l) => (
-                    <li key={l.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <Link href={`/sales/leads/${l.id}`} className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-semibold">{l.contact_name || l.title}</div>
-                        <div className="truncate text-xs text-ms-muted">
-                          {settings.stageName(l.stage_code)}{leadSubtitle(l) ? ` · ${leadSubtitle(l)}` : ''}
-                        </div>
-                        <div className={`text-xs font-semibold ${isOverdue(l.next_followup_at) ? 'text-ms-bad' : 'text-ms-muted'}`}>
-                          {isOverdue(l.next_followup_at) ? 'Overdue · ' : ''}{when(l.next_followup_at)}
-                        </div>
+          <div className="grid items-start gap-5 xl:grid-cols-[1.35fr_1fr]">
+            <Card title="Call these first" subtitle="New enquiries, then overdue follow-ups, then today's" icon={<PhoneCall />}>
+              {calls.length === 0 ? <EmptyState icon={<CheckCircle2 />} title="No calls waiting">Every enquiry is contacted and nothing is due today.</EmptyState> : (
+                <Short items={calls} n={6} render={(c) => {
+                  const l = c.lead;
+                  return (
+                    <li key={c.kind + l.id} className="flex items-center gap-3 py-3">
+                      <Link href={`/sales/leads/${l.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold ${c.tone === 'bad' ? 'bg-ms-bad-soft text-ms-bad' : c.tone === 'warn' ? 'bg-ms-warn-soft text-ms-warn' : 'bg-ms-surface-2 text-ms-muted'}`}>
+                          {initials(l.contact_name || l.title)}</span>
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-sm font-bold text-ms-ink">{l.contact_name || l.title}</span>
+                            {l.temperature && <Badge tone={TEMP_TONE[l.temperature]}>{l.temperature}</Badge>}
+                          </span>
+                          <span className="block truncate text-xs text-ms-muted">{c.sub}</span>
+                          <span className={`block text-xs font-semibold ${c.tone === 'bad' ? 'text-ms-bad' : c.tone === 'warn' ? 'text-ms-warn' : 'text-ms-muted'}`}>{c.why}</span>
+                        </span>
                       </Link>
                       <ContactButtons lead={l} />
                     </li>
-                  ))}
-                </ul>
+                  );
+                }} />
               )}
             </Card>
 
-            <Card title={`New enquiries waiting for a first call (${d.fresh.length})`}>
-              {d.fresh.length === 0 ? <Empty text="Every new enquiry has been contacted." /> : (
-                <ul className="divide-y divide-ms-line">
-                  {d.fresh.map((l) => {
-                    const sla = settings.sources.find((s) => s.code === l.source_code)?.sla_minutes || 480;
-                    const late = Date.now() - new Date(l.created_at).getTime() > sla * 60000;
-                    return (
-                      <li key={l.id} className="flex items-center justify-between gap-3 py-2.5">
-                        <Link href={`/sales/leads/${l.id}`} className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate text-sm font-semibold">{l.contact_name || l.title}</span>
-                            {l.temperature && <Badge tone={TEMP_TONE[l.temperature]}>{l.temperature}</Badge>}
-                          </div>
-                          <div className="truncate text-xs text-ms-muted">{settings.sourceName(l.source_code)} · {l.city || '—'}</div>
-                          <div className={`text-xs font-semibold ${late ? 'text-ms-bad' : 'text-ms-warn'}`}>
-                            {late ? 'Response time missed · ' : 'Call within ' + (sla >= 60 ? `${sla / 60} h` : `${sla} min`) + ' · '}
-                            arrived {when(l.created_at)}
-                          </div>
-                        </Link>
-                        <ContactButtons lead={l} />
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </Card>
-
-            {d.costing.length > 0 && (
-              <Card title={`Costing: prices ready and questions (${d.costing.length})`}>
-                <ul className="divide-y divide-ms-line">
-                  {d.costing.map((c) => (
-                    <li key={c.id} className="py-2.5">
-                      <Link href={`/sales/costing/${c.id}`} className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold">{c.number} · {c.title}</div>
-                          <div className="text-xs text-ms-muted">{c.contact_name || 'No lead'}</div>
-                        </div>
-                        {c.status === 'need_info' ? <Badge tone="warn">Costing asked you</Badge>
-                          : <Badge tone="ok">{money(c.unit_mrp)} · use in quote</Badge>}
+            <div className="space-y-5">
+              <Card title="Quotes and orders" subtitle="Only what needs you" icon={<FileText />}>
+                {quoteCount === 0 ? <EmptyState icon={<CheckCircle2 />} title="Nothing waiting">No quotes or orders need you right now.</EmptyState> : (
+                  <Short items={todo} n={5} render={(t) => (
+                    <li key={t.key} className="py-3">
+                      <Link href={t.href} className="flex items-center justify-between gap-3">
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-bold text-ms-ink">{t.title}</span>
+                          <span className="block truncate text-xs text-ms-muted">{t.sub}</span>
+                          {t.extra}
+                        </span>
+                        <Badge tone={t.tone}>{t.badge}</Badge>
                       </Link>
                     </li>
-                  ))}
-                </ul>
-              </Card>
-            )}
-
-            <Card title="My quotes needing action">
-              {d.drafts.length === 0 ? <Empty text="No drafts waiting on approval." /> : (
-                <ul className="divide-y divide-ms-line">
-                  {d.drafts.map((q) => (
-                    <li key={q.id} className="py-2.5">
-                      <Link href={`/sales/quotes/${q.id}`} className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold">{q.number} · {q.contact_name || q.lead_title}</div>
-                          <div className="text-xs text-ms-muted">{QUOTE_TYPE[q.quote_type || ''] || 'Quote'} · {money(q.amount_total)} · max disc {q.max_line_discount}%</div>
-                        </div>
-                        <Badge tone={q.approval_status === 'approved' ? 'ok' : q.approval_status === 'rejected' ? 'bad' : 'warn'}>
-                          {q.approval_status === 'approved' ? 'Approved, ready to send' : APPROVAL[q.approval_status]}
-                        </Badge>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-
-            {(d.orders.length > 0 || access.can('sales.orders', 'view')) && (
-              <Card title={`My orders waiting for start-up checks (${d.orders.length})`}>
-                {d.orders.length === 0 ? <Empty text="No booked orders waiting." /> : (
-                  <ul className="divide-y divide-ms-line">
-                    {d.orders.map((o) => (
-                      <li key={o.id} className="py-2.5">
-                        <Link href={`/orders/${o.id}`} className="block">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="truncate text-sm font-semibold">{orderRef(o)} · {o.contact_name || o.lead_title}</div>
-                            <span className="shrink-0 text-sm">{money(o.amount_total)}</span>
-                          </div>
-                          <div className="mt-1"><GateChips order={o} /></div>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
+                  )} />
                 )}
               </Card>
-            )}
-
-            <Card title="Sent quotes expiring in 3 days">
-              {d.expiring.length === 0 ? <Empty text="None expiring soon." /> : (
-                <ul className="divide-y divide-ms-line">
-                  {d.expiring.map((q) => (
-                    <li key={q.id} className="py-2.5">
-                      <Link href={`/sales/quotes/${q.id}`} className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold">{q.number} · {q.contact_name || q.lead_title}</div>
-                          <div className="text-xs text-ms-muted">{money(q.amount_total)}</div>
-                        </div>
-                        <span className="text-xs font-semibold text-ms-warn">Valid till {when(q.valid_until, false)}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
+            </div>
           </div>
         </div>
       )}
@@ -245,6 +198,20 @@ export default function MyDay() {
   );
 }
 
-function Empty({ text }: { text: string }) {
-  return <p className="py-4 text-center text-sm text-ms-muted">{text}</p>;
+function initials(name: string | null) {
+  return (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+}
+
+/** Shows the first n rows and a "Show all" link, so a long list does not take over the page. */
+function Short<T>({ items, n, render }: { items: T[]; n: number; render: (t: T) => React.ReactNode }) {
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      <ul className="divide-y divide-ms-line/70">{(all ? items : items.slice(0, n)).map(render)}</ul>
+      {items.length > n && (
+        <button onClick={() => setAll(!all)} className="mt-2 text-sm font-bold text-ms-accent hover:underline">
+          {all ? 'Show fewer' : `Show all ${items.length}`}</button>
+      )}
+    </>
+  );
 }

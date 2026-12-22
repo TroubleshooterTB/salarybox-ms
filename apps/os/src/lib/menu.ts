@@ -2,8 +2,9 @@
 // module is switched on for them and the pages their role may open. The database still checks every action.
 import type { Action } from '@/lib/os';
 
+/** more: folded under "More" in the menu, to keep the list short. */
 /** wide: only for people who see more than their own work in that module (managers, planners), not floor staff. */
-export interface MenuPage { href: string; label: string; module?: string | null; action?: Action; exact?: boolean; wide?: boolean }
+export interface MenuPage { href: string; label: string; module?: string | null; action?: Action; exact?: boolean; wide?: boolean; more?: boolean }
 export interface MenuArea { key: string; label: string; feature: string; home: string; module: string | null; action?: Action; pages: MenuPage[] }
 
 export const MY_PAGES: MenuPage[] = [
@@ -18,15 +19,15 @@ export const AREAS: MenuArea[] = [
     { href: '/sales', label: 'Sales day', module: 'sales.leads', exact: true },
     { href: '/sales/pipeline', label: 'Pipeline', module: 'sales.leads' },
     { href: '/sales/inbox', label: 'Lead inbox', module: 'sales.inbox' },
-    { href: '/sales/leads/new', label: 'New enquiry', module: 'sales.leads', action: 'create' },
+    { href: '/sales/leads/new', label: 'New enquiry', module: 'sales.leads', action: 'create', more: true },
     { href: '/sales/quotes', label: 'Quotations', module: 'sales.quotes' },
     { href: '/sales/approvals', label: 'Approvals', module: 'sales.quotes', action: 'approve' },
     { href: '/sales/costing', label: 'Costing requests', module: 'sales.quotes' },
     { href: '/sales/visits', label: 'Visits', module: 'sales.leads' },
-    { href: '/sales/kit', label: 'Sales kit', module: 'sales.leads' },
-    { href: '/sales/present', label: 'Show the customer', module: 'sales.leads' },
-    { href: '/sales/offers', label: 'Offers', module: 'sales.quotes' },
-    { href: '/sales/commission', label: 'Commission', module: 'sales.leads' },
+    { href: '/sales/kit', label: 'Sales kit', module: 'sales.leads', more: true },
+    { href: '/sales/present', label: 'Show the customer', module: 'sales.leads', more: true },
+    { href: '/sales/offers', label: 'Offers', module: 'sales.quotes', more: true },
+    { href: '/sales/commission', label: 'Commission', module: 'sales.leads', more: true },
   ] },
   { key: 'orders', label: 'Orders', feature: 'module_sales', home: '/orders/all', module: 'sales.orders', pages: [
     { href: '/orders/all', label: 'All orders', module: 'sales.orders' },

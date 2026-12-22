@@ -104,7 +104,7 @@ export default function NewLead() {
 
   return (
     <>
-      <PageHeader title="New enquiry" subtitle="Seven quick fields. Everything else can be added later." />
+      <PageHeader title="New enquiry" subtitle="Seven quick fields. The rest is optional and can be added later." />
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <Card>
           <details className="mb-4 rounded-ms border border-ms-line p-3" open={!!paste}>
@@ -124,16 +124,11 @@ export default function NewLead() {
             <Field label="Mobile *" hint="10-digit number; +91 is added automatically">
               <Input value={f.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" />
             </Field>
-            <Field label="Email">
-              <Input value={f.email} onChange={(e) => set('email', e.target.value)} type="email" />
-            </Field>
             <Field label="City">
               <Input value={f.city} onChange={(e) => set('city', e.target.value)} />
             </Field>
-            <Field label="Brand">
-              <Select value={f.brand_id} onChange={(e) => set('brand_id', e.target.value)}>
-                {settings.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </Select>
+            <Field label="Interested in">
+              <Input value={f.product_interest} onChange={(e) => set('product_interest', e.target.value)} placeholder="e.g. 3+1+1 sofa set, swing" />
             </Field>
             <Field label="Segment *">
               <Select value={f.segment_code} onChange={(e) => set('segment_code', e.target.value)}>
@@ -146,8 +141,22 @@ export default function NewLead() {
                 {settings.sources.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
               </Select>
             </Field>
-            <Field label="Interested in">
-              <Input value={f.product_interest} onChange={(e) => set('product_interest', e.target.value)} placeholder="e.g. 3+1+1 sofa set, swing" />
+            <Field label="First follow-up *">
+              <Input type="datetime-local" value={f.next} onChange={(e) => set('next', e.target.value)} />
+            </Field>
+          </div>
+          <details className="group mt-5 rounded-ms border border-ms-line/70 bg-ms-surface-2/40">
+            <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold text-ms-ink">
+              <span className="mr-1 inline-block text-ms-accent transition group-open:rotate-90">›</span> More details <span className="font-semibold text-ms-muted">(optional: email, brand, value, how hot, note)</span>
+            </summary>
+            <div className="grid gap-4 px-4 pb-4 sm:grid-cols-2">
+            <Field label="Email">
+              <Input value={f.email} onChange={(e) => set('email', e.target.value)} type="email" />
+            </Field>
+            <Field label="Brand">
+              <Select value={f.brand_id} onChange={(e) => set('brand_id', e.target.value)}>
+                {settings.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </Select>
             </Field>
             <Field label="Estimated value (₹)">
               <Input value={f.expected_value} onChange={(e) => set('expected_value', e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" />
@@ -168,9 +177,6 @@ export default function NewLead() {
                 </Select>
               </Field>
             )}
-            <Field label="First follow-up *">
-              <Input type="datetime-local" value={f.next} onChange={(e) => set('next', e.target.value)} />
-            </Field>
             <div className="sm:col-span-2">
               <Field label="Note">
                 <textarea value={f.note} onChange={(e) => set('note', e.target.value)} rows={3}
@@ -180,7 +186,8 @@ export default function NewLead() {
             <label className="flex items-center gap-2 text-sm text-ms-muted">
               <input type="checkbox" checked={f.is_company} onChange={(e) => set('is_company', e.target.checked)} /> This is a company (B2B)
             </label>
-          </div>
+            </div>
+          </details>
           {error && <div className="mt-4"><Notice tone="bad">{error}</Notice></div>}
           <div className="mt-5 flex gap-2">
             <Button variant="accent" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save enquiry'}</Button>

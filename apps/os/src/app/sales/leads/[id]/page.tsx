@@ -5,7 +5,8 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps } from '@ms/ui/components';
+import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
@@ -147,7 +148,7 @@ export default function LeadPage() {
 
   return (
     <>
-      <div className="mb-2 text-xs text-ms-muted"><Link href="/sales/pipeline" className="hover:underline">Pipeline</Link> / Lead</div>
+      <div className="mb-2 text-xs text-ms-muted"><Link href="/sales/pipeline" className="hover:underline">Pipeline</Link> / Enquiry</div>
       <PageHeader
         title={<span className="flex flex-wrap items-center gap-2">{lead.contact_name || lead.title}
           {lead.temperature && <Badge tone={TEMP_TONE[lead.temperature]}>{lead.temperature}</Badge>}
@@ -160,24 +161,52 @@ export default function LeadPage() {
       />
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
 
-      {/* Stage strip */}
-      {canEdit && (
-        <div className="mb-5 flex flex-wrap gap-1.5">
-          {settings.stages.map((s) => {
-            const on = s.code === lead.stage_code;
-            return (
-              <button key={s.code} disabled={on}
-                onClick={() => (s.code === 'lost' ? setLostOpen(true)
-                  : s.code === 'won' ? confirm('Mark this lead as won?') && setStage('won') : setStage(s.code))}
-                className={`rounded-ms border px-3 py-1.5 text-xs font-semibold transition ${on
-                  ? s.code === 'lost' ? 'border-ms-bad bg-ms-bad text-white' : 'border-ms-ink bg-ms-primary text-ms-on-primary'
-                  : 'border-ms-line bg-ms-surface text-ms-muted hover:text-ms-ink'}`}>
-                {s.name}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {/* Journey: where this enquiry is, and the one next step */}
+      {(() => {
+        const flow = settings.stages.filter((x) => x.code !== 'lost');
+        const idx = lead.stage_code === 'lost' ? -1 : flow.findIndex((x) => x.code === lead.stage_code);
+        const won = lead.stage_code === 'won';
+        const nextStage = idx >= 0 && idx < flow.length - 1 ? flow[idx + 1] : null;
+        const order = quotes.find((q) => (q as QuoteRow & { order_id?: string | null }).order_id) as (QuoteRow & { order_id?: string | null; order_ref?: string | null }) | undefined;
+        const tip = lead.stage_code === 'lost' ? `Lost: ${settings.lostName(lead.lost_reason_code)}${lead.lost_note ? ` · ${lead.lost_note}` : ''}`
+          : won ? 'Order booked. Follow it on the order page.'
+          : lead.stage_code === 'new' ? 'Call the customer and find out what they need'
+          : quotes.length === 0 ? 'Make a Selection quote with the options the customer liked'
+          : lead.stage_code === 'negotiation' ? 'Agree the price, take the advance and book the order from the quote'
+          : lead.stage_code === 'quote_sent' ? 'Follow up on the quote and agree the final price'
+          : lead.stage_code === 'site_visit' ? 'Send the quote after the visit'
+          : 'Book a site visit or showroom meeting, then send the quote';
+        return (
+          <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
+            {idx >= 0 && <Steps steps={flow.map((x) => x.name)} current={won ? flow.length : idx} />}
+            <div className={`${idx >= 0 ? 'mt-4' : ''} flex flex-wrap items-center gap-3 rounded-[12px] px-4 py-3 ${lead.stage_code === 'lost' ? 'bg-ms-bad-soft' : 'bg-ms-accent-soft'}`}>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white ${lead.stage_code === 'lost' ? 'bg-ms-bad' : 'bg-ms-accent'}`}><ArrowRight className="h-4 w-4" /></span>
+              <div className="min-w-[200px] flex-1 text-sm"><span className={`font-bold ${lead.stage_code === 'lost' ? 'text-ms-bad' : 'text-ms-accent'}`}>{lead.stage_code === 'lost' ? '' : 'Next step: '}</span>
+                <span className="font-semibold text-ms-ink">{tip}</span></div>
+              {won && order?.order_id && <Link href={`/orders/${order.order_id}`}><Button size="sm" variant="accent">Open order {order.order_ref}</Button></Link>}
+              {canEdit && !won && lead.stage_code !== 'lost' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {nextStage && nextStage.code !== 'won' && <Button size="sm" variant="accent" onClick={() => setStage(nextStage.code)}>Move to {nextStage.name}</Button>}
+                  <Button size="sm" variant="ghost" onClick={() => setLostOpen(true)}>Mark lost</Button>
+                  <Select className="h-8 w-auto text-xs" value="" onChange={(e) => {
+                    const c = e.target.value; if (!c) return;
+                    if (c === 'lost') setLostOpen(true); else if (c === 'won') { if (confirm('Mark this enquiry as won?')) setStage('won'); } else setStage(c);
+                  }}>
+                    <option value="">Other stage…</option>
+                    {settings.stages.filter((x) => x.code !== lead.stage_code).map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+                  </Select>
+                </div>
+              )}
+              {canEdit && (won || lead.stage_code === 'lost') && (
+                <Select className="h-8 w-auto text-xs" value="" onChange={(e) => e.target.value && setStage(e.target.value)}>
+                  <option value="">Reopen at…</option>
+                  {settings.stages.filter((x) => !['won', 'lost'].includes(x.code)).map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+                </Select>
+              )}
+            </div>
+          </div>
+        );
+      })()}
       {lostOpen && (
         <Card title="Why was it lost?" className="mb-5">
           <div className="grid gap-3 sm:grid-cols-[220px_1fr_auto] sm:items-end">
@@ -302,7 +331,7 @@ export default function LeadPage() {
         </div>
 
         <div className="space-y-5">
-          <Card title="Customer">
+          <Card title="Customer and follow-up">
             <div className="space-y-1.5 text-sm">
               <div className="font-semibold">{lead.contact_name || '—'}</div>
               <div className="flex items-center justify-between gap-2">
@@ -315,6 +344,17 @@ export default function LeadPage() {
               <div className="text-ms-muted">{lead.city || '—'}</div>
               {lead.architect_name && <div className="text-ms-muted">Architect / interior designer: {lead.architect_name}</div>}
             </div>
+            <div className="mt-3 border-t border-ms-line/70 pt-3"><div className="space-y-1 text-sm">
+              <div className={isOverdue(lead.next_followup_at) && open ? 'font-semibold text-ms-bad' : ''}>
+                {open ? (lead.next_followup_at ? `Next: ${when(lead.next_followup_at)}` : 'No date set') : 'Closed ' + when(lead.closed_at, false)}
+              </div>
+              <div className="text-xs text-ms-muted">Last activity {ago(lead.last_activity_at)} · Created {when(lead.created_at, false)}</div>
+              {lead.expected_value != null && <div className="text-xs text-ms-muted">Expected value {money(lead.expected_value)}</div>}
+              {lead.stage_code === 'lost' && (
+                <div className="text-xs text-ms-bad">Lost: {settings.lostName(lead.lost_reason_code)}{lead.lost_note ? ` · ${lead.lost_note}` : ''}</div>
+              )}
+            </div>
+            </div>
             {phone && (
               <div className="mt-3 flex gap-2">
                 <a href={telHref(phone)} className="flex-1"><Button className="w-full" variant="ghost">Call</Button></a>
@@ -325,27 +365,7 @@ export default function LeadPage() {
             )}
           </Card>
 
-          <Card title="Follow-up">
-            <div className="space-y-1 text-sm">
-              <div className={isOverdue(lead.next_followup_at) && open ? 'font-semibold text-ms-bad' : ''}>
-                {open ? (lead.next_followup_at ? `Next: ${when(lead.next_followup_at)}` : 'No date set') : 'Closed ' + when(lead.closed_at, false)}
-              </div>
-              <div className="text-xs text-ms-muted">Last activity {ago(lead.last_activity_at)} · Created {when(lead.created_at, false)}</div>
-              {lead.expected_value != null && <div className="text-xs text-ms-muted">Expected value {money(lead.expected_value)}</div>}
-              {lead.stage_code === 'lost' && (
-                <div className="text-xs text-ms-bad">Lost: {settings.lostName(lead.lost_reason_code)}{lead.lost_note ? ` · ${lead.lost_note}` : ''}</div>
-              )}
-            </div>
-          </Card>
-
-          <Card title={`Quotes (${quotes.length})`}
-            actions={access.can('sales.quotes', 'create') && canEdit && (
-              <>
-                <Button size="sm" variant="ghost" onClick={() => newQuote('selection')}>+ Selection</Button>
-                <Button size="sm" variant="ghost" onClick={() => newQuote('primary')}>+ Primary</Button>
-                <Link href={`/sales/costing/new?lead=${lead.id}`}><Button size="sm" variant="ghost">Request costing</Button></Link>
-              </>
-            )}>
+          <Card title={`Quotes (${quotes.length})`}>
             {quotes.length === 0 ? <p className="text-sm text-ms-muted">No quotes yet.</p> : (
               <ul className="divide-y divide-ms-line">
                 {quotes.map((q) => (
@@ -365,10 +385,23 @@ export default function LeadPage() {
                 ))}
               </ul>
             )}
+            {access.can('sales.quotes', 'create') && canEdit && open && (
+              <div className="mt-3 flex flex-wrap gap-2 border-t border-ms-line/70 pt-3">
+                <Button size="sm" variant="accent" onClick={() => newQuote('selection')}>+ Selection quote</Button>
+                <Button size="sm" variant="ghost" onClick={() => newQuote('primary')}>+ Final quote</Button>
+                <Link href={`/sales/costing/new?lead=${lead.id}`}><Button size="sm" variant="ghost">Ask for a price</Button></Link>
+              </div>
+            )}
           </Card>
 
-          {open && <LeadPartnerPanel leadId={lead.id} />}
           {open && <LeadKitPanel leadId={lead.id} phone={phone} name={lead.contact_name || null} />}
+
+          <details className="group rounded-ms border border-ms-line/70 bg-ms-surface shadow-ms">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-[15px] font-bold">
+              <MoreHorizontal className="h-4 w-4 text-ms-muted" /> More for this enquiry
+            </summary>
+            <div className="space-y-4 px-3 pb-3">
+          {open && <LeadPartnerPanel leadId={lead.id} />}
           <LeadMarketingPanel leadId={lead.id} />
 
           {access.can('sales.leads', 'approve') && people.length > 0 && (
@@ -393,8 +426,10 @@ export default function LeadPage() {
               onClick={async () => {
                 if (!confirm('Delete this lead? It can be restored by an all-leads editor.')) return;
                 if (await run(() => supabase.rpc('os_lead_delete', { p_lead: lead.id, p_restore: false }))) router.push('/sales/pipeline');
-              }}>Delete lead</button>
+              }}>Delete this enquiry</button>
           )}
+            </div>
+          </details>
         </div>
       </div>
     </>

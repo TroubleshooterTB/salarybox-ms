@@ -65,6 +65,7 @@ export default function AppSidebar({ access, theme, toggleTheme, onClose }:
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, []);
+  const [more, setMore] = useState<Record<string, boolean>>({});
   const toggle = (k: string) => {
     const next = { ...open, [k]: !(open[k] ?? k === here) };
     setOpen(next); localStorage.setItem('ms-os-menu-open', JSON.stringify(next));
@@ -132,7 +133,20 @@ export default function AppSidebar({ access, theme, toggleTheme, onClose }:
                 <span className="flex-1 truncate">{a.label}</span>
                 {isOpen ? <ChevronDown className="h-4 w-4 text-ms-side-muted" /> : <ChevronRight className="h-4 w-4 text-ms-side-muted" />}
               </button>
-              {isOpen && <div className="space-y-0.5 pb-2 pt-0.5">{a.pages.map((p) => link(p, true))}</div>}
+              {isOpen && (() => {
+                const main = a.pages.filter((p) => !p.more), extra = a.pages.filter((p) => p.more);
+                const showMore = more[a.key] || extra.some((p) => isActive(pathname, p));
+                return (
+                  <div className="space-y-0.5 pb-2 pt-0.5">
+                    {main.map((p) => link(p, true))}
+                    {extra.length > 0 && (showMore ? extra.map((p) => link(p, true)) : (
+                      <button onClick={() => setMore({ ...more, [a.key]: true })}
+                        className="ml-[22px] flex items-center gap-1 border-l border-ms-line py-2 pl-4 text-[12px] font-bold text-ms-side-muted hover:text-ms-accent">
+                        More ({extra.length}) <ChevronDown className="h-3.5 w-3.5" /></button>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           );
         })}

@@ -25,6 +25,8 @@ export default function Pipeline() {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [rows, setRows] = useState<LeadRow[]>([]);
+  const [drag, setDrag] = useState('');
+  const [over, setOver] = useState('');
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [stageFilter, setStageFilter] = useState('');
@@ -93,7 +95,7 @@ export default function Pipeline() {
 
   return (
     <>
-      <PageHeader title="Pipeline" subtitle="Open leads by stage. Won and lost show the last 30 days."
+      <PageHeader title="Pipeline" subtitle="Your enquiries by stage. Drag a card to move it. Won and lost show the last 30 days."
         actions={access.can('sales.leads', 'create') && <Link href="/sales/leads/new"><Button variant="accent">+ New enquiry</Button></Link>} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -136,7 +138,11 @@ export default function Pipeline() {
         <div className="-mx-4 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
           <div className="flex min-w-max gap-3">
             {columns.map(({ stage, items, value }) => (
-              <div key={stage.code} className="w-64 shrink-0 rounded-ms border border-ms-line bg-ms-surface-2/50">
+              <div key={stage.code} className={`w-64 shrink-0 rounded-ms border bg-ms-surface-2/50 ${over === stage.code ? 'border-ms-accent' : 'border-ms-line'}`}
+                onDragOver={(e) => { if (!stage.is_closed && drag) { e.preventDefault(); setOver(stage.code); } }}
+                onDragLeave={() => setOver('')}
+                onDrop={(e) => { e.preventDefault(); setOver(''); const l = rows.find((r) => r.id === drag); setDrag('');
+                  if (l && l.stage_code !== stage.code && !stage.is_closed) move(l, stage.code); }}>
                 <div className="flex items-baseline justify-between border-b border-ms-line px-3 py-2">
                   <span className="text-xs font-bold uppercase tracking-wider">{stage.name}</span>
                   <span className="text-[11px] text-ms-muted">{items.length} · {moneyShort(value)}</span>
@@ -145,7 +151,9 @@ export default function Pipeline() {
                   {loading && items.length === 0 && <p className="p-2 text-xs text-ms-muted">Loading…</p>}
                   {!loading && items.length === 0 && <p className="p-2 text-xs text-ms-muted">Nothing here</p>}
                   {items.map((l) => (
-                    <div key={l.id} className={`rounded-ms border border-ms-line bg-ms-surface p-2.5 ${busy === l.id ? 'opacity-50' : ''}`}>
+                    <div key={l.id} draggable={!stage.is_closed && access.can('sales.leads', 'edit')}
+                      onDragStart={() => setDrag(l.id)} onDragEnd={() => { setDrag(''); setOver(''); }}
+                      className={`rounded-[12px] border border-ms-line/70 bg-ms-surface p-3 shadow-ms transition hover:shadow-ms-lg ${busy === l.id ? 'opacity-50' : ''} ${drag === l.id ? 'opacity-40' : ''}`}>
                       <Link href={`/sales/leads/${l.id}`} className="block">
                         <div className="flex items-start justify-between gap-2">
                           <span className="text-sm font-semibold leading-tight">{l.contact_name || l.title}</span>
@@ -159,20 +167,20 @@ export default function Pipeline() {
                           {l.expected_value ? <span className="font-semibold text-ms-ink">{moneyShort(l.expected_value)}</span> : null}
                         </div>
                         {who === 'all' && <div className="mt-0.5 text-[11px] text-ms-muted">{l.owner_name || 'Unassigned'}</div>}
-                        {!stage.is_closed && (
-                          <div className={`mt-1 text-[11px] font-semibold ${isOverdue(l.next_followup_at) ? 'text-ms-bad' : 'text-ms-muted'}`}>
-                            Follow-up {when(l.next_followup_at)}
-                          </div>
-                        )}
                       </Link>
-                      {!stage.is_closed && access.can('sales.leads', 'edit') && (
-                        <select aria-label="Move to stage" value="" disabled={busy === l.id}
-                          onChange={(e) => e.target.value && move(l, e.target.value)}
-                          className="mt-2 h-7 w-full rounded-ms border border-ms-line bg-ms-surface px-2 text-xs text-ms-muted">
-                          <option value="">Move to…</option>
-                          {openStages.filter((s) => s.code !== stage.code).map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
-                        </select>
-                      )}
+                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-ms-line/60 pt-2">
+                        <span className={`text-[11px] font-semibold ${!stage.is_closed && isOverdue(l.next_followup_at) ? 'text-ms-bad' : 'text-ms-muted'}`}>
+                          {stage.is_closed ? when(l.closed_at, false) : l.next_followup_at ? `Call ${when(l.next_followup_at)}` : 'No follow-up set'}
+                        </span>
+                        {!stage.is_closed && access.can('sales.leads', 'edit') && (
+                          <select aria-label="Move to stage" value="" disabled={busy === l.id}
+                            onChange={(e) => e.target.value && move(l, e.target.value)}
+                            className="h-6 w-[68px] shrink-0 cursor-pointer rounded-full border border-ms-line bg-ms-surface-2 px-2 text-[11px] font-bold text-ms-muted hover:text-ms-accent">
+                            <option value="">Move ›</option>
+                            {openStages.filter((s) => s.code !== stage.code).map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+                          </select>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
