@@ -3,6 +3,7 @@
 // People: joining and leaving checklists, probations ending soon, and who still holds company items.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
+import { DoorOpen, Hourglass, UserPlus, Users } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -62,10 +63,10 @@ export default function PeoplePage() {
       <PageHeader title="People" subtitle="Joining and leaving checklists, probations ending soon, and who still holds company items. Salaries and attendance stay in SalaryBox." />
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <Stat label="People" value={String(rows.filter((r) => r.active).length)} />
-        <Stat label="Joining in progress" value={String(joining.length)} />
-        <Stat label="Leaving" value={String(leaving.length)} />
-        <Stat label="Probation ends in 30 days" value={String(probs.filter((p) => p.days_left <= 30).length)} />
+        <Stat label="People" value={String(rows.filter((r) => r.active).length)} icon={<Users />} />
+        <Stat label="Joining in progress" value={String(joining.length)} icon={<UserPlus />} tone={joining.length ? 'accent' : 'neutral'} />
+        <Stat label="Leaving" value={String(leaving.length)} icon={<DoorOpen />} tone={leaving.length ? 'warn' : 'neutral'} />
+        <Stat label="Probation ends in 30 days" value={String(probs.filter((p) => p.days_left <= 30).length)} icon={<Hourglass />} />
       </div>
 
       {probs.length > 0 && (
@@ -107,10 +108,12 @@ export default function PeoplePage() {
               </div>
               {r.assets_held > 0 && <Badge tone="accent">{r.assets_held} item{r.assets_held === 1 ? '' : 's'}</Badge>}
               {r.exit?.status === 'open' && <Badge tone="warn">Leaving {shortDate(r.exit.last_day)}</Badge>}
-              {!r.joining && <Button size="sm" variant="ghost" onClick={() => run(() => supabase.rpc('os_hr_start_joining', { p_profile: r.id, p_candidate: null }), 'Joining checklist and probation started; job description sent for signing if one exists.')}>Start joining</Button>}
-              {!r.exit && <Button size="sm" variant="ghost" onClick={() => setOpen(open === r.id ? null : r.id)}>Record leaving</Button>}
+              {(!r.joining || !r.exit) && <button type="button" className="text-sm font-semibold text-ms-muted hover:text-ms-accent" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Close' : 'Joining or leaving…'}</button>}
             </div>
-            {open === r.id && (
+            {open === r.id && !r.joining && (
+              <div className="mt-2"><Button size="sm" variant="ghost" onClick={() => run(() => supabase.rpc('os_hr_start_joining', { p_profile: r.id, p_candidate: null }), 'Joining checklist and probation started; job description sent for signing if one exists.')}>Start joining checklist</Button></div>
+            )}
+            {open === r.id && !r.exit && (
               <div className="mt-2 grid items-end gap-2 sm:grid-cols-4">
                 <Field label="Last working day"><Input type="date" value={exitF.last_day || ''} onChange={(e) => setExitF({ ...exitF, last_day: e.target.value })} /></Field>
                 <Field label="Why"><Select value={exitF.kind || 'resigned'} onChange={(e) => setExitF({ ...exitF, kind: e.target.value })}><option value="resigned">Resigned</option><option value="let_go">Asked to leave</option><option value="contract_end">Contract ended</option><option value="retired">Retired</option><option value="absconding">Stopped coming</option></Select></Field>

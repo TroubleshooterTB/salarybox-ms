@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
+import { Ban, CalendarClock, Handshake, UserPlus } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { moneyShort, rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -41,10 +42,10 @@ export default function PartnersPage() {
         actions={<Button onClick={() => setShowNew(!showNew)}>{showNew ? 'Close' : 'Add a partner'}</Button>} />
       {showNew && <NewPartner partners={rows} onDone={(id) => router.push(`/network/${id}`)} />}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Active" value={active.length} note={`${active.filter((r) => r.partner_type.startsWith('franchise')).length} franchises`} />
-        <Stat label="Being onboarded" value={onboarding.length} />
-        <Stat label="Suspended" value={rows.filter((r) => r.status === 'suspended').length} />
-        <Stat label="Agreements ending in 30 days" value={rows.filter((r) => r.renewal_due && r.status === 'active').length} />
+        <Stat label="Active" icon={<Handshake />} tone="accent" value={active.length} note={`${active.filter((r) => r.partner_type.startsWith('franchise')).length} franchises`} />
+        <Stat label="Being onboarded" value={onboarding.length} icon={<UserPlus />} />
+        <Stat label="Suspended" value={rows.filter((r) => r.status === 'suspended').length} icon={<Ban />} />
+        <Stat icon={<CalendarClock />} label="Agreements ending in 30 days" value={rows.filter((r) => r.renewal_due && r.status === 'active').length} />
       </div>
       <div className="mb-4 flex flex-wrap gap-2">
         <Select className="max-w-[200px]" value={type} onChange={(e) => setType(e.target.value as PartnerType | '')}>

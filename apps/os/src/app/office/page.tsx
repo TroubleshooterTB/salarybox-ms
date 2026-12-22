@@ -4,6 +4,7 @@
 // is reminded 7, 3 and 1 day before. Marking one done needs the challan or acknowledgement number, or the proof.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
+import { AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -58,9 +59,9 @@ export default function DeadlinesPage() {
       <PageHeader title="Deadlines" subtitle="Filing and payment due dates (GST, TDS, PF, ESI, ROC, licences). Each has an owner who is reminded 7, 3 and 1 day before; a missed one goes to the GM." />
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Stat label="Late" value={String(openTasks.filter((t) => t.days_left < 0).length)} />
-        <Stat label="Due in 7 days" value={String(openTasks.filter((t) => t.days_left >= 0 && t.days_left <= 7).length)} />
-        <Stat label="Done this month" value={String(tasks.filter((t) => t.status === 'done' && (t.done_at || '').slice(0, 7) === new Date().toISOString().slice(0, 7)).length)} />
+        <Stat label="Late" value={String(openTasks.filter((t) => t.days_left < 0).length)} icon={<AlertTriangle />} tone={openTasks.some((t) => t.days_left < 0) ? 'bad' : 'ok'} />
+        <Stat label="Due in 7 days" value={String(openTasks.filter((t) => t.days_left >= 0 && t.days_left <= 7).length)} icon={<CalendarClock />} tone="accent" />
+        <Stat icon={<CheckCircle2 />} label="Done this month" value={String(tasks.filter((t) => t.status === 'done' && (t.done_at || '').slice(0, 7) === new Date().toISOString().slice(0, 7)).length)} />
       </div>
 
       <Card title="Coming up">

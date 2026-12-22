@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
+import { AlertTriangle, CreditCard, PiggyBank, Receipt, Settings2, Wallet } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, moneyShort, rpcError, useSalesSettings } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -50,24 +51,15 @@ export default function PartnerPage() {
       {p.status_note && <div className="mb-4"><Notice tone={p.status === 'suspended' ? 'bad' : 'neutral'}>{p.status_note}</Notice></div>}
       {ex && p.partner_type !== 'architect' && (
         <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <Stat label="Balance due" value={moneyShort(ex.balance)} note={ex.balance < 0 ? 'we owe them' : undefined} />
-          <Stat label="Overdue" value={moneyShort(ex.overdue)} />
-          <Stat label="Orders not yet billed" value={moneyShort(ex.open_orders)} />
-          <Stat label="Credit left" value={ex.limit > 0 ? moneyShort(ex.available) : '—'} note={ex.limit > 0 ? `of ${moneyShort(ex.limit)}` : 'pays before dispatch'} />
-          <Stat label="Security deposit" value={moneyShort(ex.deposit)} />
+          <Stat label="Balance due" icon={<Wallet />} tone="accent" value={moneyShort(ex.balance)} note={ex.balance < 0 ? 'we owe them' : undefined} />
+          <Stat label="Overdue" icon={<AlertTriangle />} tone={ex.overdue > 0 ? 'bad' : 'ok'} value={moneyShort(ex.overdue)} />
+          <Stat icon={<Receipt />} label="Orders not yet billed" value={moneyShort(ex.open_orders)} />
+          <Stat icon={<CreditCard />} label="Credit left" value={ex.limit > 0 ? moneyShort(ex.available) : '—'} note={ex.limit > 0 ? `of ${moneyShort(ex.limit)}` : 'pays before dispatch'} />
+          <Stat icon={<PiggyBank />} label="Security deposit" value={moneyShort(ex.deposit)} />
         </div>
       )}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <StatusCard p={p} canEdit={canEdit} top={top} onDone={load} />
-        <Details p={p} canEdit={canEdit} onDone={load} />
-        {p.partner_type !== 'architect' && <Terms p={p} top={top} onDone={load} />}
-        {p.partner_type === 'architect' && <ArchitectTerms p={p} top={top} onDone={load} />}
-        {p.partner_type !== 'architect' && <Territory p={p} canEdit={canEdit} onDone={load} />}
-        <Logins p={p} canEdit={canEdit} onDone={load} />
-      </div>
-      {stmt && <StatementCard p={p} stmt={stmt} onDone={load} />}
       {p.partner_type !== 'architect' && (
-        <Card title="Orders" className="mt-5">
+        <Card title="Orders" className="mb-5">
           {orders.length === 0 ? <p className="text-sm text-ms-muted">No orders yet.</p> : (
             <Table head={['Order', 'Placed', 'Status', 'Where it is', 'Value']}>
               {orders.map((o) => (
@@ -84,6 +76,20 @@ export default function PartnerPage() {
           )}
         </Card>
       )}
+      {stmt && <StatementCard p={p} stmt={stmt} onDone={load} />}
+      <details open={p.status !== 'active'} className="mt-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 py-4 shadow-ms">
+        <summary className="flex cursor-pointer items-center gap-2 font-bold"><Settings2 className="h-4 w-4 text-ms-muted" />Details, terms, territory and logins</summary>
+        <div className="mt-4">
+      <div className="grid gap-5 lg:grid-cols-2">
+        <StatusCard p={p} canEdit={canEdit} top={top} onDone={load} />
+        <Details p={p} canEdit={canEdit} onDone={load} />
+        {p.partner_type !== 'architect' && <Terms p={p} top={top} onDone={load} />}
+        {p.partner_type === 'architect' && <ArchitectTerms p={p} top={top} onDone={load} />}
+        {p.partner_type !== 'architect' && <Territory p={p} canEdit={canEdit} onDone={load} />}
+        <Logins p={p} canEdit={canEdit} onDone={load} />
+      </div>
+        </div>
+      </details>
     </>
   );
 }

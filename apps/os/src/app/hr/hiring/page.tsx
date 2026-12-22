@@ -3,6 +3,7 @@
 // Hiring: requests to hire, candidates from first call to joining, interviews, and offers (salary approved by the GM or MD).
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
+import { Briefcase, MessagesSquare, Send, UserCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { pushCalendar } from '@/lib/connect';
 import { rpcError, waHref, when } from '@/lib/sales';
@@ -68,10 +69,10 @@ export default function HiringPage() {
       <PageHeader title="Hiring" subtitle="Requests to hire, candidates from first call to joining, interviews and offers. Every offer's salary is approved by the GM or MD before it goes out." />
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <Stat label="Roles hiring" value={String(openings.filter((o) => o.status === 'open').length)} />
-        <Stat label="In interviews" value={String(byStage(['interview']))} />
-        <Stat label="Offers out" value={String(byStage(['offer']))} />
-        <Stat label="Joined" value={String(byStage(['joined']))} />
+        <Stat icon={<Briefcase />} label="Roles hiring" value={String(openings.filter((o) => o.status === 'open').length)} />
+        <Stat icon={<MessagesSquare />} label="In interviews" value={String(byStage(['interview']))} />
+        <Stat icon={<Send />} label="Offers out" value={String(byStage(['offer']))} />
+        <Stat icon={<UserCheck />} tone="ok" label="Joined" value={String(byStage(['joined']))} />
       </div>
 
       {myInterviews.length > 0 && (
