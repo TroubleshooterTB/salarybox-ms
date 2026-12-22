@@ -1,6 +1,6 @@
 'use client';
 
-// Commission: each month, what a salesperson collected against their target and the commission it earns, by the
+// Sales incentives: each month, what a salesperson collected against their target and the incentive it earns, by the
 // slabs the GM sets (for example 80–100% of target → 1%, above 100% → 2%). Worked out on the 2nd for last month;
 // the GM or MD approve it before it goes to payroll. A salesperson sees only their own.
 import { Fragment, useCallback, useEffect, useState } from 'react';
@@ -48,7 +48,7 @@ export default function CommissionPage() {
 
   return (
     <>
-      <PageHeader title="Commission" subtitle="What was collected against target each month and the commission it earns. Only payments Accounts has checked count." />
+      <PageHeader title="Sales incentives" subtitle="What was collected against target each month and the incentive it earns. Only payments Accounts has checked count." />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Select className="w-48" value={month} onChange={(e) => setMonth(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</Select>
         <Button size="sm" variant="ghost" onClick={() => act(supabase.rpc('os_commission_run', { p_month: month }), 'Worked out again for everyone with a target.')}>Work it out now</Button>
@@ -61,17 +61,17 @@ export default function CommissionPage() {
           <Stat label="My target" value={moneyShort(mine.target)} icon={<Target />} />
           <Stat icon={<Wallet />} tone={Number(mine.achievement_pct) >= 100 ? 'ok' : 'accent'} label="Collected" value={moneyShort(mine.collected)} note={`${Number(mine.achievement_pct)}% of target`} />
           <Stat icon={<Percent />} label="Rate" value={`${Number(mine.rate_pct)}%`} />
-          <Stat icon={<Coins />} tone="ok" label="My commission" value={money(mine.amount)} note={COMMISSION_STATUS[mine.status]?.label} />
+          <Stat icon={<Coins />} tone="ok" label="My incentive" value={money(mine.amount)} note={COMMISSION_STATUS[mine.status]?.label} />
         </div>
       )}
       {editing && (
-        <Card title="Commission slabs" className="mb-4">
-          <p className="mb-2 text-sm text-ms-muted">Share of target achieved → commission on what was collected. Only the GM or MD can change these.</p>
+        <Card title="Incentive slabs" className="mb-4">
+          <p className="mb-2 text-sm text-ms-muted">Share of target achieved → incentive on what was collected. Only the GM or MD can change these.</p>
           {slabs.map((s, i) => (
             <div key={i} className="mb-2 grid grid-cols-[1fr_1fr_1fr_auto] gap-2">
               <Input placeholder="From %" value={s.from_pct} onChange={(e) => setSlabs(slabs.map((x, k) => k === i ? { ...x, from_pct: e.target.value } : x))} />
               <Input placeholder="Up to % (blank = no limit)" value={s.to_pct} onChange={(e) => setSlabs(slabs.map((x, k) => k === i ? { ...x, to_pct: e.target.value } : x))} />
-              <Input placeholder="Commission %" value={s.rate_pct} onChange={(e) => setSlabs(slabs.map((x, k) => k === i ? { ...x, rate_pct: e.target.value } : x))} />
+              <Input placeholder="Incentive %" value={s.rate_pct} onChange={(e) => setSlabs(slabs.map((x, k) => k === i ? { ...x, rate_pct: e.target.value } : x))} />
               <Button size="sm" variant="ghost" onClick={() => setSlabs(slabs.filter((_, k) => k !== i))}>✕</Button>
             </div>
           ))}
@@ -84,7 +84,7 @@ export default function CommissionPage() {
       {team && (
         <Card title={monthLabel(month)}>
           {rows.length === 0 ? <p className="text-sm text-ms-muted">Nothing worked out for this month yet.</p> : (
-            <Table head={['Person', 'Target', 'Collected', 'Achieved', 'Rate', 'Commission', '']}>
+            <Table head={['Person', 'Target', 'Collected', 'Achieved', 'Rate', 'Incentive', '']}>
               {rows.map((r) => (
                 <Fragment key={r.id}>
                   <tr onClick={() => setOpen(open === r.id ? null : r.id)} className="cursor-pointer">
@@ -103,7 +103,7 @@ export default function CommissionPage() {
           )}
         </Card>
       )}
-      {!team && !mine && <Card><p className="text-sm text-ms-muted">No commission for this month yet. It is worked out on the 2nd of the next month for everyone with a target.</p></Card>}
+      {!team && !mine && <Card><p className="text-sm text-ms-muted">No incentives for this month yet. It is worked out on the 2nd of the next month for everyone with a target.</p></Card>}
     </>
   );
 }

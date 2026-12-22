@@ -14,7 +14,7 @@ const NAV: NavItem[] = [
   { href: '/sales/kit', label: 'Sales kit', module: 'sales.leads' },
   { href: '/sales/present', label: 'Show the customer', module: 'sales.leads' },
   { href: '/sales/offers', label: 'Offers', module: 'sales.quotes' },
-  { href: '/sales/commission', label: 'Commission', module: 'sales.leads' },
+  { href: '/sales/commission', label: 'Sales incentives', module: 'sales.leads' },
   { href: '/orders', label: 'Orders →', module: 'sales.orders' },
 ];
 

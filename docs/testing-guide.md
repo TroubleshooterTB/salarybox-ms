@@ -110,7 +110,7 @@ Do it in this order; each step names the person to "try as". Tick as you go.
 - **My page** (anyone): attendance summary, job description to sign, letters, Google Calendar connect.
 
 ## Part E — your settings to enter while testing
-Commission slabs and increment bands (Sales settings / HR settings), referral rewards, Tally ledger names, TDS per vendor,
+Sales incentive slabs and increment bands (Sales settings / HR settings), referral rewards, Tally ledger names, TDS per vendor,
 cash points and keepers, warranty months for Urban Jula, Google review links per brand, export details (IEC, LUT).
 
 ## Part F — round 2: walk the sample orders (about 1 hour)
@@ -156,7 +156,7 @@ Anything that feels wrong, too hidden or still too busy: **Report a problem** on
 
 ## Part H — round 4: what the sales team asked for (about 40 minutes)
 
-Use "Try as" to switch people. Steps 1–7 are done as a **Field Sales** person, step 8 as the **Sales Head**, step 9 as the **GM**.
+Salespeople earn **incentives**; the word "commission" is not used for them. Use "Try as" to switch people. Steps 1–7 are done as a **Field Sales** person, step 8 as the **Sales Head**, step 9 as the **GM**.
 
 1. **New enquiry:** tap "Who is this?" (Mr./Mrs. or Architect, ID, PMC, Builder). Search "Brought by" and pick an architect,
    or add a new one from the search box. Set how sure you are (for example 50%) and the closing month. Save.
