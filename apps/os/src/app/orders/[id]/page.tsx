@@ -25,6 +25,7 @@ import OrderServicePanel from '@/components/service/OrderServicePanel';
 import OrderExportPanel from '@/components/exports/OrderExportPanel';
 import OrderArchitectPanel from '@/components/network/OrderArchitectPanel';
 import ApprovalLinkPanel from '@/components/orders/ApprovalLinkPanel';
+import PayLinkPanel from '@/components/orders/PayLinkPanel';
 import {
   type Gate, type OrderRow, type PaymentRow, HANGING, MAT_METHOD, ORDER_STATUS, PAY_KIND, PAY_MODE, PO_STATUS,
   STATUS_TONE, orderRef } from '@/lib/orders';
@@ -257,6 +258,8 @@ export default function OrderPage() {
         <div className="space-y-4">
           {live && ['in_production', 'ready', 'dispatched', 'delivered'].includes(o.status) && (
             <OrderDispatchPanel orderId={o.id} customerPhone={o.phone_visible ? o.site_contact_phone : null} />)}
+          {live && (salesSide || access.can('accounts', 'edit')) && !o.imported && o.balance_due > 0 && !['cancelled'].includes(o.status) && (
+            <PayLinkPanel orderId={o.id} number={o.number} customer={o.contact_name} phone={o.phone_visible ? o.site_contact_phone : null} />)}
           {live && !['booked', 'cancelled'].includes(o.status) && (
             <OrderCustomerPanel orderId={o.id} status={o.status} number={o.number} contactName={o.contact_name}
               phone={o.phone_visible ? o.site_contact_phone : null} />)}

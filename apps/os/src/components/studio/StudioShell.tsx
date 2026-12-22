@@ -20,6 +20,7 @@ const NAV = [
   { href: '/studio/catalogue', label: 'Catalogue & finishes', module: 'catalogue' },
   { href: '/studio/imports', label: 'Data imports', module: 'studio.settings' },
   { href: '/studio/audit', label: 'Audit trail', module: 'studio.audit' },
+  { href: '/studio/connections', label: 'Connections', module: 'studio.settings' },
   { href: '/studio/health', label: 'System health', module: 'studio.settings' },
   { href: '/studio/devices', label: 'Devices', module: 'studio.users' },
 ];

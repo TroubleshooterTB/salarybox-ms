@@ -7,6 +7,7 @@ const NAV: NavItem[] = [
   { href: '/network/orders', label: 'Partner orders', module: 'partners' },
   { href: '/network/showrooms', label: 'Our showrooms', module: 'partners' },
   { href: '/network/fees', label: 'Architect fees', module: 'partners' },
+  { href: '/network/emails', label: 'Emails', module: 'partners' },
   { href: '/orders/tasks', label: 'My tasks' },
 ];
 

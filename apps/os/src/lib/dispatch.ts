@@ -34,6 +34,7 @@ export interface Shipment {
   status: 'booked' | 'loaded' | 'delivered' | 'cancelled'; booked_at: string; booked_by_name: string | null;
   loaded_at: string | null; delivered_at: string | null; received_by_name: string | null; delivery_note: string | null;
   boxes: number; boxes_loaded: number;
+  awb?: string | null; tracking_url?: string | null; tracking_status?: string | null; last_tracked_at?: string | null;
 }
 
 export interface Invoice {

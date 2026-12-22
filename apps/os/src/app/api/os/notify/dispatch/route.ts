@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
+import { runConnections } from '@/lib/server/connect/jobs';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -69,6 +70,8 @@ async function handle(req: NextRequest) {
   const hr = await db.rpc('os_hr_sweep');
   // Office: filing deadlines, renewals, returnable gate items, stock against insurance, approval cover from leave.
   const office = await db.rpc('os_office_sweep');
+  // Outside services: carrier tracking, calendar invites, mailboxes. Each stays idle until its keys are saved.
+  const connections = await runConnections(db).catch((e: Error) => ({ error: e.message }));
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
@@ -90,6 +93,7 @@ async function handle(req: NextRequest) {
     marketing: marketing.error ? { error: marketing.error.message } : marketing.data,
     hr: hr.error ? { error: hr.error.message } : hr.data,
     office: office.error ? { error: office.error.message } : office.data,
+    connections,
   };
   // Kept for the System health page: when the daily run last worked and which parts failed.
   await db.rpc('os_job_record', { p_job: 'daily', p_ok: !Object.values(raised).some((v) => v && typeof v === 'object' && 'error' in v), p_result: raised });

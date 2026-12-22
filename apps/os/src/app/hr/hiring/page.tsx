@@ -4,6 +4,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { pushCalendar } from '@/lib/connect';
 import { rpcError, waHref, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { copyText } from '@/lib/salesTools';
@@ -161,7 +162,7 @@ export default function HiringPage() {
                       <Field label="Interview on"><Input type="datetime-local" value={x['at' + c.id] || ''} onChange={(e) => setX({ ...x, ['at' + c.id]: e.target.value })} /></Field>
                       <Field label="Interviewer"><Select value={x['iv' + c.id] || ''} onChange={(e) => setX({ ...x, ['iv' + c.id]: e.target.value })}><option value="">—</option>{people.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</Select></Field>
                       <Field label="How"><Select value={x['md' + c.id] || 'in_person'} onChange={(e) => setX({ ...x, ['md' + c.id]: e.target.value })}><option value="in_person">In person</option><option value="phone">Phone</option><option value="video">Video call</option></Select></Field>
-                      <Button variant="ghost" onClick={() => run(() => supabase.rpc('os_interview_save', { p: { candidate_id: c.id, at: x['at' + c.id] ? new Date(x['at' + c.id]).toISOString() : '', interviewer_id: x['iv' + c.id] || '', mode: x['md' + c.id] || 'in_person' } }), 'Interview booked; the interviewer is told.')}>Book interview</Button>
+                      <Button variant="ghost" onClick={() => run(() => supabase.rpc('os_interview_save', { p: { candidate_id: c.id, at: x['at' + c.id] ? new Date(x['at' + c.id]).toISOString() : '', interviewer_id: x['iv' + c.id] || '', mode: x['md' + c.id] || 'in_person' } }), 'Interview booked; the interviewer is told.').then(pushCalendar)}>Book interview</Button>
                     </div>
                   )}
                   {['interview', 'offer', 'screening'].includes(c.stage) && (!of || ['declined_internal', 'withdrawn', 'declined'].includes(of.status)) && (

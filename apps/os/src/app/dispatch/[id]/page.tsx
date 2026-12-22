@@ -9,6 +9,7 @@ import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Table } 
 import { supabase } from '@/lib/supabase';
 import { money, rpcError, when } from '@/lib/sales';
 import { uploadAttachment } from '@/lib/files';
+import { serverCall } from '@/lib/connect';
 import Attachments from '@/components/os/Attachments';
 import SignaturePad from '@/components/dispatch/SignaturePad';
 import { SHIP_MODE, STAGE, cm, count, type DispatchOrder, type OrderBox, type ShipMode, type Shipment } from '@/lib/dispatch';
@@ -127,6 +128,18 @@ export default function DispatchOrderPage() {
                 <Field label="Freight ₹"><Input inputMode="decimal" value={book.freight} onChange={(e) => setBook({ ...book, freight: e.target.value })} /></Field>
                 <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={book.insured} onChange={(e) => setBook({ ...book, insured: e.target.checked })} /> Insured in transit</label>
               </div>
+              {(book.mode === 'shiprocket' || book.mode === 'porter') && (
+                <div className="mt-3 rounded-ms bg-ms-surface-2 p-3 text-sm">
+                  <p className="mb-2">Book it online and the {book.mode === 'porter' ? 'Porter booking id' : 'AWB number'}, freight and tracking fill in by themselves. Or book in their app and type the number above.</p>
+                  <Button size="sm" disabled={busy} onClick={async () => {
+                    setBusy(true); setMsg(null);
+                    const r = await serverCall<{ awb?: string; provider_order_id?: string }>('/api/os/ship/book', { order_id: o.order_id, provider: book.mode, insured: book.insured });
+                    setBusy(false);
+                    if (r.error) setMsg({ tone: 'bad', text: r.error });
+                    else { setMsg({ tone: 'ok', text: `Booked with ${SHIP_MODE[book.mode]}${r.awb || r.provider_order_id ? ` (${r.awb || r.provider_order_id})` : ''}. Scan each box as it is loaded.` }); setBook(BLANK_BOOK); await load(); }
+                  }}>Book with {SHIP_MODE[book.mode]} online</Button>
+                </div>
+              )}
               <div className="mt-4"><Button disabled={busy} onClick={async () => {
                 if (await run('os_shipment_book', { p_order: o.order_id, p_mode: book.mode, p_carrier: book.carrier, p_ref: book.ref, p_vehicle: book.vehicle,
                   p_driver: book.driver, p_driver_phone: book.phone, p_freight: num(book.freight), p_insured: book.insured }, 'Vehicle booked. Scan each box as it is loaded.')) setBook(BLANK_BOOK);
@@ -223,6 +236,10 @@ function ShipmentCard({ s, canAct, onChange, setMsg }:
         {[s.ref && `Ref ${s.ref}`, s.driver_name && `Driver ${s.driver_name}`, s.driver_phone, s.freight != null && `Freight ${money(s.freight)}`, s.insured && 'Insured']
           .filter(Boolean).join(' · ')}
         <div>Booked {when(s.booked_at)} by {s.booked_by_name}{s.loaded_at && ` · left ${when(s.loaded_at)}`}{s.delivered_at && ` · delivered ${when(s.delivered_at)}`}</div>
+        {(s.tracking_status || s.tracking_url) && (
+          <div>Carrier says: <span className="font-semibold text-ms-ink">{s.tracking_status || 'booked'}</span>{s.last_tracked_at && ` (${when(s.last_tracked_at)})`}
+            {s.tracking_url && <> · <a className="underline" href={s.tracking_url} target="_blank" rel="noreferrer">Track</a></>}</div>
+        )}
       </div>
       {s.status === 'booked' && canAct && (
         <div className="grid gap-3">

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { pushCalendar } from '@/lib/connect';
 import useStore from '@/store';
 import { rpcError, when } from '@/lib/sales';
 import { VISIT_KIND, VISIT_STATUS } from '@/lib/salesTools';
@@ -56,6 +57,7 @@ export default function VisitsPage() {
       lead_id: form.lead?.id || null, person_id: form.person || me, kind: form.kind, starts_at: starts.toISOString(), address: form.address } });
     if (error) { setMsg({ tone: 'bad', text: rpcError(error) }); return; }
     setMsg({ tone: 'ok', text: 'Visit booked.' });
+    pushCalendar();
     setForm((f) => ({ ...f, lead: null, address: '' }));
     load();
   };
@@ -63,7 +65,7 @@ export default function VisitsPage() {
     if (!closing) return;
     const { error } = await supabase.rpc('os_visit_close', { p_id: closing.id, p_status: closing.status, p_outcome: closing.note });
     if (error) { setMsg({ tone: 'bad', text: rpcError(error) }); return; }
-    setClosing(null); load();
+    setClosing(null); load(); pushCalendar();
   };
 
   return (
