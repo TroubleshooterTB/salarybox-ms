@@ -1,13 +1,14 @@
 'use client';
 
-// Printable quote (A4; use the browser's "Save as PDF"). Prints only what the quote's display ticks allow.
+// Printable quote (A4; use the browser's "Save as PDF"), design A "classic" chosen by the GM for retail quotes.
+// Prints only what the quote's display ticks allow.
 // Material-selection pages: one page per material set, with swatches, only for slots that were chosen.
 
 import { useParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
-import { useSignedUrls } from '@/lib/files';
+import { useSignedUrlsChecked } from '@/lib/files';
 import { type QuoteRow, QUOTE_TYPE, money, useSalesSettings } from '@/lib/sales';
 
 type Q = QuoteRow & {
@@ -62,11 +63,16 @@ export default function PrintQuote() {
     })();
   }, [id]);
 
-  const imgs = useSignedUrls('os-catalogue', [
+  const cat = useSignedUrlsChecked('os-catalogue', [
     ...lines.map((l) => l.product?.image_path),
     ...sets.flatMap((s) => s.choices.map((c) => c.finish?.image_path)),
   ]);
-  const own = useSignedUrls('os-files', lines.map((l) => l.image_path));
+  const mine = useSignedUrlsChecked('os-files', lines.map((l) => l.image_path));
+  const imgs = cat.urls;
+  const own = mine.urls;
+  const [broken, setBroken] = useState<string[]>([]);
+  const onBroken = (what: string) => () => setBroken((b) => (b.includes(what) ? b : [...b, what]));
+  const problems = [...cat.problems, ...mine.problems, ...broken.map((b) => `${b}: picture link opened but the image did not load`)];
   // The line's own picture (photo, render or drawing) first, else the catalogue picture
   const pic = (l: Line) => (l.image_path && own[l.image_path]) || (l.product?.image_path && imgs[l.product.image_path]) || null;
   const brand = settings.brands.find((b) => b.id === q?.brand_id);
@@ -95,18 +101,31 @@ export default function PrintQuote() {
   const showDiscCol = products.some((l) => Number(l.discount_pct) > 0);
   const docTitle = isSelection ? 'Selection quotation' : 'Quotation';
 
+  const Logo = () => (
+    <div className="text-[22px] font-extrabold lowercase leading-none tracking-tight">
+      {q.brand_name || 'Minimal Stroke'}<span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-[#e8452c]" />
+    </div>
+  );
   const Header = () => (
-    <div className="flex items-start justify-between border-b-2 border-black pb-3">
+    <div className="flex items-end justify-between border-b-2 border-black pb-3">
       <div>
-        <div className="text-2xl font-extrabold tracking-tight">{q.brand_name || 'Minimal Stroke'}</div>
-        {brand?.tagline && <div className="text-[11px] uppercase tracking-widest text-neutral-500">{brand.tagline}</div>}
+        <Logo />
+        <div className="mt-1 text-[9px] leading-snug text-neutral-500">
+          {[company.legal_name || 'Minimal Stroke Studio Pvt. Ltd.', company.address, company.gstin ? `GSTIN ${company.gstin}` : null].filter(Boolean).join(' · ')}
+        </div>
       </div>
-      <div className="text-right text-[10px] leading-snug text-neutral-600">
-        <div className="font-semibold text-black">{company.legal_name || 'Minimal Stroke Studio Pvt. Ltd.'}</div>
-        {company.address && <div>{company.address}</div>}
-        {company.gstin && <div>GSTIN {company.gstin}</div>}
-        <div>{[company.phone, company.email, brand?.website].filter(Boolean).join(' · ')}</div>
-      </div>
+      <div className="text-[26px] font-light uppercase tracking-[0.08em]">{docTitle}</div>
+    </div>
+  );
+  const SmallHeader = ({ line }: { line: Line }) => (
+    <div className="flex items-center justify-between border-b-2 border-black pb-3">
+      <Logo />
+      <div className="text-right text-[9px] text-neutral-500">Material selection · {q.number || q.legacy_number} · {q.contact_name}{line.placement ? ` · ${line.placement}` : ''}</div>
+    </div>
+  );
+  const Footer = ({ page }: { page: string }) => (
+    <div className="mt-8 border-t border-neutral-200 pt-1.5 text-[8px] text-neutral-400">
+      {[brand?.website, brand?.instagram, company.phone, company.email].filter(Boolean).join(' · ')}{page ? ` · ${page}` : ''}
     </div>
   );
 
@@ -120,6 +139,12 @@ export default function PrintQuote() {
         @media screen { .sheet { padding: 14mm 12mm; box-shadow: 0 1px 6px rgba(0,0,0,.12); margin-bottom: 16px; } }
       `}</style>
 
+      {problems.length > 0 && (
+        <div className="no-print mb-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+          <div className="font-semibold">{problems.length} picture{problems.length === 1 ? '' : 's'} could not be opened. Please send this message to the GM or use Report a problem:</div>
+          <ul className="mt-1 list-disc pl-4">{problems.slice(0, 5).map((p, i) => <li key={i} className="break-all">{p}</li>)}</ul>
+        </div>
+      )}
       <div className="no-print mb-4 flex items-center justify-between gap-3">
         <p className="text-sm text-ms-muted">Use “Save as PDF” in the print window. Phone and email are never printed.</p>
         <Button variant="accent" onClick={() => window.print()}>Print / Save PDF</Button>
@@ -143,27 +168,29 @@ export default function PrintQuote() {
 
       <div className={`sheet ${q.cover_page ? 'page-break' : ''}`}>
         <Header />
-        <div className="mt-4 flex justify-between gap-6">
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-neutral-500">Prepared for</div>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="rounded-md border border-neutral-200 p-3">
+            <div className="text-[8px] uppercase tracking-widest text-neutral-400">For</div>
             <div className="text-sm font-bold">{q.contact_name || '—'}</div>
             {q.city && <div>{q.city}</div>}
-            {q.contact_gstin && <div>GSTIN {q.contact_gstin}</div>}
+            {q.contact_gstin && <div className="text-[10px] text-neutral-500">GSTIN {q.contact_gstin}</div>}
           </div>
-          <table className="text-[11px]">
-            <tbody>
-              <tr><td className="pr-3 text-neutral-500">{docTitle}</td><td className="font-bold">{q.number || q.legacy_number}{q.revision ? ` (rev ${q.revision})` : ''}</td></tr>
-              <tr><td className="pr-3 text-neutral-500">Date</td><td>{fmtDate(q.quote_date)}</td></tr>
-              <tr><td className="pr-3 text-neutral-500">Valid until</td><td>{fmtDate(q.valid_until)}</td></tr>
-              <tr><td className="pr-3 text-neutral-500">Salesperson</td><td>{q.salesperson_name}{q.salesperson_phone ? ` · ${q.salesperson_phone}` : ''}</td></tr>
-            </tbody>
-          </table>
+          <div className="rounded-md border border-neutral-200 p-3 text-[10px]">
+            {[
+              ['Quote no.', `${q.number || q.legacy_number}${q.revision ? ` (rev ${q.revision})` : ''}`],
+              ['Date', fmtDate(q.quote_date)],
+              ['Valid until', fmtDate(q.valid_until)],
+              ['Prepared by', `${q.salesperson_name || ''}${q.salesperson_phone ? ` · ${q.salesperson_phone}` : ''}`],
+            ].map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-3 py-px"><span className="text-neutral-400">{k}</span><span className="text-right">{v}</span></div>
+            ))}
+          </div>
         </div>
 
         <table className="mt-5 w-full border-collapse text-[11px]">
           <thead>
-            <tr className="whitespace-nowrap border-b border-black text-left text-[9px] uppercase tracking-wider text-neutral-500">
-              <th className="w-6 py-1.5">#</th><th className="w-16"></th><th>Item</th>
+            <tr className="whitespace-nowrap border-b border-neutral-300 text-left text-[9px] uppercase tracking-wider text-neutral-500">
+              <th className="w-6 py-1.5">#</th><th className="w-24">Picture</th><th>Product</th>
               <th className="pl-4 text-right">Qty</th><th className="pl-4 text-right">MRP / unit</th>
               {showDiscCol && <th className="pl-4 text-right">Disc.</th>}
               {showUnitDisc && <th className="pl-4 text-right">Price / unit</th>}
@@ -193,10 +220,11 @@ export default function PrintQuote() {
                 const unitNet = Number(l.unit_mrp || 0) * (1 - Number(l.discount_pct) / 100);
                 return [
                   groupRow ? <tr key={l.id + 'g'}><td colSpan={8} className="pt-3 text-[10px] font-bold uppercase tracking-widest text-neutral-500">{l.option_group}</td></tr> : null,
-                  <tr key={l.id} className="border-b border-neutral-200 align-top">
-                    <td className="py-2">{n}</td>
+                  <tr key={l.id} className="break-inside-avoid border-b border-neutral-100 align-top">
+                    <td className="py-2 text-neutral-400">{n}</td>
                     <td className="py-2">
-                      {pic(l) && <img src={pic(l)!} alt="" className="h-20 w-20 rounded object-cover" />}
+                      {pic(l) ? <img src={pic(l)!} alt="" onError={onBroken(l.description || l.product?.name || 'line')} className="h-20 w-20 rounded bg-neutral-50 object-contain" />
+                        : (l.image_path || l.product?.image_path) ? <div className="flex h-20 w-20 items-center justify-center rounded bg-neutral-50 text-[8px] text-neutral-400">Loading…</div> : null}
                     </td>
                     <td className="py-2 pr-2">
                       <div className="whitespace-pre-wrap font-semibold">
@@ -240,14 +268,16 @@ export default function PrintQuote() {
                   <tr><td className="py-0.5 text-neutral-600">Taxable value</td><td className="text-right">{money(q.amount_untaxed)}</td></tr>
                   <tr><td className="py-0.5 text-neutral-600">GST</td><td className="text-right">{money(gst)}</td></tr>
                 </>}
-                {q.show_total && (
-                  <tr className="border-t border-black"><td className="py-1 font-bold">Total {q.price_includes_gst ? '(incl. GST)' : ''}</td><td className="py-1 text-right text-sm font-extrabold">{money(total)}</td></tr>
-                )}
-                {q.show_total && q.advance_pct != null && (
-                  <tr><td className="py-0.5 text-neutral-600">Booking advance {Number(q.advance_pct)}%</td><td className="text-right">{money(total * Number(q.advance_pct) / 100)}</td></tr>
-                )}
               </tbody>
             </table>
+          </div>
+        )}
+        {!isSelection && q.show_total && (
+          <div className="mt-3 flex justify-end">
+            <div className="w-72 rounded-md bg-[#121316] px-4 py-3 text-white" style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
+              <div className="flex items-baseline justify-between"><span className="text-sm">Total {q.price_includes_gst ? '(incl. GST)' : ''}</span><span className="text-lg font-extrabold">{money(total)}</span></div>
+              {q.advance_pct != null && <div className="mt-0.5 text-[10px] text-neutral-300">Advance to confirm ({Number(q.advance_pct)}%): {money(total * Number(q.advance_pct) / 100)}</div>}
+            </div>
           </div>
         )}
         {isSelection && <p className="mt-3 text-[10px] text-neutral-600">This is a selection quotation: each option is priced separately so you can choose. A final quotation follows your choice.</p>}
@@ -262,35 +292,32 @@ export default function PrintQuote() {
             </ol>
           </div>
         )}
+        <Footer page={materialPages.length ? `Page 1 of ${1 + materialPages.length}` : ''} />
       </div>
 
-      {materialPages.map(({ line, set, n, of }) => (
+      {materialPages.map(({ line, set, n, of }, pi) => (
         <div key={set.id} className="sheet page-break">
-          <Header />
-          <div className="mt-4 flex items-start justify-between gap-4">
-            <div>
-              <div className="text-[10px] uppercase tracking-wider text-neutral-500">Material selection</div>
-              <div className="text-base font-bold">{line.description || line.product?.name}</div>
-              <div className="text-neutral-600">{of > 1 ? `Finish choice ${n} — ` : ''}{Number(set.qty)} piece{Number(set.qty) === 1 ? '' : 's'}{line.placement ? ` · ${line.placement}` : ''}</div>
-            </div>
-            <div className="text-right text-[10px] text-neutral-600">
-              <div>{q.number || q.legacy_number}</div><div>{q.contact_name}</div><div>{q.salesperson_name}</div>
-            </div>
+          <SmallHeader line={line} />
+          <div className="mt-4 text-lg font-bold">
+            {line.description || line.product?.name}
+            <span className="ml-1.5 text-[11px] font-normal text-neutral-500">· {of > 1 ? `finish choice ${n}, ` : ''}{Number(set.qty)} piece{Number(set.qty) === 1 ? '' : 's'}</span>
           </div>
           {pic(line) ? (
-            <div className="mt-4 flex h-[95mm] items-center justify-center overflow-hidden rounded-lg bg-neutral-50">
-              <img src={pic(line)!} alt="" className="h-full w-full object-contain" />
+            <div className="mt-3 flex h-[110mm] items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-white">
+              <img src={pic(line)!} alt="" onError={onBroken(line.description || line.product?.name || 'line')} className="h-full w-full object-contain" />
             </div>
           ) : (
             <div className="mt-4 flex h-[30mm] items-center justify-center rounded-lg border border-dashed border-neutral-300 text-[10px] text-neutral-400">
               No picture of this product yet
             </div>
           )}
-          <div className="mt-5 grid grid-cols-3 gap-5">
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
             {set.choices.sort((a, b) => (slotSort[a.slot_key] || 0) - (slotSort[b.slot_key] || 0)).map((c) => (
-              <div key={c.slot_key} className="flex items-center gap-3">
-                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full border border-neutral-300 bg-neutral-100">
-                  {c.finish?.image_path && imgs[c.finish.image_path] && <img src={imgs[c.finish.image_path]} alt="" className="h-full w-full object-cover" />}
+              <div key={c.slot_key} className="flex break-inside-avoid items-center gap-3 rounded-md border border-neutral-200 p-2">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-neutral-200 bg-neutral-100 text-[11px] font-bold text-neutral-400">
+                  {c.finish?.image_path && imgs[c.finish.image_path]
+                    ? <img src={imgs[c.finish.image_path]} alt="" className="h-full w-full object-cover" />
+                    : (c.finish?.name || '?').slice(0, 2).toUpperCase()}
                 </div>
                 <div className="min-w-0">
                   <div className="text-[9px] uppercase tracking-wider text-neutral-500">{slotName[c.slot_key] || c.slot_key}</div>
@@ -310,6 +337,7 @@ export default function PrintQuote() {
             <div className="border-t border-neutral-400 pt-1">Customer approval</div>
             <div className="border-t border-neutral-400 pt-1">Date</div>
           </div>
+          <Footer page={`Page ${pi + 2} of ${1 + materialPages.length}`} />
         </div>
       ))}
       <div className="no-print text-center text-xs text-ms-muted">{QUOTE_TYPE[q.quote_type || ''] || 'Quote'} · {materialPages.length} finish choice page{materialPages.length === 1 ? '' : 's'}</div>

@@ -12,7 +12,7 @@ const cache = new Map<string, { url: string; until: number }>();
 const key = (bucket: string, path: string) => `${bucket}/${path}`;
 
 /** Signed links for many private files at once (one request per 100), cached until shortly before they expire. */
-export async function signedUrls(bucket: string, paths: string[], seconds = 3600): Promise<Record<string, string>> {
+export async function signedUrls(bucket: string, paths: string[], seconds = 3600, problems?: string[]): Promise<Record<string, string>> {
   const now = Date.now();
   const out: Record<string, string> = {};
   const missing: string[] = [];
@@ -23,8 +23,10 @@ export async function signedUrls(bucket: string, paths: string[], seconds = 3600
   }
   for (let i = 0; i < missing.length; i += 100) {
     const chunk = missing.slice(i, i + 100);
-    const { data } = await supabase.storage.from(bucket).createSignedUrls(chunk, seconds);
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrls(chunk, seconds);
+    if (error) problems?.push(error.message);
     for (const d of data || []) {
+      if (d.error) problems?.push(`${d.path}: ${d.error}`);
       if (d.signedUrl && d.path) {
         out[d.path] = d.signedUrl;
         cache.set(key(bucket, d.path), { url: d.signedUrl, until: now + (seconds - 120) * 1000 });
@@ -47,6 +49,24 @@ export function useSignedUrls(bucket: string, paths: (string | null | undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bucket, sig]);
   return urls;
+}
+
+/** Like useSignedUrls, and also says why pictures could not be opened (shown on print pages so problems can be reported). */
+export function useSignedUrlsChecked(bucket: string, paths: (string | null | undefined)[]): { urls: Record<string, string>; problems: string[] } {
+  const list = paths.filter((p): p is string => !!p);
+  const sig = list.join('|');
+  const [state, setState] = useState<{ urls: Record<string, string>; problems: string[] }>({ urls: {}, problems: [] });
+  useEffect(() => {
+    let alive = true;
+    if (!list.length) { setState({ urls: {}, problems: [] }); return; }
+    const problems: string[] = [];
+    signedUrls(bucket, list, 3600, problems)
+      .then((urls) => { if (alive) setState({ urls, problems }); })
+      .catch((e) => { if (alive) setState({ urls: {}, problems: [String(e?.message || e)] }); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bucket, sig]);
+  return state;
 }
 
 /** Shrink photos before upload (longest side 2000 px, WebP). Other files are returned unchanged. */
