@@ -96,8 +96,11 @@ export async function ask(service: SupabaseClient, token: string, question: stri
     service.from('ask_log').select('id', { count: 'exact', head: true }).eq('user_id', user.id).gte('created_at', since.toISOString()),
     service.from('ask_log').select('id', { count: 'exact', head: true }).gte('created_at', since.toISOString()),
   ]);
-  if ((mine || 0) >= (s.per_user_daily || 30)) return { ok: false, error: 'You have used today\'s questions. Try again tomorrow.', status: 429 };
-  if ((all || 0) >= (s.daily_limit || 200)) return { ok: false, error: 'The company has used today\'s questions. Try again tomorrow.', status: 429 };
+  // The GM and MD have no daily limit.
+  const { data: role } = await service.rpc('os_my_role_code', { p_user: user.id });
+  const unlimited = role === 'gm' || role === 'md';
+  if (!unlimited && (mine || 0) >= (s.per_user_daily || 20)) return { ok: false, error: 'You have used today\'s questions. Try again tomorrow.', status: 429 };
+  if (!unlimited && (all || 0) >= (s.daily_limit || 200)) return { ok: false, error: 'The company has used today\'s questions. Try again tomorrow.', status: 429 };
 
   const { data: help } = await service.from('os_settings').select('value').eq('key', 'help.articles').maybeSingle();
   const { data: me } = await service.from('profiles').select('full_name').eq('id', user.id).maybeSingle();

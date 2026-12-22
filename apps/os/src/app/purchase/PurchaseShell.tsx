@@ -9,6 +9,7 @@ const NAV: NavItem[] = [
   { href: '/purchase/orders', label: 'Purchase orders', module: 'purchase' },
   { href: '/purchase/outside', label: 'Job work', module: 'purchase' },
   { href: '/purchase/vendors', label: 'Vendors', module: 'purchase' },
+  { href: '/purchase/rates', label: 'Job work rate card', module: 'purchase' },
   { href: '/purchase/emails', label: 'Emails', module: 'purchase' },
   { href: '/purchase/bills', label: 'Bills to approve', module: 'purchase', action: 'approve' },
   { href: '/purchase/scores', label: 'Vendor scores', module: 'purchase' },
