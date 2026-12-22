@@ -133,3 +133,18 @@ export function writeCart(lines: CartLine[]) {
   localStorage.setItem(CART_KEY, JSON.stringify(lines));
   window.dispatchEvent(new Event('ms-cart'));
 }
+
+export const REQUEST_KIND: Record<string, string> = {
+  training: 'Training', marketing_kit: 'Marketing kit', display: 'Display pieces', account: 'Account question', complaint: 'Complaint', other: 'Something else',
+};
+export const REQUEST_STATUS: Record<string, { label: string; tone: 'neutral' | 'ok' | 'warn' | 'bad' | 'accent' }> = {
+  open: { label: 'Waiting', tone: 'warn' }, in_progress: { label: 'Being worked on', tone: 'accent' }, approved: { label: 'Approved', tone: 'ok' },
+  done: { label: 'Answered', tone: 'ok' }, declined: { label: 'Declined', tone: 'bad' },
+};
+export interface PartnerRequest {
+  id: string; number: string; partner_id: string | null; partner_name: string | null; showroom_id: string | null; showroom_name: string | null;
+  kind: string; subject: string; body: string | null; item_list: { product_id: string; name: string; code: string | null; qty: string; note: string | null }[];
+  status: string; owner_role: string | null; owner_name: string | null; due_at: string; late: boolean; answer: string | null; answered_at: string | null;
+  answered_by_name: string | null; partner_order_id: string | null; partner_order_number: string | null; created_at: string; created_by_name: string | null;
+  can_answer: boolean; can_approve: boolean;
+}

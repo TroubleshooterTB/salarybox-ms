@@ -63,6 +63,8 @@ export default function PartnerShell({ children }: { children: React.ReactNode }
     { href: '/p/catalogue', label: 'Catalogue' },
     { href: '/p/orders', label: 'Orders' },
     { href: '/p/leads', label: 'Leads' },
+    { href: '/p/stock', label: 'My stock' },
+    { href: '/p/requests', label: 'Requests' },
     ...(home.partner.type.startsWith('franchise') || home.partner.type === 'dealer' ? [{ href: '/p/quotes', label: 'Customer quotes' }] : []),
     ...(home.owner ? [{ href: '/p/account', label: 'Account' }, { href: '/p/team', label: 'Team' }] : []),
   ];

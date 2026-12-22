@@ -65,6 +65,8 @@ async function handle(req: NextRequest) {
   const misSweep = await db.rpc('os_mis_sweep');
   // Partners: royalty and commissions once paid, held orders that can now go ahead, exclusivity reviews, renewals.
   const partnerSweep = await db.rpc('os_partner_sweep');
+  // Partner requests not answered in time go to the GM.
+  const partnerRequests = await db.rpc('os_partner_request_sweep');
   // Sales tools: commission worked out on the 2nd, old campaigns stopped, Monday bank-matching reminder.
   const salesTools = await db.rpc('os_sales_tools_sweep');
   // Marketing: consented installation photos to review, referral codes and rewards, monthly nurture on the 1st.
@@ -92,6 +94,7 @@ async function handle(req: NextRequest) {
     exports: exportSweep.error ? { error: exportSweep.error.message } : exportSweep.data,
     reports: misSweep.error ? { error: misSweep.error.message } : misSweep.data,
     partners: partnerSweep.error ? { error: partnerSweep.error.message } : partnerSweep.data,
+    partnerRequests: partnerRequests.error ? { error: partnerRequests.error.message } : partnerRequests.data,
     salesTools: salesTools.error ? { error: salesTools.error.message } : salesTools.data,
     marketing: marketing.error ? { error: marketing.error.message } : marketing.data,
     hr: hr.error ? { error: hr.error.message } : hr.data,
