@@ -4,6 +4,7 @@
 // Enquiries carry the campaign tag from the ad form or website link; event leads are tagged on the lead page.
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
+import { IndianRupee, Inbox, Plus, ShoppingBag, TrendingUp } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { money, moneyShort, rpcError, useSalesSettings } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -55,10 +56,10 @@ export default function CampaignsPage() {
       <PageHeader title="Campaigns and events" subtitle="What each ad campaign or exhibition cost, the enquiries and orders it brought, and what came back for each rupee." />
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <Stat label="Spent" value={moneyShort(tot.spend)} />
-        <Stat label="Enquiries" value={String(tot.leads)} note={tot.leads ? `${money(Math.round(tot.spend / tot.leads))} each` : undefined} />
-        <Stat label="Orders" value={String(tot.orders)} note={tot.orders ? `${money(Math.round(tot.spend / tot.orders))} each` : undefined} />
-        <Stat label="Order value" value={moneyShort(tot.value)} note={tot.spend ? `${(tot.value / tot.spend).toFixed(1)}× the spend` : undefined} />
+        <Stat label="Spent" value={moneyShort(tot.spend)} icon={<IndianRupee />} />
+        <Stat icon={<Inbox />} label="Enquiries" value={String(tot.leads)} note={tot.leads ? `${money(Math.round(tot.spend / tot.leads))} each` : undefined} />
+        <Stat icon={<ShoppingBag />} label="Orders" value={String(tot.orders)} note={tot.orders ? `${money(Math.round(tot.spend / tot.orders))} each` : undefined} />
+        <Stat icon={<TrendingUp />} tone="ok" label="Order value" value={moneyShort(tot.value)} note={tot.spend ? `${(tot.value / tot.spend).toFixed(1)}× the spend` : undefined} />
       </div>
 
       <Card title="Campaigns" actions={<label className="text-xs text-ms-muted"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show finished</label>}>
@@ -108,7 +109,9 @@ export default function CampaignsPage() {
       </Card>
 
       {role.staff && (
-        <Card title="New campaign or event" className="mt-4">
+        <details className="mt-4 rounded-ms border border-ms-line/70 bg-ms-surface px-5 py-4 shadow-ms">
+          <summary className="flex cursor-pointer items-center gap-2 font-bold"><Plus className="h-4 w-4 text-ms-accent" />New campaign or event</summary>
+          <div className="mt-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Name"><Input value={form.name || ''} placeholder="Monsoon swings – Pune" onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             <Field label="Type"><Select value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}>{Object.entries(CHANNEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
@@ -122,7 +125,8 @@ export default function CampaignsPage() {
             <Field label="Note"><Input value={form.note || ''} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
           </div>
           <div className="mt-3"><Button onClick={() => run(() => supabase.rpc('os_mkt_campaign_save', { p: form }), 'Campaign saved.', () => setForm({ channel: 'meta_ads', starts_on: today() }))}>Save campaign</Button></div>
-        </Card>
+        </div>
+        </details>
       )}
     </>
   );

@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Table } from '@ms/ui/components';
+import { BookOpen } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
 import { useSignedUrls, compressImage } from '@/lib/files';
@@ -86,9 +87,13 @@ export default function KitPage() {
               const c = b.cover_path || b.page_list[0]?.image_path;
               return (
                 <div key={b.id} className="rounded-ms border border-ms-line p-2">
-                  <div className="mb-2 aspect-[3/4] overflow-hidden rounded-ms bg-ms-surface-2">
-                    {c && covers[c] ? <img src={covers[c]} alt="" className="h-full w-full object-cover" /> : null}
-                  </div>
+                  {c && covers[c] ? (
+                    <div className="mb-2 aspect-[3/4] overflow-hidden rounded-ms bg-ms-surface-2"><img src={covers[c]} alt="" className="h-full w-full object-cover" /></div>
+                  ) : (
+                    <div className="mb-2 flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-ms bg-ms-accent-soft text-ms-accent">
+                      <BookOpen className="h-8 w-8" /><span className="text-xs font-semibold">{b.pages} pages</span>
+                    </div>
+                  )}
                   <p className="text-sm font-semibold">{b.title}</p>
                   <p className="text-xs text-ms-muted">{b.brand_name}{b.edition ? ` · ${b.edition}` : ''} · {b.pages} pages</p>
                   <Button size="sm" className="mt-2 w-full" onClick={() => share('book', b.id, 'catalogue')}>Send</Button>

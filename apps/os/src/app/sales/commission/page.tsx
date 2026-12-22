@@ -5,6 +5,7 @@
 // the GM or MD approve it before it goes to payroll. A salesperson sees only their own.
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
+import { Coins, Percent, Target, Wallet } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
 import { money, moneyShort, rpcError } from '@/lib/sales';
@@ -49,7 +50,7 @@ export default function CommissionPage() {
     <>
       <PageHeader title="Commission" subtitle="What was collected against target each month and the commission it earns. Only payments Accounts has checked count." />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Select value={month} onChange={(e) => setMonth(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</Select>
+        <Select className="w-48" value={month} onChange={(e) => setMonth(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</Select>
         <Button size="sm" variant="ghost" onClick={() => act(supabase.rpc('os_commission_run', { p_month: month }), 'Worked out again for everyone with a target.')}>Work it out now</Button>
         {toApprove.length > 0 && <Button size="sm" onClick={() => act(supabase.rpc('os_commission_approve', { p_ids: toApprove.map((r) => r.id) }), 'Approved.')}>Approve {toApprove.length}</Button>}
         <Button size="sm" variant="ghost" onClick={() => setEditing(!editing)}>{editing ? 'Close slabs' : 'Slabs'}</Button>
@@ -57,10 +58,10 @@ export default function CommissionPage() {
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       {mine && (
         <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label="My target" value={moneyShort(mine.target)} />
-          <Stat label="Collected" value={moneyShort(mine.collected)} note={`${Number(mine.achievement_pct)}% of target`} />
-          <Stat label="Rate" value={`${Number(mine.rate_pct)}%`} />
-          <Stat label="My commission" value={money(mine.amount)} note={COMMISSION_STATUS[mine.status]?.label} />
+          <Stat label="My target" value={moneyShort(mine.target)} icon={<Target />} />
+          <Stat icon={<Wallet />} tone={Number(mine.achievement_pct) >= 100 ? 'ok' : 'accent'} label="Collected" value={moneyShort(mine.collected)} note={`${Number(mine.achievement_pct)}% of target`} />
+          <Stat icon={<Percent />} label="Rate" value={`${Number(mine.rate_pct)}%`} />
+          <Stat icon={<Coins />} tone="ok" label="My commission" value={money(mine.amount)} note={COMMISSION_STATUS[mine.status]?.label} />
         </div>
       )}
       {editing && (

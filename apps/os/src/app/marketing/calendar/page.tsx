@@ -84,9 +84,9 @@ export default function CalendarPage() {
                   <div className="mt-1"><Badge tone={POST_STATUS[p.status]?.tone}>{POST_STATUS[p.status]?.label}</Badge></div>
                   {p.decision_note && p.status === 'changes' && <p className="mt-1 text-ms-bad">{p.decision_note}</p>}
                   {p.caption && <p className="mt-1 line-clamp-3 text-ms-muted">{p.caption}</p>}
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {role.staff && ['draft', 'changes', 'approved'].includes(p.status) && <Button size="sm" variant="ghost" onClick={() => setEdit(p)}>Change</Button>}
-                    {role.staff && ['draft', 'changes'].includes(p.status) && <Button size="sm" variant="ghost" onClick={() => move(p.id, 'to_approve', {}, 'Sent to the GM.')}>Send for approval</Button>}
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {role.staff && ['draft', 'changes', 'approved'].includes(p.status) && <button type="button" className="text-xs font-semibold text-ms-muted underline hover:text-ms-accent" onClick={() => setEdit(p)}>Change</button>}
+                    {role.staff && ['draft', 'changes'].includes(p.status) && <button type="button" className="text-xs font-semibold text-ms-accent underline" onClick={() => move(p.id, 'to_approve', {}, 'Sent to the GM.')}>Send to GM</button>}
                     {role.top && p.status === 'to_approve' && <>
                       <Button size="sm" onClick={() => move(p.id, 'approved', {}, 'Approved.')}>Approve</Button>
                       <Input value={note[p.id] || ''} placeholder="What to change" onChange={(e) => setNote({ ...note, [p.id]: e.target.value })} />
