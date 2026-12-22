@@ -27,27 +27,27 @@ export default function OrderArchitectPanel({ orderId }: { orderId: string }) {
     if (error) setErr(rpcError(error)); else { setEdit(false); load(); }
   };
   return (
-    <Card title="Architect / designer">
+    <Card title="Collaborator (architect, ID, PMC…)">
       {a.architect_id ? (
         <div className="text-sm">
           <div className="font-semibold">{a.architect}</div>
-          <div>Fee {money(a.fee)}{a.fee_amount == null && a.fee_pct != null && ` (${a.fee_pct}% before GST)`} {a.fee_due ? <Badge tone="ok">due</Badge> : <Badge tone="neutral">after full payment</Badge>}</div>
+          <div>Collaboration {money(a.fee)}{a.fee_amount == null && a.fee_pct != null && ` (${a.fee_pct}% before GST)`} {a.fee_due ? <Badge tone="ok">due</Badge> : <Badge tone="neutral">after full payment</Badge>}</div>
         </div>
       ) : <p className="text-sm text-ms-muted">No architect on this order.</p>}
       {edit ? (
         <div className="mt-3 space-y-2">
-          <Field label="Architect">
+          <Field label="Collaborator">
             <Select value={f.id} onChange={(e) => setF({ ...f, id: e.target.value })}>
               <option value="">None</option>
               {a.choices.map((c) => <option key={c.id} value={c.id}>{c.name}{c.city ? `, ${c.city}` : ''}</option>)}
             </Select>
           </Field>
-          <Field label="Fee %"><Input value={f.pct} onChange={(e) => setF({ ...f, pct: e.target.value })} /></Field>
-          <Field label="Or a fixed fee (₹)" hint="Used instead of the % when filled"><Input value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+          <Field label="Collaboration %"><Input value={f.pct} onChange={(e) => setF({ ...f, pct: e.target.value })} /></Field>
+          <Field label="Or a fixed amount (₹)" hint="Used instead of the % when filled"><Input value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
           {err && <Notice tone="bad">{err}</Notice>}
           <div className="flex gap-2"><Button size="sm" onClick={save}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEdit(false)}>Cancel</Button></div>
         </div>
-      ) : !a.fee_due && <div className="mt-3"><Button size="sm" variant="ghost" onClick={() => setEdit(true)}>{a.architect_id ? 'Change' : 'Add architect'}</Button></div>}
+      ) : !a.fee_due && <div className="mt-3"><Button size="sm" variant="ghost" onClick={() => setEdit(true)}>{a.architect_id ? 'Change' : 'Add collaborator'}</Button></div>}
     </Card>
   );
 }

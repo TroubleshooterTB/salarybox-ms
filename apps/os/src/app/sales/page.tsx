@@ -13,6 +13,9 @@ import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import ContactButtons from '@/components/sales/ContactButtons';
+import IncentiveCard from '@/components/sales/IncentiveCard';
+import { TeamAsksCard } from '@/components/sales/HelpList';
+import CollaboratorsDue from '@/components/sales/CollaboratorsDue';
 import GateChips from '@/components/orders/GateChips';
 import { DelaysToSend } from '@/components/production/PlanCards';
 import { type OrderRow, orderRef } from '@/lib/orders';
@@ -174,6 +177,8 @@ export default function MyDay() {
             </Card>
 
             <div className="space-y-5">
+              <TeamAsksCard />
+              <IncentiveCard />
               <Card title="Quotes and orders" subtitle="Only what needs you" icon={<FileText />}>
                 {quoteCount === 0 ? <EmptyState icon={<CheckCircle2 />} title="Nothing waiting">No quotes or orders need you right now.</EmptyState> : (
                   <Short items={todo} n={5} render={(t) => (
@@ -190,6 +195,7 @@ export default function MyDay() {
                   )} />
                 )}
               </Card>
+              {me && <CollaboratorsDue me={me} />}
             </div>
           </div>
         </div>

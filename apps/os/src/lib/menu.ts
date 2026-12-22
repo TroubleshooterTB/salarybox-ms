@@ -19,6 +19,8 @@ export const AREAS: MenuArea[] = [
     { href: '/sales', label: 'Sales day', module: 'sales.leads', exact: true },
     { href: '/sales/pipeline', label: 'Pipeline', module: 'sales.leads' },
     { href: '/sales/inbox', label: 'Lead inbox', module: 'sales.inbox' },
+    { href: '/sales/collaborators', label: 'Collaborators', module: 'sales.leads' },
+    { href: '/sales/help', label: 'Help and team', module: 'sales.leads' },
     { href: '/sales/leads/new', label: 'New enquiry', module: 'sales.leads', action: 'create', more: true },
     { href: '/sales/quotes', label: 'Quotations', module: 'sales.quotes' },
     { href: '/sales/approvals', label: 'Approvals', module: 'sales.quotes', action: 'approve' },
@@ -132,7 +134,7 @@ export const AREAS: MenuArea[] = [
     { href: '/network/requests', label: 'Partner requests', module: 'partners' },
     { href: '/network/samples', label: 'Sample sets', module: 'partners', more: true },
     { href: '/network/showrooms', label: 'Our showrooms', module: 'partners' },
-    { href: '/network/fees', label: 'Architect fees', module: 'partners', more: true },
+    { href: '/network/fees', label: 'Collaborations', module: 'partners', more: true },
     { href: '/network/emails', label: 'Emails', module: 'partners', more: true },
   ] },
   { key: 'hr', label: 'People (HR)', feature: 'module_hr', home: '/hr', module: 'hr.recruitment', pages: [

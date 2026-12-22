@@ -11,6 +11,15 @@ import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { inDays, rpcError, toLocalInput, useSalesSettings } from '@/lib/sales';
+import { ForecastPicker } from '@/components/sales/LeadForecast';
+import { CollaboratorSearch } from '@/components/sales/CollaboratorLink';
+import { COLLAB_KINDS, collabName } from '@/lib/collab';
+
+const WHO: { key: string; label: string; kind: string; salutation: string }[] = [
+  { key: 'mr', label: 'Mr.', kind: 'customer', salutation: 'Mr.' }, { key: 'mrs', label: 'Mrs.', kind: 'customer', salutation: 'Mrs.' },
+  { key: 'ms', label: 'Ms.', kind: 'customer', salutation: 'Ms.' }, { key: 'dr', label: 'Dr.', kind: 'customer', salutation: 'Dr.' },
+  ...COLLAB_KINDS.map(([k, l]) => ({ key: k, label: l, kind: k, salutation: k === 'architect' ? 'Ar.' : k === 'interior_designer' ? 'ID' : '' })),
+];
 
 interface Dup { contact_id: string; contact_name: string; lead_id: string | null; lead_title: string | null; owner_name: string | null; stage_code: string | null; match: string }
 interface Person { id: string; full_name: string }
@@ -25,6 +34,10 @@ export default function NewLead() {
     name: '', phone: '', email: '', city: '', is_company: false, brand_id: '', segment_code: 'showroom', source_code: '',
     product_interest: '', expected_value: '', temperature: '', owner_id: '', note: '', next: toLocalInput(inDays(1)),
   });
+  const [who, setWho] = useState('');
+  const [collab, setCollab] = useState<{ id: string; name: string; salutation: string | null } | null>(null);
+  const [conf, setConf] = useState<number | null>(null);
+  const [month, setMonth] = useState('');
   const [dups, setDups] = useState<Dup[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [saving, setSaving] = useState(false);
@@ -95,16 +108,24 @@ export default function NewLead() {
         brand_id: f.brand_id || null, segment_code: f.segment_code, source_code: f.source_code,
         product_interest: f.product_interest, expected_value: f.expected_value || null, temperature: f.temperature || null,
         owner_id: f.owner_id || null, note: f.note, next_followup_at: new Date(f.next).toISOString(),
+        architect_contact_id: collab?.id || null,
       },
     });
+    if (e) { setSaving(false); return setError(rpcError(e)); }
+    // Who the client is (Mr./Mrs. or an architect, ID, PMC…) and the salesperson's forecast
+    const w = WHO.find((x) => x.key === who);
+    if (w) {
+      const { data: l } = await supabase.from('sales_lead_list').select('contact_id').eq('id', data).maybeSingle();
+      if (l?.contact_id) await supabase.rpc('os_contact_set_kind', { p_contact: l.contact_id, p_kind: w.kind, p_salutation: w.salutation || null });
+    }
+    if (conf != null || month) await supabase.rpc('os_lead_forecast', { p_lead: data, p_confidence: conf, p_close_month: month || null });
     setSaving(false);
-    if (e) return setError(rpcError(e));
     router.push(`/sales/leads/${data}`);
   };
 
   return (
     <>
-      <PageHeader title="New enquiry" subtitle="Seven quick fields. The rest is optional and can be added later." />
+      <PageHeader title="New enquiry" subtitle="A few quick fields. The rest is optional and can be added later." />
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <Card>
           <details className="mb-4 rounded-ms border border-ms-line p-3" open={!!paste}>
@@ -117,6 +138,16 @@ export default function NewLead() {
               {filled && <span className="text-xs text-ms-muted">{filled}</span>}
             </div>
           </details>
+          <div className="mb-4">
+            <div className="mb-1.5 text-xs font-semibold text-ms-muted">Who is this?</div>
+            <div className="flex flex-wrap gap-1.5">
+              {WHO.map((w) => (
+                <button key={w.key} type="button" onClick={() => setWho(who === w.key ? '' : w.key)}
+                  className={`rounded-ms border px-3 py-1.5 text-xs font-semibold ${who === w.key ? 'border-ms-ink bg-ms-primary text-ms-on-primary' : 'border-ms-line text-ms-muted hover:text-ms-ink'}`}>
+                  {w.label}</button>
+              ))}
+            </div>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Customer or company name *">
               <Input value={f.name} onChange={(e) => set('name', e.target.value)} autoFocus />
@@ -144,6 +175,17 @@ export default function NewLead() {
             <Field label="First follow-up *">
               <Input type="datetime-local" value={f.next} onChange={(e) => set('next', e.target.value)} />
             </Field>
+            <Field label="Brought by an architect, ID, PMC or builder?" hint="Leave empty for a direct client">
+              {collab ? (
+                <div className="flex h-9 items-center justify-between rounded-ms border border-ms-line px-3 text-sm">
+                  <span className="truncate font-semibold">{collabName(collab)}</span>
+                  <button type="button" className="text-xs text-ms-muted hover:text-ms-bad" onClick={() => setCollab(null)}>Remove</button>
+                </div>
+              ) : <CollaboratorSearch onPick={(c) => setCollab(c)} placeholder="Search by name" />}
+            </Field>
+          </div>
+          <div className="mt-4 rounded-ms border border-ms-line/70 p-4">
+            <ForecastPicker confidence={conf} month={month} onConfidence={setConf} onMonth={setMonth} />
           </div>
           <details className="group mt-5 rounded-ms border border-ms-line/70 bg-ms-surface-2/40">
             <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold text-ms-ink">

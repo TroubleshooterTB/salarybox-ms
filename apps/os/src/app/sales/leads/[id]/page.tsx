@@ -13,9 +13,15 @@ import Attachments from '@/components/os/Attachments';
 import LeadPartnerPanel from '@/components/network/LeadPartnerPanel';
 import LeadKitPanel from '@/components/sales/LeadKitPanel';
 import LeadMarketingPanel from '@/components/sales/LeadMarketingPanel';
+import LeadForecast from '@/components/sales/LeadForecast';
+import CollaboratorLink from '@/components/sales/CollaboratorLink';
+import LeadDiscussion from '@/components/sales/LeadDiscussion';
+import AskHelp from '@/components/sales/AskHelp';
+import WhatsAppSend from '@/components/sales/WhatsAppSend';
+import { COLLAB_LABEL } from '@/lib/collab';
 import {
   type LeadRow, type QuoteRow, QUOTE_STATE, QUOTE_TYPE, TEMP_TONE, ago, inDays, isOverdue, money, rpcError,
-  telHref, toLocalInput, useSalesSettings, waHref, when,
+  telHref, toLocalInput, useSalesSettings, when,
 } from '@/lib/sales';
 
 interface Activity {
@@ -150,7 +156,8 @@ export default function LeadPage() {
     <>
       <div className="mb-2 text-xs text-ms-muted"><Link href="/sales/pipeline" className="hover:underline">Pipeline</Link> / Enquiry</div>
       <PageHeader
-        title={<span className="flex flex-wrap items-center gap-2">{lead.contact_name || lead.title}
+        title={<span className="flex flex-wrap items-center gap-2">{[lead.contact_salutation, lead.contact_name || lead.title].filter(Boolean).join(' ')}
+          {lead.contact_kind && COLLAB_LABEL[lead.contact_kind] && <Badge tone="accent">{COLLAB_LABEL[lead.contact_kind]}</Badge>}
           {lead.temperature && <Badge tone={TEMP_TONE[lead.temperature]}>{lead.temperature}</Badge>}
           <Badge tone={lead.stage_code === 'won' ? 'ok' : lead.stage_code === 'lost' ? 'bad' : 'accent'}>{settings.stageName(lead.stage_code)}</Badge>
           {lead.archived && <Badge>archived</Badge>}
@@ -301,6 +308,9 @@ export default function LeadPage() {
             </Card>
           )}
 
+          <LeadDiscussion leadId={lead.id} />
+          {open && <AskHelp leadId={lead.id} compact />}
+
           <Card title="Activity">
             {acts.length === 0 ? <p className="text-sm text-ms-muted">Nothing logged yet.</p> : (
               <ol className="space-y-3">
@@ -342,7 +352,6 @@ export default function LeadPage() {
               </div>
               <div className="text-ms-muted">{email || lead.contact_email || 'No email'}</div>
               <div className="text-ms-muted">{lead.city || '—'}</div>
-              {lead.architect_name && <div className="text-ms-muted">Architect / interior designer: {lead.architect_name}</div>}
             </div>
             <div className="mt-3 border-t border-ms-line/70 pt-3"><div className="space-y-1 text-sm">
               <div className={isOverdue(lead.next_followup_at) && open ? 'font-semibold text-ms-bad' : ''}>
@@ -356,14 +365,18 @@ export default function LeadPage() {
             </div>
             </div>
             {phone && (
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 flex flex-wrap items-start gap-2">
                 <a href={telHref(phone)} className="flex-1"><Button className="w-full" variant="ghost">Call</Button></a>
-                <a href={waHref(phone, `Hello ${lead.contact_name || ''}, this is from Minimal Stroke.`)} target="_blank" rel="noreferrer" className="flex-1">
-                  <Button className="w-full" variant="ghost">WhatsApp</Button>
-                </a>
+                <div className="flex-1"><WhatsAppSend phone={phone} name={lead.contact_name} leadId={canEdit ? lead.id : undefined}
+                  prefer={lead.stage_code === 'new' ? 'First hello' : 'Follow-up'} onSent={load} /></div>
               </div>
             )}
           </Card>
+
+          {open && <LeadForecast leadId={lead.id} confidence={lead.confidence_pct} deadline={lead.deadline} expected={lead.expected_value}
+            canEdit={canEdit} onSaved={load} key={`${lead.confidence_pct}-${lead.deadline}`} />}
+          <CollaboratorLink leadId={lead.id} collaboratorId={lead.architect_contact_id} name={lead.architect_name} kind={lead.architect_kind}
+            canEdit={canEdit} onSaved={load} />
 
           <Card title={`Quotes (${quotes.length})`}>
             {quotes.length === 0 ? <p className="text-sm text-ms-muted">No quotes yet.</p> : (

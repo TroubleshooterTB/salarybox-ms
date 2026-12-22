@@ -72,6 +72,8 @@ export interface LeadRow {
   deadline: string | null; closed_at: string | null; archived: boolean; scope: string; deleted_at: string | null;
   legacy_odoo_id: number | null; created_at: string; updated_at: string;
   architect_contact_id: string | null; architect_name: string | null; legacy_stage: string | null;
+  confidence_pct?: number | null; weighted_value?: number | null; architect_kind?: string | null;
+  contact_salutation?: string | null; contact_kind?: string | null; comment_count?: number; open_help?: number;
 }
 
 export interface QuoteRow {

@@ -90,12 +90,12 @@ function ArchitectHome() {
   const due = a.fees.earned - a.fees.paid;
   return (
     <>
-      <PageHeader title={`Hello, ${home.partner.name}`} subtitle="Clients you referred, their orders at MRP values, and your fees. Fees fall due once the client has paid in full." />
+      <PageHeader title={`Hello, ${home.partner.name}`} subtitle="Clients you brought, their orders at MRP values, and your collaboration. It falls due once the client has paid in full." />
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Clients referred" value={a.leads.length} />
         <Stat label="Orders" value={a.orders.length} />
-        <Stat label="Fees earned" value={moneyShort(a.fees.earned)} />
-        <Stat label="Fees still to receive" value={moneyShort(due)} />
+        <Stat label="Collaboration earned" value={moneyShort(a.fees.earned)} />
+        <Stat label="Still to receive" value={moneyShort(due)} />
       </div>
       <Card title="Refer a client" className="mb-5">
         <div className="grid gap-3 sm:grid-cols-3">
@@ -116,7 +116,7 @@ function ArchitectHome() {
       </Card>
       <Card title="Orders from your clients" className="mb-5">
         {a.orders.length === 0 ? <p className="text-sm text-ms-muted">No orders yet.</p> : (
-          <Table head={['Order', 'Client', 'Order value', 'Where it is', 'Your fee']}>
+          <Table head={['Order', 'Client', 'Order value', 'Where it is', 'Your collaboration']}>
             {a.orders.map((o, i) => (
               <tr key={i} className="border-t border-ms-line">
                 <td className="py-2 pr-3">{o.number}</td>

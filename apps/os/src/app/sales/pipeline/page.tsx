@@ -5,7 +5,9 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Input, Notice, PageHeader, Select, Table } from '@ms/ui/components';
+import { Handshake, LifeBuoy, MessagesSquare } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { confidenceTone, monthLabel } from '@/components/sales/LeadForecast';
 import useStore from '@/store';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import {
@@ -30,6 +32,7 @@ export default function Pipeline() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [stageFilter, setStageFilter] = useState('');
+  const [closing, setClosing] = useState('');
   const [showArchived, setShowArchived] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -41,7 +44,7 @@ export default function Pipeline() {
     if (access.isSuperAdmin || (s && s !== 'own')) setWho('all');
   }, [access.permissions, access.isSuperAdmin]);
   useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 300); return () => clearTimeout(t); }, [q]);
-  useEffect(() => setPage(0), [view, who, brand, segment, debounced, stageFilter, showArchived]);
+  useEffect(() => setPage(0), [view, who, brand, segment, debounced, stageFilter, showArchived, closing]);
 
   const openStages = useMemo(() => settings.stages.filter((s) => !s.is_closed), [settings.stages]);
 
@@ -52,6 +55,13 @@ export default function Pipeline() {
     if (who === 'mine' && me) query = query.eq('owner_id', me);
     if (brand) query = query.eq('brand_id', brand);
     if (segment) query = query.eq('segment_code', segment);
+    if (closing) {
+      const d = new Date(); const m0 = new Date(d.getFullYear(), d.getMonth() + (closing === 'next' ? 1 : 0), 1);
+      const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-01`;
+      if (closing === 'none') query = query.is('deadline', null);
+      else if (closing === 'late') query = query.lt('deadline', iso(new Date(d.getFullYear(), d.getMonth(), 1)));
+      else query = query.gte('deadline', iso(m0)).lt('deadline', iso(new Date(m0.getFullYear(), m0.getMonth() + 1, 1)));
+    }
     if (debounced) {
       const t = debounced.replace(/[%,()]/g, ' ');
       query = query.or(`title.ilike.%${t}%,contact_name.ilike.%${t}%,city.ilike.%${t}%,product_interest.ilike.%${t}%`);
@@ -71,7 +81,7 @@ export default function Pipeline() {
     setRows((data as LeadRow[]) || []);
     setTotal(count || 0);
     setLoading(false);
-  }, [who, me, brand, segment, debounced, view, openStages, showArchived, stageFilter, page]);
+  }, [who, me, brand, segment, debounced, view, openStages, showArchived, stageFilter, page, closing]);
 
   useEffect(() => { if (settings.loaded) load(); }, [load, settings.loaded]);
 
@@ -90,8 +100,14 @@ export default function Pipeline() {
 
   const columns = settings.stages.map((s) => {
     const items = rows.filter((r) => r.stage_code === s.code);
-    return { stage: s, items, value: items.reduce((a, r) => a + Number(r.expected_value || 0), 0) };
+    return { stage: s, items, value: items.reduce((a, r) => a + Number(r.expected_value || 0), 0),
+      weighted: items.reduce((a, r) => a + Number(r.weighted_value || 0), 0) };
   });
+  const openRows = rows.filter((r) => openStages.some((s) => s.code === r.stage_code));
+  const sum = (xs: LeadRow[], k: 'expected_value' | 'weighted_value') => xs.reduce((a, r) => a + Number(r[k] || 0), 0);
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const closingNow = openRows.filter((r) => r.deadline?.slice(0, 7) === thisMonth);
+  const noForecast = openRows.filter((r) => r.confidence_pct == null).length;
 
   return (
     <>
@@ -119,6 +135,13 @@ export default function Pipeline() {
           <option value="">All segments</option>
           {settings.segments.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
         </Select>
+        <Select value={closing} onChange={(e) => setClosing(e.target.value)} className="w-auto">
+          <option value="">Closing: any month</option>
+          <option value="this">Closing this month</option>
+          <option value="next">Closing next month</option>
+          <option value="late">Closing month passed</option>
+          <option value="none">No closing month set</option>
+        </Select>
         {view === 'list' && (
           <>
             <Select value={stageFilter} onChange={(e) => setStageFilter(e.target.value)} className="w-auto">
@@ -133,11 +156,24 @@ export default function Pipeline() {
         <Input placeholder="Search name, city, product…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full sm:w-64" />
       </div>
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
+      {view === 'board' && !loading && openRows.length > 0 && (
+        <div className="mb-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          {[
+            ['Open enquiries', `${openRows.length} · ${moneyShort(sum(openRows, 'expected_value'))}`],
+            ['Forecast (value × how sure)', moneyShort(sum(openRows, 'weighted_value'))],
+            ['Closing this month', `${closingNow.length} · ${moneyShort(sum(closingNow, 'weighted_value'))} forecast`],
+            ['Without a forecast', noForecast ? `${noForecast} enquiries` : 'All set'],
+          ].map(([k, v]) => (
+            <div key={k} className="rounded-[12px] border border-ms-line/70 bg-ms-surface px-4 py-3 shadow-ms">
+              <div className="text-xs text-ms-muted">{k}</div><div className="font-bold">{v}</div></div>
+          ))}
+        </div>
+      )}
 
       {view === 'board' ? (
         <div className="-mx-4 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
           <div className="flex min-w-max gap-3">
-            {columns.map(({ stage, items, value }) => (
+            {columns.map(({ stage, items, value, weighted }) => (
               <div key={stage.code} className={`w-64 shrink-0 rounded-ms border bg-ms-surface-2/50 ${over === stage.code ? 'border-ms-accent' : 'border-ms-line'}`}
                 onDragOver={(e) => { if (!stage.is_closed && drag) { e.preventDefault(); setOver(stage.code); } }}
                 onDragLeave={() => setOver('')}
@@ -145,7 +181,8 @@ export default function Pipeline() {
                   if (l && l.stage_code !== stage.code && !stage.is_closed) move(l, stage.code); }}>
                 <div className="flex items-baseline justify-between border-b border-ms-line px-3 py-2">
                   <span className="text-xs font-bold uppercase tracking-wider">{stage.name}</span>
-                  <span className="text-[11px] text-ms-muted">{items.length} · {moneyShort(value)}</span>
+                  <span className="text-right text-[11px] text-ms-muted">{items.length} · {moneyShort(value)}
+                    {!stage.is_closed && weighted > 0 && <span className="block">forecast {moneyShort(weighted)}</span>}</span>
                 </div>
                 <div className="max-h-[70vh] space-y-2 overflow-y-auto p-2">
                   {loading && items.length === 0 && <p className="p-2 text-xs text-ms-muted">Loading…</p>}
@@ -166,7 +203,20 @@ export default function Pipeline() {
                           {l.city && <span>{l.city}</span>}
                           {l.expected_value ? <span className="font-semibold text-ms-ink">{moneyShort(l.expected_value)}</span> : null}
                         </div>
+                        {(l.confidence_pct != null || l.deadline) && !stage.is_closed && (
+                          <div className="mt-1 flex gap-2 text-[11px]">
+                            {l.confidence_pct != null && <span className={`font-bold ${confidenceTone(l.confidence_pct)}`}>{l.confidence_pct}% sure</span>}
+                            {l.deadline && <span className={l.deadline.slice(0, 7) < thisMonth ? 'font-semibold text-ms-bad' : 'text-ms-muted'}>closing {monthLabel(l.deadline)}</span>}
+                          </div>
+                        )}
+                        {l.architect_name && <div className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-ms-muted"><Handshake className="h-3 w-3 shrink-0" />{l.architect_name}</div>}
                         {who === 'all' && <div className="mt-0.5 text-[11px] text-ms-muted">{l.owner_name || 'Unassigned'}</div>}
+                        {(Number(l.comment_count) > 0 || Number(l.open_help) > 0) && (
+                          <div className="mt-1 flex gap-2 text-[11px]">
+                            {Number(l.comment_count) > 0 && <span className="flex items-center gap-1 text-ms-accent"><MessagesSquare className="h-3 w-3" />{l.comment_count} in discussion</span>}
+                            {Number(l.open_help) > 0 && <span className="flex items-center gap-1 font-semibold text-ms-warn"><LifeBuoy className="h-3 w-3" />help asked</span>}
+                          </div>
+                        )}
                       </Link>
                       <div className="mt-2 flex items-center justify-between gap-2 border-t border-ms-line/60 pt-2">
                         <span className={`text-[11px] font-semibold ${!stage.is_closed && isOverdue(l.next_followup_at) ? 'text-ms-bad' : 'text-ms-muted'}`}>
@@ -190,7 +240,7 @@ export default function Pipeline() {
         </div>
       ) : (
         <>
-          <Table head={['Customer', 'Stage', 'Segment', 'Source', 'Owner', 'Value', 'Follow-up', 'Updated']}>
+          <Table head={['Customer', 'Stage', 'Segment', 'Brought by', 'Owner', 'Value', 'Sure', 'Closing', 'Follow-up']}>
             {rows.map((l) => (
               <tr key={l.id}>
                 <td>
@@ -202,13 +252,14 @@ export default function Pipeline() {
                   {l.archived && <span className="ml-1"><Badge>archived</Badge></span>}
                 </td>
                 <td className="text-xs">{settings.segmentName(l.segment_code)}</td>
-                <td className="text-xs">{settings.sourceName(l.source_code)}</td>
+                <td className="text-xs">{l.architect_name || <span className="text-ms-muted">{settings.sourceName(l.source_code)}</span>}</td>
                 <td className="text-xs">{l.owner_name || 'Unassigned'}</td>
                 <td className="whitespace-nowrap">{money(l.expected_value)}</td>
+                <td className={`text-xs font-bold ${confidenceTone(l.confidence_pct)}`}>{l.confidence_pct != null ? `${l.confidence_pct}%` : '—'}</td>
+                <td className="whitespace-nowrap text-xs">{monthLabel(l.deadline) || '—'}</td>
                 <td className={`whitespace-nowrap text-xs ${isOverdue(l.next_followup_at) && l.stage_code !== 'won' && l.stage_code !== 'lost' ? 'font-semibold text-ms-bad' : ''}`}>
                   {when(l.next_followup_at)}
                 </td>
-                <td className="whitespace-nowrap text-xs text-ms-muted">{when(l.updated_at, false)}</td>
               </tr>
             ))}
           </Table>

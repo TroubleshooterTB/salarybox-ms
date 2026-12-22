@@ -18,6 +18,7 @@ type Q = QuoteRow & {
 interface Line {
   id: string; line_kind: string; description: string | null; qty: number; unit_mrp: number | null; discount_pct: number;
   amount: number | null; option_group: string | null; customisation_note: string | null; placement: string | null; gst_rate: number;
+  image_path: string | null;
   product: { name: string; code: string | null; legacy_code: string | null; image_path: string | null; brand: { name: string } | null } | null;
   brand: { name: string } | null;
 }
@@ -65,6 +66,9 @@ export default function PrintQuote() {
     ...lines.map((l) => l.product?.image_path),
     ...sets.flatMap((s) => s.choices.map((c) => c.finish?.image_path)),
   ]);
+  const own = useSignedUrls('os-files', lines.map((l) => l.image_path));
+  // The line's own picture (photo, render or drawing) first, else the catalogue picture
+  const pic = (l: Line) => (l.image_path && own[l.image_path]) || (l.product?.image_path && imgs[l.product.image_path]) || null;
   const brand = settings.brands.find((b) => b.id === q?.brand_id);
   const slotName = useMemo(() => Object.fromEntries(slots.map((s) => [s.key, s.name])), [slots]);
   const slotSort = useMemo(() => Object.fromEntries(slots.map((s) => [s.key, s.sort])), [slots]);
@@ -192,7 +196,7 @@ export default function PrintQuote() {
                   <tr key={l.id} className="border-b border-neutral-200 align-top">
                     <td className="py-2">{n}</td>
                     <td className="py-2">
-                      {l.product?.image_path && imgs[l.product.image_path] && <img src={imgs[l.product.image_path]} alt="" className="h-14 w-14 object-cover" />}
+                      {pic(l) && <img src={pic(l)!} alt="" className="h-20 w-20 rounded object-cover" />}
                     </td>
                     <td className="py-2 pr-2">
                       <div className="whitespace-pre-wrap font-semibold">
@@ -273,8 +277,14 @@ export default function PrintQuote() {
               <div>{q.number || q.legacy_number}</div><div>{q.contact_name}</div><div>{q.salesperson_name}</div>
             </div>
           </div>
-          {line.product?.image_path && imgs[line.product.image_path] && (
-            <img src={imgs[line.product.image_path]} alt="" className="mt-4 h-48 w-auto object-contain" />
+          {pic(line) ? (
+            <div className="mt-4 flex h-[95mm] items-center justify-center overflow-hidden rounded-lg bg-neutral-50">
+              <img src={pic(line)!} alt="" className="h-full w-full object-contain" />
+            </div>
+          ) : (
+            <div className="mt-4 flex h-[30mm] items-center justify-center rounded-lg border border-dashed border-neutral-300 text-[10px] text-neutral-400">
+              No picture of this product yet
+            </div>
           )}
           <div className="mt-5 grid grid-cols-3 gap-5">
             {set.choices.sort((a, b) => (slotSort[a.slot_key] || 0) - (slotSort[b.slot_key] || 0)).map((c) => (

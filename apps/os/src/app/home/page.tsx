@@ -14,13 +14,16 @@ import { useMyMenu, useVisibleAreas } from '@/components/os/AppSidebar';
 
 type Q = any; // a Supabase query being built
 interface Line { label: string; href: string; table: string; filter: (q: Q, ctx: Ctx) => Q; tone?: 'bad' | 'warn'; module?: string; action?: 'view' | 'create' | 'edit' | 'approve'; wide?: boolean; sub?: boolean }
-interface Ctx { me: string; today: string; endOfToday: string; in3: string; in7: string }
+interface Ctx { me: string; today: string; endOfToday: string; in3: string; in7: string; ago3: string }
 
 // Area key (lib/menu.ts) → the lines shown for it.
 const LINES: Record<string, Line[]> = {
   mine: [
     { label: 'My tasks still open', href: '/orders/tasks', table: 'order_task_list', filter: (q, c) => q.eq('assigned_to', c.me).eq('status', 'open') },
     { sub: true, label: 'My tasks late', href: '/orders/tasks', table: 'order_task_list', filter: (q, c) => q.eq('assigned_to', c.me).eq('status', 'open').eq('overdue', true), tone: 'bad' },
+    { label: 'Salespeople asking you for help', href: '/sales/help', table: 'help_request_list', tone: 'bad', filter: (q) => q.eq('for_me', true).eq('status', 'open') },
+    { label: 'Answers to your requests for help', href: '/sales/help', table: 'help_request_list', tone: 'warn', filter: (q) => q.eq('mine', true).eq('status', 'answered') },
+    { label: 'Discussions you were tagged in (3 days)', href: '/sales/help', table: 'lead_comment_list', tone: 'warn', filter: (q, c) => q.eq('mentions_me', true).gte('created_at', c.ago3) },
   ],
   sales: [
     { label: 'Follow-ups due today or late', href: '/sales', table: 'sales_lead_list', tone: 'warn',
@@ -35,6 +38,8 @@ const LINES: Record<string, Line[]> = {
       filter: (q, c) => q.eq('state', 'sent').eq('archived', false).lte('valid_until', c.in3).gte('valid_until', c.today) },
     { label: 'Costing requests priced, ready to use', href: '/sales/costing', table: 'costing_request_list',
       filter: (q) => q.eq('status', 'costed') },
+    { label: 'Collaborators to meet (architects, IDs…)', href: '/sales/collaborators', table: 'collaborator_list', tone: 'warn',
+      filter: (q, c) => q.eq('owner_id', c.me).lte('next_meet_on', c.today) },
   ],
   orders: [
     { label: 'Orders waiting for start-up', href: '/orders', table: 'sales_order_list', filter: (q) => q.eq('status', 'booked') },
@@ -108,7 +113,8 @@ export default function MyDay() {
     const end = new Date(d); end.setHours(23, 59, 59, 999);
     const in3 = new Date(d); in3.setDate(d.getDate() + 3);
     const in7 = new Date(d); in7.setDate(d.getDate() + 7);
-    return { me: session?.user?.id || '', today: iso(d), endOfToday: end.toISOString(), in3: iso(in3), in7: iso(in7) };
+    const ago3 = new Date(d); ago3.setDate(d.getDate() - 3);
+    return { me: session?.user?.id || '', today: iso(d), endOfToday: end.toISOString(), in3: iso(in3), in7: iso(in7), ago3: ago3.toISOString() };
   }, [session]);
 
   const cards = useMemo(() => {

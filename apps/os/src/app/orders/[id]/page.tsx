@@ -27,6 +27,7 @@ import OrderCustomerPanel from '@/components/dispatch/OrderCustomerPanel';
 import OrderServicePanel from '@/components/service/OrderServicePanel';
 import OrderExportPanel from '@/components/exports/OrderExportPanel';
 import OrderArchitectPanel from '@/components/network/OrderArchitectPanel';
+import AskHelp from '@/components/sales/AskHelp';
 import ApprovalLinkPanel from '@/components/orders/ApprovalLinkPanel';
 import PayLinkPanel from '@/components/orders/PayLinkPanel';
 import {
@@ -319,6 +320,7 @@ export default function OrderPage() {
           )}
 
           <Attachments entityType="order" entityId={o.id} canAdd={live && (salesSide || verifier)} canRemove={payApprover} title="Files on this order" />
+          {live && salesSide && <AskHelp orderId={o.id} compact />}
 
           <details className="group rounded-ms border border-ms-line/70 bg-ms-surface shadow-ms">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-[15px] font-bold">

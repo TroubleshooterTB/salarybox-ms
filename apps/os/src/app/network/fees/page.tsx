@@ -24,9 +24,9 @@ export default function FeesPage() {
   const shown = useMemo(() => rows.filter((r) => tab === 'all' || (tab === 'due' ? r.fee_due : !r.fee_due)), [rows, tab]);
   return (
     <>
-      <PageHeader title="Architect fees" subtitle="Fees on orders referred by architects and designers. A fee is due once the client has paid in full." />
+      <PageHeader title="Collaborations" subtitle="What we pass on to architects, designers and other collaborators for the orders they bring. It is due once the client has paid in full." />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Stat label="Due to architects" value={moneyShort(rows.filter((r) => r.fee_due).reduce((s, r) => s + Number(r.fee), 0))} />
+        <Stat label="Due to collaborators" value={moneyShort(rows.filter((r) => r.fee_due).reduce((s, r) => s + Number(r.fee), 0))} />
         <Stat label="Waiting for the client to pay" value={moneyShort(rows.filter((r) => !r.fee_due).reduce((s, r) => s + Number(r.fee), 0))} />
         <Stat label="Referred orders" value={rows.length} />
       </div>
@@ -38,7 +38,7 @@ export default function FeesPage() {
         ))}
       </div>
       {!loaded ? <p className="text-sm text-ms-muted">Loading…</p> : shown.length === 0 ? <Card><p className="text-sm text-ms-muted">Nothing here.</p></Card> : (
-        <Table head={['Order', 'Client', 'Architect', 'Order before GST', 'Fee', '']}>
+        <Table head={['Order', 'Client', 'Collaborator', 'Order before GST', 'Collaboration', '']}>
           {shown.map((r) => (
             <tr key={r.order_id} className="border-t border-ms-line">
               <td className="py-2 pr-3"><Link className="underline" href={`/orders/${r.order_id}`}>{r.number}</Link></td>

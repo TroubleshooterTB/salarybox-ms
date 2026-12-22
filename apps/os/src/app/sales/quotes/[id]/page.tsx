@@ -11,7 +11,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps, Toggle } from '@ms/ui/components';
 import { ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { useSignedUrls } from '@/lib/files';
+import { uploadAttachment, useSignedUrls } from '@/lib/files';
+import AskHelp from '@/components/sales/AskHelp';
+import { QuoteWhatsApp } from '@/components/sales/WhatsAppSend';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
 import FinishPicker, { type FinishLite } from '@/components/sales/FinishPicker';
@@ -26,6 +28,7 @@ interface Line {
   key: string; line_kind: 'product' | 'section' | 'note'; product: Product | null; description: string; qty: string;
   unit_mrp: string; discount_pct: string; option_group: string; customisation_note: string; placement: string;
   sets: MSet[]; open: boolean; dbId?: string; cost_sheet_id?: string | null; costing_request_id?: string | null;
+  image_path?: string | null;
 }
 interface Approval { id: string; status: string; requested_pct: number; request_note: string | null; decision_note: string | null; decided_at: string | null; created_at: string }
 
@@ -80,7 +83,7 @@ export default function QuotePage() {
     setApprovals((ap.data as Approval[]) || []);
     setLimit(lim.data != null ? Number(lim.data) : null);
 
-    type DbLine = { id: string; line_kind: Line['line_kind']; product: Product | null; description: string | null; qty: number; unit_mrp: number | null; discount_pct: number; option_group: string | null; customisation_note: string | null; placement: string | null; cost_sheet_id: string | null; costing_request_id: string | null };
+    type DbLine = { id: string; line_kind: Line['line_kind']; product: Product | null; description: string | null; qty: number; unit_mrp: number | null; discount_pct: number; option_group: string | null; customisation_note: string | null; placement: string | null; cost_sheet_id: string | null; costing_request_id: string | null; image_path: string | null };
     const dbLines = (ln.data as DbLine[]) || [];
     const ids = dbLines.map((l) => l.id);
     const setsRes = ids.length
@@ -99,7 +102,7 @@ export default function QuotePage() {
       qty: String(Number(l.qty)), unit_mrp: l.unit_mrp != null ? String(Number(l.unit_mrp)) : '',
       discount_pct: String(Number(l.discount_pct)), option_group: l.option_group || '',
       customisation_note: l.customisation_note || '', placement: l.placement || '', open: false, dbId: l.id,
-      cost_sheet_id: l.cost_sheet_id, costing_request_id: l.costing_request_id,
+      cost_sheet_id: l.cost_sheet_id, costing_request_id: l.costing_request_id, image_path: l.image_path,
       sets: sets.filter((s) => s.line_id === l.id).map((s) => ({
         qty: String(Number(s.qty)), note: s.note || '',
         choices: Object.fromEntries(s.choices.map((c) => [c.slot_key, c.finish_option_id])),
@@ -122,6 +125,7 @@ export default function QuotePage() {
 
   useEffect(() => { load(); }, [load]);
 
+  const own = useSignedUrls('os-files', lines.map((l) => l.image_path));
   const imgs = useSignedUrls('os-catalogue', [
     ...lines.map((l) => l.product?.image_path),
     ...Object.values(finishes).map((f) => f.image_path),
@@ -163,7 +167,7 @@ export default function QuotePage() {
       line_kind: l.line_kind, product_id: l.product?.id || null, description: l.description, qty: l.qty,
       unit_mrp: l.unit_mrp, discount_pct: l.discount_pct, option_group: l.option_group,
       customisation_note: l.customisation_note, placement: l.placement,
-      cost_sheet_id: l.cost_sheet_id || null, costing_request_id: l.costing_request_id || null,
+      cost_sheet_id: l.cost_sheet_id || null, costing_request_id: l.costing_request_id || null, image_path: l.image_path || null,
       sets: l.sets.map((s) => ({ qty: s.qty, note: s.note, choices: s.choices })),
     })),
   });
@@ -280,7 +284,12 @@ export default function QuotePage() {
             <div className="space-y-3">
               {lines.map((l, i) => (
                 <LineEditor key={l.key} line={l} index={i} count={lines.length} editable={editable} matEditable={matEditable} isSelection={isSelection}
-                  img={l.product?.image_path ? imgs[l.product.image_path] : undefined} limit={limit}
+                  img={(l.image_path && own[l.image_path]) || (l.product?.image_path ? imgs[l.product.image_path] : undefined)} limit={limit}
+                  ownPicture={!!l.image_path}
+                  onPicture={async (file) => {
+                    try { const a = await uploadAttachment('quote', id, file, { label: 'Picture: ' + (l.description || l.product?.name || 'item').slice(0, 60) });
+                      change(i, { image_path: a.path }); } catch (e) { setError(rpcError(e as { message?: string })); }
+                  }}
                   slots={slots} productSlots={l.product ? productSlots[l.product.id] : undefined}
                   finishes={finishes} imgs={imgs}
                   onChange={(p) => change(i, p)} onMove={(d) => move(i, d)}
@@ -296,6 +305,8 @@ export default function QuotePage() {
             <Attachments entityType="quote" entityId={quote.id} canAdd={access.can('sales.quotes', 'edit')} canRemove={access.can('sales.quotes', 'delete')} title="Files on this quote" />
           )}
           {quote.legacy_number && <OdooNotes quoteId={quote.id} />}
+          {quote.state !== 'cancelled' && quote.state !== 'confirmed' && <AskHelp quoteId={quote.id} compact />}
+          {quote.lead_id && quote.state !== 'cancelled' && <QuoteWhatsApp leadId={quote.lead_id} number={quote.number || quote.legacy_number} />}
         </div>
 
         <div className="space-y-4">
@@ -455,8 +466,9 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="flex justify-between gap-3"><dt className="text-ms-muted">{k}</dt><dd className="text-right">{v}</dd></div>;
 }
 
-function LineEditor({ line: l, index, count, editable, matEditable, isSelection, img, limit, slots, productSlots, finishes, imgs, onChange, onMove, onRemove, onPick, selectable, onSelect }: {
+function LineEditor({ line: l, index, count, editable, matEditable, isSelection, img, ownPicture, onPicture, limit, slots, productSlots, finishes, imgs, onChange, onMove, onRemove, onPick, selectable, onSelect }: {
   line: Line; index: number; count: number; editable: boolean; matEditable?: boolean; isSelection: boolean; img?: string; limit: number | null;
+  ownPicture?: boolean; onPicture?: (f: File) => void;
   slots: Slot[]; productSlots?: string[]; finishes: Record<string, FinishLite>; imgs: Record<string, string>;
   onChange: (p: Partial<Line>) => void; onMove: (d: -1 | 1) => void; onRemove: () => void;
   onPick: (set: number, slot: Slot) => void; selectable: Set<string> | null; onSelect: (on: boolean) => void;
@@ -492,8 +504,17 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
         {selectable && (
           <input type="checkbox" className="mt-1" checked={selectable.has(l.key)} onChange={(e) => onSelect(e.target.checked)} aria-label="Customer chose this" />
         )}
-        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-ms border border-ms-line bg-ms-surface-2">
-          {img ? <img src={img} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-[10px] text-ms-muted">{l.product ? 'No photo' : 'Custom'}</div>}
+        <div className="shrink-0 text-center">
+          <div className="h-20 w-20 overflow-hidden rounded-ms border border-ms-line bg-ms-surface-2">
+            {img ? <img src={img} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center px-1 text-[10px] text-ms-muted">{l.product ? 'No photo' : 'Custom item'}</div>}
+          </div>
+          {editable && onPicture && (
+            <label className="mt-1 block cursor-pointer text-[10px] font-semibold text-ms-accent hover:underline">
+              {ownPicture ? 'Change picture' : img ? 'Own picture' : '+ Picture'}
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onPicture(f); e.target.value = ''; }} />
+            </label>
+          )}
+          {editable && ownPicture && <button className="block w-full text-[10px] text-ms-muted hover:text-ms-bad" onClick={() => onChange({ image_path: null })}>Use catalogue</button>}
         </div>
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-start gap-2">
