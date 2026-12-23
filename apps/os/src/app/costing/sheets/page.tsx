@@ -57,7 +57,7 @@ export default function CostSheets() {
   return (
     <>
       <PageHeader title="Cost sheets" subtitle={`${count} sheet${count === 1 ? '' : 's'}. Totals are worked out from the lines and today's approved rates.`}
-        actions={access.can('costing', 'edit') && <Button onClick={newSheet}>New cost sheet</Button>} />
+        actions={<div className="flex gap-2"><Link href="/costing/calculator"><Button variant="accent">Cost a new product</Button></Link>{access.can('costing', 'edit') && <Button variant="ghost" onClick={newSheet}>Blank sheet</Button>}</div>} />
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, type, product, size" className="w-full sm:w-72" />

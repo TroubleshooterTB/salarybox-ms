@@ -4,6 +4,7 @@ import WorkspaceShell, { type NavItem } from '@/components/os/WorkspaceShell';
 
 const NAV: NavItem[] = [
   { href: '/costing', label: 'Costing queue', module: 'costing', exact: true },
+  { href: '/costing/calculator', label: 'Cost a new product', module: 'costing' },
   { href: '/costing/sheets', label: 'Cost sheets', module: 'costing' },
   { href: '/costing/rates', label: 'Rates', module: 'costing' },
   { href: '/costing/prices', label: 'MRP changes', module: 'costing' },
