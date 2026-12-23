@@ -27,13 +27,32 @@ The database password is **not** needed and must not be reset.
 | B1 | **Check live (read-only).** Confirm live still matches what the OS was built on, and list what would be added. | – | Workflow "Live · add Minimal Stroke OS tables", `mode: check`. Writes nothing. |
 | B2 | **Rehearse the Odoo import** from the fresh backup on a private copy of the database inside the work session, with real names. Check the counts against Odoo. | – | Real customer data never goes to staging (staging has test logins). The copy is deleted afterwards. |
 | B3 | **Add the OS tables to live.** An encrypted backup is taken first, then the new tables are added. | **APPROVAL 1** | `mode: apply` with the GM's approval line naming the newest change. |
-| B4 | **The live OS website.** Connect it to the live database. The "Try as" switch is never set on it. | **APPROVAL 2** | Recommended: a new site (e.g. `minimal-stroke-os.vercel.app`) and keep staging for testing changes first. Or point the staging site at live and lose the test copy. |
+| B4 | **The live OS website** (GM chose a new site, 23 Dec). Set up as in section E, after B3. | **APPROVAL 2** | Staging stays as the test copy. |
 | B5 | **People and roles.** Give each person their role from list A5. Everyone else sees only My day and My page. | **APPROVAL 3** | Uses existing SalaryBox logins. |
 | B6 | **Import Odoo to live**, real values: catalogue with photos, finishes, contacts, architects and other collaborators, enquiries with notes and follow-ups, quotes with material choices and files, orders, projects and tasks, recruitment list. | **APPROVAL 4** | The loader refuses live unless the bundle is real and the GM's approval line is given. The live key is added for this run only and removed after. |
 | B7 | **Match Odoo salespeople to logins** so every enquiry, quote and order lands with the right person. | **APPROVAL 5** (name list) | Unmatched names stay visible to the Sales Head to hand out. |
 | B8 | **Settings:** company details, quote terms, discount limits, targets and incentive slabs, Tally ledger names, cash points. | GM | Admin Studio. |
 | B9 | **Switch on** the areas for the teams, area by area. | **APPROVAL 6** | Odoo stays open, read-only, for 1–2 months. |
 | B10 | **Remove** the access token (A2) and the live import key. | – | – |
+
+## E. The live website (new Vercel project)
+
+It is a **third** Vercel project. The SalaryBox project and the staging project are not touched.
+
+1. Vercel → **Add New… → Project** → import `TroubleshooterTB/salarybox-ms`.
+2. **Project name:** `minimal-stroke-os`. **Root Directory:** `apps/os` (keep "Include files outside the root directory" on).
+3. **Environment Variables**, from the **live** Supabase project → Project Settings → API (the same project SalaryBox uses):
+   - `NEXT_PUBLIC_SUPABASE_URL` = `https://gxekdcwwzebvtxdlddkb.supabase.co`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = the live **anon / publishable** key (the same one the SalaryBox site has)
+   - `SUPABASE_SERVICE_ROLE_KEY` = the live **service_role / secret** key (server only; never shared in chat)
+   - `CRON_SECRET` = any long random text (lets the daily and 7 pm runs start)
+   - `NEXT_PUBLIC_APP_URL` = `https://minimal-stroke-os.vercel.app`
+   - **Never** add `OS_TRY_AS` or `NEXT_PUBLIC_TRAINING_MODE` here.
+4. **Settings → Git → Production Branch** = `os-live`. Only approved releases are pushed to `os-live`, so work in
+   progress on the dev branch never reaches the team. Then **Deploy**.
+5. Supabase (live) → Authentication → URL Configuration → add `https://minimal-stroke-os.vercel.app/**` to **Redirect URLs**
+   (password reset links). Leave the Site URL as it is, so SalaryBox emails are unchanged.
+6. Later (optional): `AI` key `ANTHROPIC_API_KEY` for card and bill reading; push and email keys as in staging-setup §6.
 
 ## C. Not from Odoo (Odoo never had them)
 
