@@ -44,3 +44,4 @@ schema_baseline_raw.sql
 .env
 .env.*
 !.env.example
+__pycache__/
