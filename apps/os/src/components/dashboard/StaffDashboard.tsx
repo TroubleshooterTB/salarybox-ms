@@ -47,6 +47,11 @@ export default function StaffDashboard() {
   const { session, userRole, userProfile } = useStore();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<string | null>(null);
+  // A link from My page can open a screen directly, e.g. /dashboard?open=reimbursements
+  useEffect(() => {
+    const o = new URLSearchParams(window.location.search).get('open');
+    if (o && ['reimbursements', 'leaves', 'attendance'].includes(o)) setActiveTab(o);
+  }, []);
   const [todayPunches, setTodayPunches] = useState<any[]>([]);
   const [correctionDate, setCorrectionDate] = useState<string | undefined>(undefined);
   const [isSyncing, setIsSyncing] = useState(false);

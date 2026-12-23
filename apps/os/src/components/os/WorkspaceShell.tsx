@@ -9,6 +9,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import useStore from '@/store';
 import { useOsAccess, type Action, type OsAccess } from '@/lib/os';
 import HelpBar, { TrainingBanner, useDeviceCheck } from '@/components/os/HelpBar';
+import ToastHost from '@/components/os/Toast';
 import AppSidebar from '@/components/os/AppSidebar';
 
 export interface NavItem { href: string; label: string; module?: string | null; action?: Action; exact?: boolean }
@@ -76,6 +77,7 @@ export default function WorkspaceShell({ title, feature, nav, children }:
             </div>
             <main className="mx-auto max-w-7xl px-4 pb-20 pt-5 md:px-8 md:pb-20 md:pt-8 print:max-w-none print:p-0">{body}</main>
             {session && access.available && device === 'ok' && <HelpBar />}
+            <ToastHost />
           </div>
         </div>
       </div>

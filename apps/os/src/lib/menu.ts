@@ -10,7 +10,10 @@ export interface MenuArea { key: string; label: string; feature: string; home: s
 export const MY_PAGES: MenuPage[] = [
   { href: '/home', label: 'My day', exact: true },
   { href: '/orders/tasks', label: 'My tasks' },
-  { href: '/me', label: 'My page' },
+  { href: '/approvals', label: 'Approvals' },
+  { href: '/team', label: 'My team' },
+  { href: '/me', label: 'My page', exact: true },
+  { href: '/me/team', label: 'Thanks and celebrations' },
   { href: '/ideas', label: 'Ideas' },
 ];
 
@@ -26,6 +29,7 @@ export const AREAS: MenuArea[] = [
     { href: '/sales/approvals', label: 'Approvals', module: 'sales.quotes', action: 'approve' },
     { href: '/sales/costing', label: 'Costing requests', module: 'sales.quotes' },
     { href: '/sales/visits', label: 'Visits', module: 'sales.leads' },
+    { href: '/sales/tomorrow', label: "Tomorrow's plan", module: 'sales.leads' },
     { href: '/sales/kit', label: 'Sales kit', module: 'sales.leads', more: true },
     { href: '/sales/present', label: 'Show the customer', module: 'sales.leads', more: true },
     { href: '/sales/offers', label: 'Offers', module: 'sales.quotes', more: true },
@@ -181,6 +185,7 @@ export const AREAS: MenuArea[] = [
     { href: '/studio/connections', label: 'Connections', module: 'studio.settings', more: true },
     { href: '/studio/devices', label: 'Devices', module: 'studio.users', more: true },
     { href: '/studio/health', label: 'System health', module: 'studio.settings' },
+    { href: '/studio/help', label: 'Help videos', module: 'studio.settings', more: true },
     { href: '/studio/audit', label: 'Audit trail', module: 'studio.audit', more: true },
     { href: '/studio/imports', label: 'Data imports', module: 'studio.settings', more: true },
     { href: '/studio/odoo-archive', label: 'Odoo archive', module: 'studio.settings', more: true },

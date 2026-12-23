@@ -20,6 +20,8 @@ import AskHelp from '@/components/sales/AskHelp';
 import WhatsAppSend from '@/components/sales/WhatsAppSend';
 import { ContactExtrasCard, LeadSiteCard } from '@/components/sales/ContactExtras';
 import { COLLAB_LABEL } from '@/lib/collab';
+import VoiceButton from '@/components/os/VoiceButton';
+import CopyQuote from '@/components/sales/CopyQuote';
 import {
   type LeadRow, type QuoteRow, QUOTE_STATE, QUOTE_TYPE, TEMP_TONE, ago, inDays, isOverdue, money, rpcError,
   telHref, toLocalInput, useSalesSettings, when,
@@ -289,6 +291,7 @@ export default function LeadPage() {
                   </button>
                 ))}
               </div>
+              <div className="mb-1.5"><VoiceButton onText={(t) => setBody((x) => (x ? `${x} ${t}` : t))} /></div>
               <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="What was discussed? Next step?"
                 className="w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2 text-sm outline-none focus:border-ms-ink" />
               <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -405,6 +408,7 @@ export default function LeadPage() {
               <div className="mt-3 flex flex-wrap gap-2 border-t border-ms-line/70 pt-3">
                 <Button size="sm" variant="accent" onClick={() => newQuote('selection')}>+ Selection quote</Button>
                 <Button size="sm" variant="ghost" onClick={() => newQuote('primary')}>+ Final quote</Button>
+                <CopyQuote leadId={lead.id} />
                 <Link href={`/sales/costing/new?lead=${lead.id}`}><Button size="sm" variant="ghost">Ask for a price</Button></Link>
               </div>
             )}

@@ -16,6 +16,8 @@ import ContactButtons from '@/components/sales/ContactButtons';
 import IncentiveCard from '@/components/sales/IncentiveCard';
 import { TeamAsksCard } from '@/components/sales/HelpList';
 import CollaboratorsDue from '@/components/sales/CollaboratorsDue';
+import NudgesCard from '@/components/sales/NudgesCard';
+import { CalendarClock } from 'lucide-react';
 import GateChips from '@/components/orders/GateChips';
 import { DelaysToSend } from '@/components/production/PlanCards';
 import { type OrderRow, orderRef } from '@/lib/orders';
@@ -117,7 +119,8 @@ export default function MyDay() {
   return (
     <>
       <PageHeader title={hello} subtitle="Who to call, and which quotes and orders need you today."
-        actions={access.can('sales.leads', 'create') && <Link href="/sales/leads/new"><Button variant="accent">+ New enquiry</Button></Link>} />
+        actions={<div className="flex gap-2"><Link href="/sales/tomorrow"><Button variant="ghost"><CalendarClock className="h-4 w-4" /> Tomorrow&apos;s plan</Button></Link>
+          {access.can('sales.leads', 'create') && <Link href="/sales/leads/new"><Button variant="accent">+ New enquiry</Button></Link>}</div>} />
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
       {!d ? <p className="text-sm text-ms-muted">Loading…</p> : (
         <div className="space-y-5">
@@ -195,6 +198,7 @@ export default function MyDay() {
                   )} />
                 )}
               </Card>
+              <NudgesCard />
               {me && <CollaboratorsDue me={me} />}
             </div>
           </div>

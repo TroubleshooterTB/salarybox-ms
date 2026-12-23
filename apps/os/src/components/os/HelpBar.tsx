@@ -8,6 +8,7 @@ import { Button, Input, Notice } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
 import { rpcError } from '@/lib/sales';
 import { compressImage } from '@/lib/files';
+import { WHATS_NEW } from '@/lib/whatsNew';
 
 const TRAINING = process.env.NEXT_PUBLIC_TRAINING_MODE === '1';
 const TRAINING_URL = process.env.NEXT_PUBLIC_TRAINING_URL || '';
@@ -43,7 +44,15 @@ export const trainingUrl = TRAINING ? '' : TRAINING_URL;
 
 export default function HelpBar() {
   const pathname = usePathname();
-  const [open, setOpen] = useState<'ask' | 'report' | null>(null);
+  const [open, setOpen] = useState<'ask' | 'report' | 'new' | null>(null);
+  const [seen, setSeen] = useState<string>('x');
+  const [videos, setVideos] = useState<Record<string, { title?: string; url: string }>>({});
+  useEffect(() => {
+    setSeen(localStorage.getItem('ms-os-news-seen') || '');
+    supabase.from('os_settings').select('value').eq('key', 'help.videos').maybeSingle().then(({ data }) => setVideos((data?.value as typeof videos) || {}));
+  }, []);
+  const unseen = WHATS_NEW.length > 0 && seen !== WHATS_NEW[0].id;
+  const video = Object.keys(videos).filter((k) => pathname === k || pathname.startsWith(k + '/')).sort((a, b) => b.length - a.length)[0];
   const [q, setQ] = useState('');
   const [answer, setAnswer] = useState<{ q: string; a: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -86,12 +95,27 @@ export default function HelpBar() {
       {open && (
         <div className="w-[min(92vw,380px)] rounded-ms border border-ms-line bg-ms-surface p-4 shadow-xl">
           <div className="mb-2 flex items-center justify-between">
-            <div className="text-sm font-extrabold">{open === 'ask' ? 'Ask the ERP' : 'Report a problem'}</div>
+            <div className="text-sm font-extrabold">{open === 'ask' ? 'Help' : open === 'new' ? "What's new" : 'Report a problem'}</div>
             <button className="text-ms-muted" onClick={() => { setOpen(null); setMsg(null); }} aria-label="Close">✕</button>
           </div>
           {msg && <div className="mb-2"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
-          {open === 'ask' ? (
+          {open === 'new' ? (
+            <ul className="max-h-96 space-y-3 overflow-y-auto">
+              {WHATS_NEW.map((n) => (
+                <li key={n.id} className="text-sm">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-ms-muted">{n.date}</div>
+                  <div className="font-bold">{n.href ? <a href={n.href} className="hover:underline">{n.title}</a> : n.title}</div>
+                  <div className="text-ms-muted">{n.body}</div>
+                </li>
+              ))}
+            </ul>
+          ) : open === 'ask' ? (
             <>
+              {video && (
+                <a href={videos[video].url} target="_blank" rel="noreferrer" className="mb-3 flex items-center gap-2 rounded-ms bg-ms-accent-soft px-3 py-2 text-sm font-semibold text-ms-accent">
+                  ▶ {videos[video].title || 'Watch how this screen works (1 minute)'}
+                </a>
+              )}
               <p className="mb-2 text-xs text-ms-muted">Ask in plain words, like "Which of my quotes expire this week?" or "How do I ask for a salary certificate?". Answers use only what you are allowed to see.</p>
               <div className="flex gap-2">
                 <Input value={q} placeholder="Your question" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') ask(); }} />
@@ -117,8 +141,10 @@ export default function HelpBar() {
         </div>
       )}
       <div className="flex gap-2">
+        <button onClick={() => { setOpen(open === 'new' ? null : 'new'); setMsg(null); if (WHATS_NEW[0]) { localStorage.setItem('ms-os-news-seen', WHATS_NEW[0].id); setSeen(WHATS_NEW[0].id); } }}
+          className="relative rounded-full border border-ms-line bg-ms-surface px-3 py-2 text-xs font-bold shadow">What&apos;s new{unseen && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-ms-accent" />}</button>
         <button onClick={() => { setOpen(open === 'report' ? null : 'report'); setMsg(null); }} className="rounded-full border border-ms-line bg-ms-surface px-3 py-2 text-xs font-bold shadow">Report a problem</button>
-        <button onClick={() => { setOpen(open === 'ask' ? null : 'ask'); setMsg(null); }} className="rounded-full bg-ms-ink px-3 py-2 text-xs font-bold text-ms-bg shadow">Ask the ERP</button>
+        <button onClick={() => { setOpen(open === 'ask' ? null : 'ask'); setMsg(null); }} className="rounded-full bg-ms-ink px-3 py-2 text-xs font-bold text-ms-bg shadow">{video ? 'Help ▶' : 'Ask the ERP'}</button>
       </div>
     </div>
   );

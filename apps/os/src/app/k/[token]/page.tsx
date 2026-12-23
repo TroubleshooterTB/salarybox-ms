@@ -6,6 +6,7 @@
 
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import VoiceButton from '@/components/os/VoiceButton';
 
 type Lang = 'en' | 'hi' | 'mr';
 interface KCard {
@@ -17,7 +18,9 @@ interface View {
   kiosk: { name: string; lang: Lang; idle?: number; centres?: string[] };
   worker?: { name: string }; open?: KCard | null; cards?: KCard[]; today?: { minutes: number; pieces: number };
   machines?: { id: string; name: string; code: string; down: boolean }[];
+  pictures?: Record<string, { image: string | null; swatches: { name: string; code: string | null; image: string | null }[] }>;
 }
+type Pics = View['pictures'];
 
 const T = {
   en: {
@@ -216,9 +219,12 @@ function Scan({ w, busy, onCode }: { w: Words; busy: boolean; onCode: (c: string
   );
 }
 
-function CardLine({ w, c }: { w: Words; c: KCard }) {
+function CardLine({ w, c, pics }: { w: Words; c: KCard; pics?: Pics }) {
+  const p = pics?.[c.id];
   return (
-    <div className="min-w-0 text-left">
+    <div className="flex min-w-0 items-start gap-4 text-left">
+      {p?.image && <img src={p.image} alt="" className="h-24 w-24 shrink-0 rounded-ms border-2 border-ms-line object-cover" />}
+    <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xl font-extrabold">{c.description}</span>
         {c.kind === 'rework' && <Tag tone="bad">{w.rework}</Tag>}
@@ -231,7 +237,18 @@ function CardLine({ w, c }: { w: Words; c: KCard }) {
       <div className="text-base text-ms-muted">{c.step} · {c.number}{c.order_number ? ` · ${c.order_number}` : ''}</div>
       {c.note && <div className="text-base font-semibold">{c.note}</div>}
       <div className="mt-1 text-lg"><b>{n(c.done)}</b> {w.of} {n(c.qty)} {w.made} · <b>{n(Math.max(c.available - c.done, 0))}</b> {w.ready}</div>
+      {p && p.swatches.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {p.swatches.map((sw, i) => (
+            <span key={i} className="flex items-center gap-1.5 rounded-full border border-ms-line bg-ms-bg py-0.5 pl-0.5 pr-2.5 text-sm">
+              {sw.image ? <img src={sw.image} alt="" className="h-7 w-7 rounded-full object-cover" /> : <span className="h-7 w-7 rounded-full bg-ms-line" />}
+              <b>{sw.code || ''}</b> {sw.name}
+            </span>
+          ))}
+        </div>
+      )}
       {c.working.length > 0 && <div className="text-sm text-ms-muted">{w.also}: {c.working.join(', ')}</div>}
+    </div>
     </div>
   );
 }
@@ -252,7 +269,7 @@ function Home({ w, v, busy, onStart, onStop, onMaterial, onProblem }: { w: Words
       {v.open && (
         <section className="rounded-ms border-4 border-ms-warn bg-ms-surface p-4">
           <div className="mb-2 text-base font-semibold text-ms-warn">{w.working} {v.open.since ? `· ${w.since} ${time(v.open.since)}` : ''}</div>
-          <CardLine w={w} c={v.open} />
+          <CardLine w={w} c={v.open} pics={v.pictures} />
           <button disabled={busy} onClick={onStop} className={`${big} mt-4 w-full bg-ms-warn text-white`}>{w.finish}</button>
         </section>
       )}
@@ -263,7 +280,7 @@ function Home({ w, v, busy, onStart, onStop, onMaterial, onProblem }: { w: Words
       <h2 className="pt-2 text-xl font-extrabold">{w.myJobs}</h2>
       {cards.length === 0 ? <p className="text-lg text-ms-muted">{w.none}</p> : cards.map((c) => (
         <section key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-ms border-2 border-ms-line bg-ms-surface p-4">
-          <CardLine w={w} c={c} />
+          <CardLine w={w} c={c} pics={v.pictures} />
           {c.status === 'waiting' && c.available - c.done <= 0
             ? <div className="text-lg font-semibold text-ms-muted">{w.waiting} {c.waiting_for}</div>
             : <button disabled={busy} onClick={() => onStart(c.id)} className={`${big} bg-ms-ok text-white`}>▶ {w.start}</button>}
@@ -351,7 +368,10 @@ function ProblemForm({ w, cards, machines, open, busy, onBack, onSend }: { w: Wo
           </div>
         </div>
       )}
-      <input className="block w-full rounded-ms border-2 border-ms-line bg-ms-bg p-4 text-xl" placeholder={w.note} value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-3">
+        <input className="block min-w-0 flex-1 rounded-ms border-2 border-ms-line bg-ms-bg p-4 text-xl" placeholder={w.note} value={note} onChange={(e) => setNote(e.target.value)} />
+        <VoiceButton size="lg" onText={(t) => setNote((x) => (x ? `${x} ${t}` : t))} />
+      </div>
       <CardPick w={w} cards={cards} open={open} value={card} onChange={setCard} />
       <label className={`${big} block cursor-pointer border-2 border-dashed border-ms-line text-center`}>
         📷 {file ? file.name : w.photo}

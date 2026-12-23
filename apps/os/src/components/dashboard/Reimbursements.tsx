@@ -3,6 +3,11 @@ import { supabase } from '../../lib/supabase';
 import useStore from '../../store';
 import { ArrowLeft, IndianRupee, Loader2, Plus, Camera, CheckCircle2, Clock, XCircle, FileText } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { readPhoto } from '../../lib/readPhoto';
+
+// A bill photo fills the form (amount, date, shop, what it was for). The person still checks it and submits as usual;
+// nothing is approved by itself.
+const CAT: Record<string, string> = { Travel: 'Travel', Fuel: 'Travel', Food: 'Food', Stay: 'Lodging', Material: 'Tools', Courier: 'Others', Phone: 'Others', Other: 'Others' };
 
 export default function Reimbursements({ onBack }: { onBack: () => void }) {
   const { session } = useStore();
@@ -10,6 +15,7 @@ export default function Reimbursements({ onBack }: { onBack: () => void }) {
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [billMsg, setBillMsg] = useState('');
 
   const [formData, setFormData] = useState({
     title: '',
@@ -165,6 +171,25 @@ export default function Reimbursements({ onBack }: { onBack: () => void }) {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-6">
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700 px-5 py-4 text-sm font-bold text-slate-300 hover:border-brand-500">
+                  <Camera className="h-4 w-4" /> {billMsg || 'Snap the bill to fill this in'}
+                  <input type="file" accept="image/*" capture="environment" className="hidden" onChange={async (e) => {
+                    const file = e.target.files?.[0]; e.target.value = '';
+                    if (!file) return;
+                    setBillMsg('Reading the bill…');
+                    const r = await readPhoto<{ amount: number | null; date: string | null; vendor: string | null; category: string | null; note: string | null; bill_no: string | null }>(file, 'bill');
+                    if (!r.fields) { setBillMsg(r.error || 'Could not read the bill. Please type it in.'); return; }
+                    const b = r.fields;
+                    setFormData((f) => ({
+                      ...f,
+                      title: f.title || [b.note, b.vendor].filter(Boolean).join(' · ').slice(0, 80),
+                      amount: f.amount || (b.amount != null ? String(b.amount) : ''),
+                      category: b.category ? CAT[b.category] || f.category : f.category,
+                      description: f.description || [b.vendor && `Shop: ${b.vendor}`, b.date && `Bill date: ${b.date}`, b.bill_no && `Bill no: ${b.bill_no}`].filter(Boolean).join(', '),
+                    }));
+                    setBillMsg('Filled in from the bill. Please check before submitting.');
+                  }} />
+                </label>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Expense Title</label>
                   <input required value={formData.title} onChange={e=>setFormData({...formData, title: e.target.value})} placeholder="Fuel for field visit..." className="w-full bg-slate-950 border border-slate-800 rounded-2xl px-5 py-4 text-sm font-bold text-white focus:border-brand-500 transition outline-none" />

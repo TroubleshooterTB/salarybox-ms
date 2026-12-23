@@ -8,6 +8,7 @@ import { Badge, Button, Input, Select } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { DEPARTMENT, TASK_STATUS, type TaskRow, dimsText, dueLabel } from '@/lib/design';
+import { showToast } from '@/components/os/Toast';
 
 export default function TaskItem({ t, showOrder, onChanged }: { t: TaskRow; showOrder?: boolean; onChanged: (msg: string) => void }) {
   const [mode, setMode] = useState<'' | 'done' | 'skip' | 'assign'>('');
@@ -26,6 +27,14 @@ export default function TaskItem({ t, showOrder, onChanged }: { t: TaskRow; show
     if (e) { setError(rpcError(e)); return; }
     setMode(''); setText('');
     onChanged(msg);
+    // Done or not needed by mistake: take it back for 10 seconds
+    if (fn === 'os_task_done' || fn === 'os_task_skip') {
+      showToast(msg, async () => {
+        const { error: u } = await supabase.rpc('os_task_undo', { p_task: t.id });
+        if (u) throw new Error(rpcError(u));
+        onChanged(`Reopened: ${t.title}`);
+      });
+    }
   };
   const startAssign = async () => {
     setMode('assign');

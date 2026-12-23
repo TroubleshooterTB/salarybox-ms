@@ -7,6 +7,10 @@
     {
       "path": "/api/os/notify/dispatch",
       "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/os/notify/evening",
+      "schedule": "30 13 * * *"
     }
   ]
 }

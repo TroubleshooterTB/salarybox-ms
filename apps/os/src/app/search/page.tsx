@@ -18,7 +18,15 @@ function SearchInner() {
   useEffect(() => {
     const s = q.trim().replace(/[%,()]/g, ' ');
     if (s.length < 2) { setGroups(null); return; }
+    const digits = s.replace(/\D/g, '');
     const t = setTimeout(async () => {
+      // A phone number: find who it belongs to (customer, collaborator, site supervisor, order)
+      if (digits.length >= 6 && digits.length >= s.replace(/\s|\+|-/g, '').length - 1) {
+        const { data } = await supabase.rpc('os_find_by_phone', { p_digits: digits });
+        const rows = (data as { kind: string; id: string; title: string; sub: string; href: string }[]) || [];
+        setGroups([{ title: `Phone number …${digits.slice(-6)}`, hits: rows.map((r) => ({ href: r.href, title: r.title, sub: r.sub, tag: r.kind })) }]);
+        return;
+      }
       const like = `%${s}%`;
       const [leads, quotes, orders, products] = await Promise.all([
         supabase.from('sales_lead_list').select('id, title, contact_name, city, stage_code, owner_name').is('deleted_at', null)
@@ -42,8 +50,8 @@ function SearchInner() {
 
   return (
     <>
-      <PageHeader title="Search" subtitle="Find a customer, enquiry, quotation, order or product by name, number or city." />
-      <div className="mb-4 max-w-lg"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type at least 2 letters" autoFocus /></div>
+      <PageHeader title="Search" subtitle="Find a customer, enquiry, quotation, order or product by name, number, city or phone number." />
+      <div className="mb-4 max-w-lg"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="A name, number, city or phone number" inputMode="search" autoFocus /></div>
       {groups && groups.every((g) => g.hits.length === 0) && <p className="text-sm text-ms-muted">Nothing found.</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {groups?.filter((g) => g.hits.length > 0).map((g) => (

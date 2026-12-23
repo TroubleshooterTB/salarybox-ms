@@ -36,6 +36,26 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   const { data, error } = await db.rpc('os_kiosk_view', { p_token: token, p_badge: badge || null });
   if (error) return NextResponse.json({ error: dbError(error) }, { status: 400, headers: NO_STORE });
   if (!data) return gone();
+  // Pictures for the worker's jobs: the product or line picture and the chosen material swatches, as short-lived links
+  const v = data as { open?: { id: string } | null; cards?: { id: string }[] };
+  const ids = [...new Set([v.open?.id, ...(v.cards || []).map((c) => c.id)].filter(Boolean) as string[])].slice(0, 60);
+  if (badge && ids.length) {
+    const { data: pics } = await db.rpc('os_card_pictures', { p_cards: ids });
+    const map = (pics || {}) as Record<string, { image: string | null; image_bucket: string; swatches: { slot: string; name: string; code: string | null; image: string | null }[] }>;
+    const sign = async (bucket: string, path: string | null) => {
+      if (!path) return null;
+      const { data: u } = await db.storage.from(bucket).createSignedUrl(path, 3600);
+      return u?.signedUrl || null;
+    };
+    const out: Record<string, { image: string | null; swatches: { name: string; code: string | null; image: string | null }[] }> = {};
+    await Promise.all(Object.entries(map).map(async ([id, p]) => {
+      out[id] = {
+        image: await sign(p.image_bucket || 'os-catalogue', p.image),
+        swatches: await Promise.all((p.swatches || []).slice(0, 8).map(async (sw) => ({ name: sw.name, code: sw.code, image: await sign('os-catalogue', sw.image) }))),
+      };
+    }));
+    (data as Record<string, unknown>).pictures = out;
+  }
   return NextResponse.json(data, { headers: NO_STORE });
 }
 

@@ -14,6 +14,9 @@ import { inDays, rpcError, toLocalInput, useSalesSettings } from '@/lib/sales';
 import { ForecastPicker } from '@/components/sales/LeadForecast';
 import { CollaboratorSearch } from '@/components/sales/CollaboratorLink';
 import { COLLAB_KINDS, collabName, isCollabKind } from '@/lib/collab';
+import VoiceButton from '@/components/os/VoiceButton';
+import { readPhoto } from '@/lib/readPhoto';
+import { Camera } from 'lucide-react';
 import { PeopleEditor, ProjectPicker, gstinProblem, saveContactExtras, type Person as ContactPerson } from '@/components/sales/ContactExtras';
 
 const WHO: { key: string; label: string; kind: string; salutation: string }[] = [
@@ -73,6 +76,29 @@ export default function NewLead() {
     n.note = [f.note, paste.trim()].filter(Boolean).join('\n\n').slice(0, 4000);
     setF(n);
     setFilled(got.length ? `Filled in: ${got.join(', ')}. The message is kept in the note.` : 'Nothing recognised; the message is kept in the note.');
+  };
+
+  // "Scan a visiting card": a photo of the card fills the name, firm, phone, email, city and GSTIN
+  const [scan, setScan] = useState('');
+  const scanCard = async (file: File | undefined) => {
+    if (!file) return;
+    setScan('Reading the card…');
+    const r = await readPhoto<Record<string, string | null>>(file, 'card');
+    if (!r.fields) return setScan(r.error || 'Could not read the card. Please type the details.');
+    const c = r.fields; const got: string[] = [];
+    const kind = c.kind && isCollabKind(c.kind) ? c.kind : '';
+    const firm = !!(c.company && (kind || c.kind === 'company'));
+    const n = { ...f };
+    const put = (k: 'name' | 'phone' | 'email' | 'city', v: string | null | undefined, label: string) => { if (v && !f[k].trim()) { n[k] = v; got.push(label); } };
+    put('name', firm ? c.company : c.name || c.company, firm ? 'firm' : 'name');
+    put('phone', c.phone ? c.phone.replace(/\D/g, '').slice(-10) : null, 'mobile');
+    put('email', c.email, 'email'); put('city', c.city, 'city');
+    if (firm) { n.is_company = true; if (c.name) setOthers((o) => o.length ? o : [{ name: c.name!, role: c.role || '', phone: (c.phone2 || c.phone || '').replace(/\D/g, '').slice(-10), email: c.email || '' }]); got.push('contact person'); }
+    if (c.gstin && !gstin) { setGstin(c.gstin.toUpperCase()); got.push('GSTIN'); }
+    if (kind && !who) { setWho(kind); got.push(COLLAB_KINDS.find(([k]) => k === kind)?.[1].toLowerCase() || kind); }
+    if (c.address) n.note = [f.note, `Address on card: ${c.address}`].filter(Boolean).join('\n');
+    setF(n);
+    setScan(got.length ? `Filled in from the card: ${got.join(', ')}. Please check before saving.` : 'Nothing could be read. Please type the details.');
   };
 
   useEffect(() => {
@@ -153,9 +179,17 @@ export default function NewLead() {
       <PageHeader title="New enquiry" subtitle="A few quick fields. The rest is optional and can be added later." />
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <Card>
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-ms-accent-soft px-3 py-2 text-xs font-semibold text-ms-accent hover:bg-ms-accent hover:text-white">
+              <Camera className="h-3.5 w-3.5" /> Scan a visiting card
+              <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { scanCard(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            {scan && <span className="text-xs text-ms-muted">{scan}</span>}
+          </div>
           <details className="mb-4 rounded-ms border border-ms-line p-3" open={!!paste}>
-            <summary className="cursor-pointer text-sm font-semibold">Paste a message</summary>
-            <p className="mt-1 text-xs text-ms-muted">A forwarded WhatsApp chat or email: the name, number, city and requirement are picked out for you.</p>
+            <summary className="cursor-pointer text-sm font-semibold">Paste a message or speak it</summary>
+            <p className="mt-1 text-xs text-ms-muted">A forwarded WhatsApp chat or email, or say it: “Mrs Sharma from Baner, 98xxxxxxxx, wants a swing and a 3-seater”. The name, number, city and requirement are picked out for you.</p>
+            <div className="mt-2"><VoiceButton onText={(t) => setPaste((x) => (x ? `${x} ${t}` : t))} /></div>
             <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={4}
               className="mt-2 w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2 text-sm outline-none focus:border-ms-ink" />
             <div className="mt-2 flex items-center gap-3">
@@ -275,6 +309,7 @@ export default function NewLead() {
             )}
             <div className="sm:col-span-2">
               <Field label="Note">
+                <div className="mb-1.5"><VoiceButton onText={(t) => setF((x) => ({ ...x, note: x.note ? `${x.note} ${t}` : t }))} /></div>
                 <textarea value={f.note} onChange={(e) => set('note', e.target.value)} rows={3}
                   className="w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2 text-sm outline-none focus:border-ms-ink" />
               </Field>
