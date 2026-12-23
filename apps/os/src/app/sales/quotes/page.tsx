@@ -1,5 +1,6 @@
 'use client';
 
+import ProductStrip, { type StripLine } from '@/components/orders/ProductStrip';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge, Button, Input, Notice, PageHeader, Select, Table } from '@ms/ui/components';
@@ -22,6 +23,7 @@ export default function Quotes() {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [rows, setRows] = useState<QuoteRow[]>([]);
+  const [strips, setStrips] = useState<Record<string, StripLine[]>>({});
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [error, setError] = useState('');
@@ -48,7 +50,15 @@ export default function Quotes() {
       }
       const { data, error: e, count } = await query.order('created_at', { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
       if (e) setError(e.message);
-      setRows((data as QuoteRow[]) || []);
+      const list = (data as QuoteRow[]) || [];
+      setRows(list);
+      if (list.length) {
+        const { data: ls } = await supabase.from('quote_lines').select('quote_id, sort, description, image_path, product:products(name, image_path)')
+          .in('quote_id', list.map((x) => x.id)).eq('line_kind', 'product').order('sort');
+        const by: Record<string, StripLine[]> = {};
+        for (const l of (ls as unknown as (StripLine & { quote_id: string })[]) || []) (by[l.quote_id] ||= []).push(l);
+        setStrips(by);
+      }
       setTotal(count || 0);
       setLoading(false);
     })();
@@ -82,7 +92,7 @@ export default function Quotes() {
           <tr key={r.id}>
             <td className="whitespace-nowrap"><Link href={`/sales/quotes/${r.id}`} className="font-semibold hover:underline">{r.number || r.legacy_number}</Link>
               {r.brand_code && <span className="ml-1 text-xs text-ms-muted">{r.brand_code}</span>}</td>
-            <td><div className="max-w-[220px] truncate">{r.contact_name || r.lead_title || '—'}</div><div className="text-xs text-ms-muted">{r.city}</div></td>
+            <td><div className="max-w-[220px] truncate">{r.contact_name || r.lead_title || '—'}</div><div className="text-xs text-ms-muted">{r.city}</div><ProductStrip lines={strips[r.id]} max={4} /></td>
             <td className="text-xs">{QUOTE_TYPE[r.quote_type || ''] || '—'}{r.revision ? ` · rev ${r.revision}` : ''}</td>
             <td>
               <Badge tone={r.state === 'sent' ? 'accent' : r.state === 'confirmed' ? 'ok' : r.state === 'cancelled' ? 'bad' : 'neutral'}>{QUOTE_STATE[r.state]}</Badge>

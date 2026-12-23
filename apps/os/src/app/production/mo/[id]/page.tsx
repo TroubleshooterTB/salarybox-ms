@@ -12,6 +12,7 @@ import { rpcError, when } from '@/lib/sales';
 import { signedUrls } from '@/lib/files';
 import { MO_STATUS, MO_TONE, TRACKER_STEPS, WORK_STATUS, WORK_TONE, moProgress, type MoItem, type MoLine, type MoMaterial, type MoRow, dimsText, moOrderText, moTitle, plural, slotName } from '@/lib/factory';
 import { CHALLAN_STATUS } from '@/lib/outside';
+import ProductPhoto from '@/components/products/ProductPhoto';
 import { PO_STATUS } from '@/lib/purchase';
 
 interface Jwo { id: string; number: string | null; vendor_name: string; work_centre_name: string; status: string; due_back: string | null }
@@ -151,7 +152,8 @@ export default function MoPage() {
                   <tbody>
                     {items.map((i) => (
                       <tr key={i.id} className="border-t border-ms-line">
-                        <td className="py-1.5 pr-2 font-semibold">{i.item_name}{i.note && <div className="font-normal text-ms-muted">{i.note}</div>}</td>
+                        <td className="py-1.5 pr-2 font-semibold"><div className="flex items-center gap-2.5"><ProductPhoto name={i.item_name} size="sm" />
+                          <div>{i.item_name}{i.note && <div className="font-normal text-ms-muted">{i.note}</div>}</div></div></td>
                         <td className="py-1.5 pr-2">{i.qty ?? '—'}</td>
                         <td className="py-1.5 pr-2 text-ms-muted">{outsideText(i.outside)}</td>
                         {TRACKER_STEPS.filter(([k]) => items.some((x) => x.steps[k])).map(([k]) => <td key={k} className="px-1 py-1.5 text-center"><StepMark v={i.steps[k]} /></td>)}

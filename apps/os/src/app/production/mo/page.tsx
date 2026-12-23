@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Badge, Input, PageHeader, Stat } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import ProductPhoto from '@/components/products/ProductPhoto';
 import { when } from '@/lib/sales';
 import { MO_STATUS, MO_TONE, type MoItem, type MoRow, WORK_STATUS, WORK_TONE, type WorkStatus, moProgress, moTitle, plural } from '@/lib/factory';
 
@@ -30,6 +31,11 @@ export default function MoListPage() {
       setItems(all);
     })();
   }, []);
+  const itemNames = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const i of items) m.set(i.mo_id, [...(m.get(i.mo_id) || []), i.item_name]);
+    return m;
+  }, [items]);
   const progress = useMemo(() => {
     const by = new Map<string, MoItem[]>();
     for (const i of items) by.set(i.mo_id, [...(by.get(i.mo_id) || []), i]);
@@ -95,7 +101,8 @@ export default function MoListPage() {
                       <div>{r.work_status ? <Badge tone={WORK_TONE[r.work_status]}>{WORK_STATUS[r.work_status]}</Badge> : <Badge tone={MO_TONE[r.status]}>{MO_STATUS[r.status]}</Badge>}</div></td>
                     <td className="px-3 py-2">{r.order_number || r.order_legacy_number || <span className="text-ms-muted">No order yet</span>}<div className="text-xs text-ms-muted">{r.customer_name || '—'}{r.brand_code ? ` · ${r.brand_code}` : ''}{r.site_location ? ` · ${r.site_location}` : ''}</div></td>
                     <td className="px-3 py-2">{r.line_count ? `${plural(r.line_count, 'item')} · ${Number(r.pieces)} pcs` : r.tracker_items ? plural(r.tracker_items, 'item') : '—'}
-                      {r.stage_note && <div className="text-xs text-ms-muted">{r.stage_note.split(';')[0]}</div>}</td>
+                      {r.stage_note && <div className="text-xs text-ms-muted">{r.stage_note.split(';')[0]}</div>}
+                      <ItemPhotos names={itemNames.get(r.id) || []} /></td>
                     <td className="px-3 py-2 text-xs">
                       {r.source === 'tracker' ? <NowAt p={progress.get(r.id)} note={r.work_status_note} /> : <>
                         <div>{r.queries_cleared_at ? '✓' : '○'} Questions cleared</div>
@@ -126,6 +133,16 @@ function NowAt({ p, note }: { p?: ReturnType<typeof moProgress>; note?: string |
       {p.held.length > 0 && <div className="text-ms-bad">Waiting: {p.held.map((m) => m.name + (m.n > 1 ? ` (${m.n})` : '')).join(', ')}</div>}
       {p.slowest && <div className="text-ms-muted">Slowest: {p.slowest.name.slice(0, 28)}{p.slowest.lastDone ? ` · done up to ${p.slowest.lastDone}` : ' · not started'}</div>}
       {extra.map((x) => <div key={x} className="text-ms-muted">{x}</div>)}
+    </div>
+  );
+}
+
+function ItemPhotos({ names }: { names: string[] }) {
+  if (!names.length) return null;
+  return (
+    <div className="mt-1.5 flex items-center gap-1">
+      {names.slice(0, 4).map((n, i) => <span key={i} title={n}><ProductPhoto name={n} size="xs" rounded="rounded-md" /></span>)}
+      {names.length > 4 && <span className="text-[11px] font-semibold text-ms-muted">+{names.length - 4}</span>}
     </div>
   );
 }

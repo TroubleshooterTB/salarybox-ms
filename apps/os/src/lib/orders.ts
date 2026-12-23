@@ -72,3 +72,22 @@ export function chips(o: Pick<OrderRow, 'advance_ok' | 'po_ok' | 'materials_ok' 
 }
 
 export const orderRef = (o: { number: string | null; legacy_number?: string | null }) => o.number || o.legacy_number || 'Order';
+
+// ── Where an order really is: its own status, or for orders imported from Odoo (status stays 'released')
+// the factory's MOs, else the last Odoo stage.
+export interface FactoryByOrder {
+  order_id: string; mo_numbers: string | null; parts: number; first_mo_id: string | null;
+  factory_stage?: 'in_production' | 'ready' | 'delivered' | null; items_total?: number; items_ready?: number; work_status?: string | null;
+}
+export const ODOO_STAGE: Record<string, 'in_production' | 'ready' | 'delivered'> = {
+  'PO Sent To Factory': 'in_production', 'Finished Goods- Ready For Delivery': 'ready', 'Delivery Done': 'delivered',
+};
+export const STAGE_LABEL: Record<string, string> = {
+  booked: 'Waiting to start', released: 'Started', in_design: 'In design', in_production: 'In the factory', ready: 'Ready',
+  dispatched: 'On the way', delivered: 'Delivered', closed: 'Closed', cancelled: 'Cancelled',
+};
+export function orderStage(o: Pick<OrderRow, 'status' | 'legacy_stage'>, f?: FactoryByOrder | null): string {
+  if (o.status !== 'released') return o.status;
+  if (f?.factory_stage) return f.factory_stage;
+  return (o.legacy_stage && ODOO_STAGE[o.legacy_stage]) || 'released';
+}

@@ -7,7 +7,8 @@ import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import GateChips from '@/components/orders/GateChips';
-import { type OrderRow, ORDER_STATUS, STATUS_TONE, orderRef } from '@/lib/orders';
+import { type FactoryByOrder, type OrderRow, ODOO_STAGE, STAGE_LABEL, STATUS_TONE, orderRef, orderStage } from '@/lib/orders';
+import ProductStrip, { type StripLine } from '@/components/orders/ProductStrip';
 import { money, useSalesSettings, when } from '@/lib/sales';
 
 const PAGE = 50;
@@ -28,6 +29,15 @@ export default function AllOrders() {
   const [page, setPage] = useState(0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [strips, setStrips] = useState<Record<string, StripLine[]>>({});
+  const [fac, setFac] = useState<Map<string, FactoryByOrder> | null>(null);
+
+  // The factory's view of each order (MO parts and their stage): imported Odoo orders keep status 'released',
+  // so "In the factory", "Ready" and "Delivered" also take orders whose MOs say so.
+  useEffect(() => {
+    supabase.from('mo_by_order').select('*').limit(2000).then(({ data }) =>
+      setFac(new Map(((data as FactoryByOrder[]) || []).map((r) => [r.order_id, r]))));
+  }, []);
 
   useEffect(() => {
     const s = access.permissions.get('sales.orders:view');
@@ -38,10 +48,20 @@ export default function AllOrders() {
 
   useEffect(() => {
     (async () => {
+      if (fac === null) return;
       setLoading(true);
       let query = supabase.from('sales_order_list').select('*', { count: 'exact' }).eq('scope', 'main');
       if (who === 'mine' && me) query = query.eq('salesperson_id', me);
-      if (status) query = query.eq('status', status);
+      if (status && ['in_production', 'ready', 'delivered'].includes(status)) {
+        // its own status, or released and the factory (or the last Odoo stage, when no MO) says so
+        const all = [...(fac?.keys() || [])];
+        const ids = all.filter((k) => fac?.get(k)?.factory_stage === status);
+        const odoo = Object.entries(ODOO_STAGE).filter(([, v]) => v === status).map(([k]) => `"${k}"`);
+        const parts = [`status.eq.${status}`];
+        if (ids.length) parts.push(`and(status.eq.released,id.in.(${ids.join(',')}))`);
+        if (odoo.length) parts.push(`and(status.eq.released,legacy_stage.in.(${odoo.join(',')})${all.length ? `,id.not.in.(${all.join(',')})` : ''})`);
+        query = query.or(parts.join(','));
+      } else if (status) query = query.eq('status', status);
       if (brand) query = query.eq('brand_id', brand);
       if (source) query = query.eq('imported', source === 'imported');
       if (debounced) {
@@ -51,11 +71,19 @@ export default function AllOrders() {
       const { data, error: e, count } = await query.order('order_date', { ascending: false }).order('created_at', { ascending: false })
         .range(page * PAGE, page * PAGE + PAGE - 1);
       if (e) setError(e.message);
-      setRows((data as OrderRow[]) || []);
+      const list = (data as OrderRow[]) || [];
+      setRows(list);
       setTotal(count || 0);
+      if (list.length) {
+        const { data: ls } = await supabase.from('order_lines').select('order_id, sort, description, image_path, product:products(name, image_path)')
+          .in('order_id', list.map((x) => x.id)).eq('line_kind', 'product').order('sort');
+        const by: Record<string, StripLine[]> = {};
+        for (const l of (ls as unknown as (StripLine & { order_id: string })[]) || []) (by[l.order_id] ||= []).push(l);
+        setStrips(by);
+      }
       setLoading(false);
     })();
-  }, [who, me, status, brand, source, debounced, page]);
+  }, [who, me, status, brand, source, debounced, page, fac]);
 
   return (
     <>
@@ -85,13 +113,18 @@ export default function AllOrders() {
           const pct = !o.imported && o.amount_total ? Math.min(100, Math.round((Number(o.paid_verified || 0) / Number(o.amount_total)) * 100)) : null;
           return (
           <tr key={o.id} className="hover:bg-ms-surface-2">
-            <td><Link href={`/orders/${o.id}`} className="block max-w-[260px] hover:underline">
+            <td><Link href={`/orders/${o.id}`} className="block max-w-[320px] hover:underline">
               <span className="block truncate font-bold">{o.contact_name || '—'}</span>
-              <span className="block text-xs text-ms-muted">{orderRef(o)}{o.site_city ? ` · ${o.site_city}` : ''}</span></Link></td>
+              <span className="block text-xs text-ms-muted">{orderRef(o)}{o.site_city ? ` · ${o.site_city}` : ''}</span></Link>
+              <ProductStrip lines={strips[o.id]} /></td>
             <td>
-              <Badge tone={STATUS_TONE[o.status]}>{ORDER_STATUS[o.status] || o.status}</Badge>
+              {(() => { const f = fac?.get(o.id); const st = orderStage(o, f); return <>
+                <Badge tone={STATUS_TONE[st]}>{STAGE_LABEL[st] || st}</Badge>
+                {f && st !== 'delivered' && (f.items_total ? <div className="mt-1 text-[11px] text-ms-muted">{f.items_ready} of {f.items_total} items ready</div> : null)}
+                {f?.mo_numbers && <div className="mt-0.5 text-[11px] text-ms-muted">{f.mo_numbers}</div>}
+                {!f && o.imported && o.legacy_stage && !ODOO_STAGE[o.legacy_stage] && <div className="mt-0.5 max-w-[180px] truncate text-[11px] text-ms-muted">Odoo: {o.legacy_stage}</div>}
+              </>; })()}
               {o.status === 'booked' && <div className="mt-1"><GateChips order={o} /></div>}
-              {o.imported && o.legacy_stage && <div className="mt-0.5 max-w-[180px] truncate text-[11px] text-ms-muted">Odoo: {o.legacy_stage}</div>}
             </td>
             <td className="whitespace-nowrap text-right font-semibold">{money(o.amount_total)}</td>
             <td className="whitespace-nowrap">{pct == null ? <span className="text-xs text-ms-muted">—</span> : (
