@@ -2011,10 +2011,11 @@ do $guard$ begin if exists (select 1 from supabase_migrations.schema_migrations 
 -- titles, timeline entries, task templates and setting descriptions.
 -- No logic, table or column changes. Code names stay as they are.
 
-create temporary table plain_phrases (ord int, old text, new text) on commit drop;
+drop table if exists public.os_tmp_plain_phrases;
+create table public.os_tmp_plain_phrases (ord int, old text, new text);
 
 -- Phrases as they appear inside SQL string literals (quotes doubled).
-insert into plain_phrases values
+insert into os_tmp_plain_phrases values
  (1,  'This order is not waiting for kickoff', 'This order is not waiting for its start-up checks'),
  (2,  'This order has a design job: its BOMs lock when the Design Lead freezes the design', 'This order has a design job: its materials lists lock when the Design Lead signs off the final design'),
  (3,  'This order has no BOMs', 'This order has no materials lists'),
@@ -2072,7 +2073,7 @@ begin
     where n.nspname = 'public' and p.proname like 'os\_%' and p.prokind = 'f'
   loop
     d0 := pg_get_functiondef(f.oid); d := d0;
-    for ph in select * from plain_phrases order by ord loop d := replace(d, ph.old, ph.new); end loop;
+    for ph in select * from os_tmp_plain_phrases order by ord loop d := replace(d, ph.old, ph.new); end loop;
     if d <> d0 then execute d; end if;
   end loop;
 
@@ -2082,7 +2083,7 @@ begin
     where n.nspname = 'public' and c.relkind = 'v'
   loop
     d0 := pg_get_viewdef(v.oid); d := d0;
-    for ph in select * from plain_phrases where ord in (26, 43) loop d := replace(d, ph.old, ph.new); end loop;
+    for ph in select * from os_tmp_plain_phrases where ord in (26, 43) loop d := replace(d, ph.old, ph.new); end loop;
     if d <> d0 then
       opts := case when v.reloptions is null then '' else ' with (' || array_to_string(v.reloptions, ', ') || ')' end;
       execute format('create or replace view public.%I%s as %s', v.relname, opts, d);
@@ -2143,6 +2144,8 @@ update public.os_settings set description = 'Days after the materials list is lo
 
 -- Work centre shown on every materials list.
 update public.work_centres set name = 'Quality check' where code = 'qc' and name = 'QC';
+
+drop table if exists public.os_tmp_plain_phrases;
 
 insert into supabase_migrations.schema_migrations (version, name) values ('20261228120000', 'plain_words');
 

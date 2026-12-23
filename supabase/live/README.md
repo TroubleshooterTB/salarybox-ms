@@ -27,8 +27,8 @@ Open each file and copy **all of it**: click into the file, press Ctrl+A, then C
 | 3–11 | `02_…` to `10_add_os_tables_part_10_of_10.sql` | Adds the rest, one file at a time | Adds only |
 | 12 | `11_check_result_read_only.sql` | Confirms everything is in. **Send Claude the result.** | No |
 
-- Each step from 01 to 10 is **all or nothing**. If it shows an error, nothing from that step stays.
-  - In that case, stop, send Claude a screenshot of the error, and don't run the next file.
+- The SQL Editor may save each line as it runs, so a step that shows an error can be **partly** done. That is safe (only new OS tables), and every change records itself when it finishes.
+  - If a step shows an error: stop, send Claude the error, run `status_read_only.sql`, and Claude gives you a file that carries on from the right place. Don't run the next file.
 - Each step ends by showing "Step NN of 10 done".
 - Running a step twice is refused safely, with "Step already run".
 - If Supabase says the query is too large to paste, tell Claude. It can split the step into smaller files.

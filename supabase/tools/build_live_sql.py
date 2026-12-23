@@ -74,6 +74,13 @@ for i, p in enumerate(parts, 1):
     for f in p:
         v, name = f[:14], f[15:-4]
         s = open(os.path.join(mig, f)).read()
+        if 'create temporary table plain_phrases' in s:
+            # The SQL Editor may save each statement on its own, so a temp table "on commit drop" vanishes at once.
+            # Use a normal scratch table here and remove it at the end of the file.
+            s = s.replace('create temporary table plain_phrases (ord int, old text, new text) on commit drop;',
+                          'drop table if exists public.os_tmp_plain_phrases;\ncreate table public.os_tmp_plain_phrases (ord int, old text, new text);')
+            s = s.replace('plain_phrases', 'os_tmp_plain_phrases').replace('os_tmp_os_tmp_plain_phrases', 'os_tmp_plain_phrases')
+            s = s.rstrip() + '\n\ndrop table if exists public.os_tmp_plain_phrases;\n'
         body += [f"-- ═════ {f} ═════",
                  f"do $guard$ begin if exists (select 1 from supabase_migrations.schema_migrations where version = {q(v)}) then raise exception 'Step already run: {f} is on live. Stop and tell Claude.'; end if; end $guard$;",
                  s.rstrip(), "",
