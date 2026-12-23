@@ -8,6 +8,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps } from '@ms/ui/components';
 import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { ProductList } from '@/components/orders/ProductStrip';
+import { useLinePhotos } from '@/components/orders/useLinePhotos';
 import { rpcError, waHref, when } from '@/lib/sales';
 import { listAttachments, uploadAttachment, type Attachment } from '@/lib/files';
 import Attachments from '@/components/os/Attachments';
@@ -17,6 +19,7 @@ import { INSTALL_STATUS, SITE_CHECK, SLOT, dayLabel, installMessage, ymd, type I
 export default function InstallJob() {
   const { id } = useParams<{ id: string }>();
   const [j, setJ] = useState<Installation | null>(null);
+  const photos = useLinePhotos('orders', [j?.order_id]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -111,6 +114,7 @@ export default function InstallJob() {
           )}
 
           <Card title={`What to install · ${j.boxes} boxes`}>
+            {photos[j.order_id] && <div className="mb-3"><ProductList lines={photos[j.order_id]} /></div>}
             <ul className="space-y-1 text-sm">
               {j.items.map((i, k) => <li key={k}>{Number(i.qty)} × {i.name}{i.note && <span className="text-ms-muted"> · {i.note}</span>}</li>)}
             </ul>

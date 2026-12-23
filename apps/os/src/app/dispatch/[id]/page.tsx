@@ -8,6 +8,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps, Table } from '@ms/ui/components';
 import { ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { ProductList } from '@/components/orders/ProductStrip';
+import { useLinePhotos } from '@/components/orders/useLinePhotos';
 import { money, rpcError, when } from '@/lib/sales';
 import { uploadAttachment } from '@/lib/files';
 import { serverCall } from '@/lib/connect';
@@ -20,6 +22,7 @@ const BLANK_BOOK = { mode: 'transporter' as ShipMode, carrier: '', ref: '', vehi
 export default function DispatchOrderPage() {
   const { id } = useParams<{ id: string }>();
   const [o, setO] = useState<DispatchOrder | null>(null);
+  const photos = useLinePhotos('orders', [o?.order_id]);
   const [boxes, setBoxes] = useState<OrderBox[]>([]);
   const [ships, setShips] = useState<Shipment[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -194,6 +197,7 @@ export default function DispatchOrderPage() {
               </div>
             )}
           </Card>
+          {photos[o.order_id] && <Card title="What is going"><ProductList lines={photos[o.order_id]} /></Card>}
           <Card title="Site">
             <div className="grid gap-1 text-sm">
               <div>{o.site_address || '—'}</div>

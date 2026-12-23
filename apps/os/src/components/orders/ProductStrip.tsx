@@ -21,3 +21,19 @@ export default function ProductStrip({ lines, max = 5 }: { lines?: StripLine[]; 
     </div>
   );
 }
+
+// The same lines as a list: a photo beside each name (order pages outside Sales).
+export function ProductList({ lines }: { lines?: StripLine[] }) {
+  lines = lines?.filter((l) => !/delivery|installation charge|transport|freight|deduction|discount/i.test(lineName(l)));
+  if (!lines?.length) return null;
+  return (
+    <ul className="grid gap-2 sm:grid-cols-2">
+      {lines.map((l, i) => (
+        <li key={i} className="flex items-center gap-3">
+          <ProductPhoto own={l.image_path} catalogue={l.product?.image_path} name={lineName(l)} size="sm" />
+          <span className="min-w-0 text-sm font-medium leading-snug text-ms-ink">{lineName(l)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

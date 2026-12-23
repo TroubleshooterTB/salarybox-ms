@@ -8,6 +8,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
 import { AlertTriangle, CreditCard, PiggyBank, Receipt, Settings2, Wallet } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import ProductStrip from '@/components/orders/ProductStrip';
+import { useLinePhotos } from '@/components/orders/useLinePhotos';
 import { money, moneyShort, rpcError, useSalesSettings } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
@@ -27,6 +29,7 @@ export default function PartnerPage() {
   const [loaded, setLoaded] = useState(false);
   const [top, setTop] = useState(false);
   const [orders, setOrders] = useState<PartnerOrderRow[]>([]);
+  const photos = useLinePhotos('partner_orders', orders.map((o) => o.id));
   const [stmt, setStmt] = useState<Statement | null>(null);
 
   const load = useCallback(async () => {
@@ -65,7 +68,7 @@ export default function PartnerPage() {
               {orders.map((o) => (
                 <tr key={o.id} className="border-t border-ms-line">
                   <td className="py-2 pr-3"><Link className="underline" href={`/network/orders/${o.id}`}>{o.number || 'Draft'}</Link>
-                    {o.order_number && <div className="text-xs text-ms-muted">{o.order_number}</div>}</td>
+                    {o.order_number && <div className="text-xs text-ms-muted">{o.order_number}</div>}<ProductStrip lines={photos[o.id]} max={4} /></td>
                   <td className="py-2 pr-3 text-xs">{shortDate(o.submitted_at || o.created_at)}</td>
                   <td className="py-2 pr-3"><Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge></td>
                   <td className="py-2 pr-3 text-xs">{o.order_status ? orderProgress(o.order_status) : '—'}</td>

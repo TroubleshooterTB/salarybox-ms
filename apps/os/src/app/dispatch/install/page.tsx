@@ -7,11 +7,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, PageHeader, Stat, Table } from '@ms/ui/components';
 import { AlertTriangle, CalendarDays, ClipboardList, Search } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import ProductStrip from '@/components/orders/ProductStrip';
+import { useLinePhotos } from '@/components/orders/useLinePhotos';
 import { when } from '@/lib/sales';
 import { INSTALL_STATUS, SITE_CHECK, SLOT, addDays, dayLabel, weekStart, ymd, type Installation, type Team } from '@/lib/install';
 
 export default function Installations() {
   const [rows, setRows] = useState<Installation[]>([]);
+  const photos = useLinePhotos('orders', rows.map((r) => r.order_id));
   const [teams, setTeams] = useState<Team[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [start, setStart] = useState(() => weekStart(new Date()));
@@ -47,6 +50,7 @@ export default function Installations() {
                   <div>
                     <div className="font-semibold">{dayLabel(r.scheduled_on)}{r.slot && ` · ${SLOT[r.slot]}`}</div>
                     <div className="text-sm">{r.order_number} · {r.contact_name} · {r.site_city}</div>
+                    <ProductStrip lines={photos[r.order_id]} />
                   </div>
                   <Badge tone={INSTALL_STATUS[r.status].tone}>{INSTALL_STATUS[r.status].label}</Badge>
                 </Link>
@@ -72,7 +76,7 @@ export default function Installations() {
                   <tr key={r.id} className="border-t border-ms-line">
                     <td className="py-2 pr-3"><Link className="font-medium hover:underline" href={`/dispatch/install/${r.id}`}>{r.order_number}</Link>
                       <div className="text-xs text-ms-muted">{r.salesperson_name}</div></td>
-                    <td className="py-2 pr-3">{r.contact_name}</td>
+                    <td className="py-2 pr-3">{r.contact_name}<ProductStrip lines={photos[r.order_id]} max={4} /></td>
                     <td className="py-2 pr-3">{r.site_city || '—'}</td>
                     <td className="py-2 pr-3 whitespace-nowrap text-sm">
                       {r.delivered_at ? `Delivered ${when(r.delivered_at, false)}` : r.dispatched_at ? 'On the way' : `Ready ${when(r.ready_at, false)}`}</td>

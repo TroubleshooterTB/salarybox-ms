@@ -6,6 +6,9 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Card, Notice, PageHeader, Select, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { lineName } from '@/components/orders/ProductStrip';
+import ProductPhoto from '@/components/products/ProductPhoto';
+import { useLinePhotos } from '@/components/orders/useLinePhotos';
 import { rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { SPARE, type SpareStatus } from '@/lib/service';
@@ -17,6 +20,7 @@ interface Spare {
 
 export default function Spares() {
   const [rows, setRows] = useState<Spare[]>([]);
+  const photos = useLinePhotos('tickets', rows.map((r) => r.ticket_id));
   const [loaded, setLoaded] = useState(false);
   const [show, setShow] = useState<'open' | 'fitted'>('open');
   const [err, setErr] = useState('');
@@ -43,7 +47,7 @@ export default function Spares() {
         <Table head={['Part', 'Shade', 'Qty', 'For', 'Visit', 'Status']}>
           {rows.map((r) => (
             <tr key={r.id} className="border-t border-ms-line align-top">
-              <td className="py-2 pr-3">{r.description}</td>
+              <td className="py-2 pr-3"><div className="flex items-center gap-2">{photos[r.ticket_id]?.length === 1 && <ProductPhoto own={photos[r.ticket_id][0].image_path} catalogue={photos[r.ticket_id][0].product?.image_path} name={lineName(photos[r.ticket_id][0])} size="xs" rounded="rounded-md" />}<span>{r.description}</span></div></td>
               <td className="py-2 pr-3">{r.shade || '—'}</td>
               <td className="py-2 pr-3">{Number(r.qty)}</td>
               <td className="py-2 pr-3"><Link className="underline" href={`/service/${r.ticket_id}`}>{r.ticket_number}</Link>

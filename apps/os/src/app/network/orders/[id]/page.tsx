@@ -7,11 +7,12 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Stat, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import ProductPhoto from '@/components/products/ProductPhoto';
 import { money, moneyShort, rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { ORDER_STATUS, orderProgress, type Exposure, type PartnerOrderRow } from '@/lib/partners';
 
-interface Line { id: string; product_id: string | null; description: string; qty: number; finish_note: string | null; unit_mrp: number | null; discount_pct: number | null; amount: number | null }
+interface Line { id: string; image_path?: string | null; product_id: string | null; description: string; qty: number; finish_note: string | null; unit_mrp: number | null; discount_pct: number | null; amount: number | null }
 interface View { order: PartnerOrderRow; lines: Line[]; exposure: Exposure | null; can: { decide: boolean; release: boolean; edit: boolean; cancel: boolean } }
 
 export default function NetworkOrderPage() {
@@ -54,7 +55,7 @@ export default function NetworkOrderPage() {
         <Table head={['Item', 'Qty', 'Finish / note', 'MRP each', 'Discount', 'Amount']}>
           {v.lines.map((l) => (
             <tr key={l.id} className="border-t border-ms-line align-top">
-              <td className="py-2 pr-3">{l.description}{!l.product_id && <div><Badge tone="warn">Custom</Badge></div>}</td>
+              <td className="py-2 pr-3"><div className="flex items-center gap-3"><ProductPhoto catalogue={l.image_path} name={l.description} size="sm" /><div className="min-w-0">{l.description}{!l.product_id && <div><Badge tone="warn">Custom</Badge></div>}</div></div></td>
               <td className="py-2 pr-3">{l.qty}</td>
               <td className="py-2 pr-3 text-xs">{l.finish_note || '—'}</td>
               <td className="py-2 pr-3">{!l.product_id && v.can.decide

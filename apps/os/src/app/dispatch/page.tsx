@@ -9,6 +9,8 @@ import { supabase } from '@/lib/supabase';
 import { money, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { count, type DispatchOrder } from '@/lib/dispatch';
+import ProductStrip from '@/components/orders/ProductStrip';
+import { useLinePhotos } from '@/components/orders/useLinePhotos';
 
 export default function DispatchHome() {
   const [rows, setRows] = useState<DispatchOrder[]>([]);
@@ -18,6 +20,7 @@ export default function DispatchHome() {
       .then(({ data }) => { setRows((data as DispatchOrder[]) || []); setLoaded(true); });
   }, []);
 
+  const photos = useLinePhotos('orders', rows.map((r) => r.order_id));
   const ready = rows.filter((r) => r.status === 'ready');
   const toPack = ready.filter((r) => r.boxes === 0);
   const waiting = ready.filter((r) => r.boxes > 0 && !r.gate.ok);
@@ -36,6 +39,7 @@ export default function DispatchHome() {
                 <span className="block truncate font-bold text-ms-ink">{r.contact_name}<span className="ml-2 text-xs font-normal text-ms-muted">{r.number}</span></span>
                 <span className="block truncate text-xs text-ms-muted">{r.site_city || 'No site yet'}{r.installation_needed ? ' · with installation' : ''}
                   {r.ready_at ? ` · ready ${when(r.ready_at, false)}` : ''} · {r.salesperson_name}</span>
+                <ProductStrip lines={photos[r.order_id]} />
               </span>
               <span className="hidden shrink-0 text-right sm:block">{next(r)}</span>
               <ChevronRight className="h-4 w-4 shrink-0 text-ms-muted" />

@@ -6,12 +6,13 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Notice, PageHeader, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import ProductPhoto from '@/components/products/ProductPhoto';
 import { money, rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { ORDER_STATUS, orderProgress, type PartnerOrderRow } from '@/lib/partners';
 import { usePartner } from '../../PartnerShell';
 
-interface Line { id: string; description: string; qty: number; finish_note: string | null; unit_mrp: number | null; discount_pct: number | null; amount: number | null }
+interface Line { id: string; image_path?: string | null; description: string; qty: number; finish_note: string | null; unit_mrp: number | null; discount_pct: number | null; amount: number | null }
 interface View { order: PartnerOrderRow; lines: Line[]; can: { cancel: boolean; edit: boolean } }
 
 export default function Page() { return <Suspense fallback={<p className="text-sm text-ms-muted">Loading…</p>}><PortalOrder /></Suspense>; }
@@ -64,7 +65,7 @@ function PortalOrder() {
         <Table head={['Item', 'Finish / note', 'Qty', 'MRP each', ...(home.owner ? ['Your discount', 'Amount'] : [])]}>
           {v.lines.map((l) => (
             <tr key={l.id} className="border-t border-ms-line">
-              <td className="py-2 pr-3">{l.description}</td>
+              <td className="py-2 pr-3"><div className="flex items-center gap-3"><ProductPhoto catalogue={l.image_path} name={l.description} size="sm" /><div className="min-w-0">{l.description}</div></div></td>
               <td className="py-2 pr-3 text-xs">{l.finish_note || '—'}</td>
               <td className="py-2 pr-3">{l.qty}</td>
               <td className="py-2 pr-3">{l.unit_mrp ? money(l.unit_mrp) : 'we will price it'}</td>

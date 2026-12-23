@@ -8,6 +8,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Input, Notice, PageHeader, Select, Steps } from '@ms/ui/components';
 import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { ProductList } from '@/components/orders/ProductStrip';
+import { useLinePhotos } from '@/components/orders/useLinePhotos';
 import { money, rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { SLOT, type Slot } from '@/lib/install';
@@ -28,6 +30,7 @@ export default function TicketPage() {
   const { id } = useParams<{ id: string }>();
   const [d, setD] = useState<(TicketDetail & { teams: Team[] }) | null>(null);
   const [missing, setMissing] = useState(false);
+  const photos = useLinePhotos('tickets', [id]);
   const [rates, setRates] = useState<ServiceRate[]>([]);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,6 +97,7 @@ export default function TicketPage() {
           <Card title="The problem">
             <p className="text-sm">{t.title}{t.line_name ? ` · ${t.line_name}` : ''}</p>
             {t.body && <p className="mt-2 whitespace-pre-wrap text-sm text-ms-muted">{t.body}</p>}
+            {photos[id] && <div className="mt-3"><ProductList lines={photos[id]} /></div>}
             <p className="mt-2 text-xs text-ms-muted">Delivered {t.delivered_at ? longDate(t.delivered_at) : '—'}{t.installed_at ? ` · installed ${longDate(t.installed_at)}` : ''}</p>
           </Card>
 

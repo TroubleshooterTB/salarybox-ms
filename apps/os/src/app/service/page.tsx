@@ -8,6 +8,8 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
 import { AlertTriangle, Headphones, ShieldCheck, Zap } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import ProductStrip from '@/components/orders/ProductStrip';
+import { useLinePhotos } from '@/components/orders/useLinePhotos';
 import { rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import useStore from '@/store';
@@ -26,6 +28,7 @@ function Tickets() {
   const params = useSearchParams();
   const router = useRouter();
   const [rows, setRows] = useState<TicketRow[]>([]);
+  const photos = useLinePhotos('tickets', rows.map((t) => t.id));
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<Tab>('open');
   const [q, setQ] = useState('');
@@ -84,7 +87,7 @@ function Tickets() {
                 </div>
               </td>
               <td className="py-2 pr-3">{t.contact_name || '—'}<div className="text-xs text-ms-muted">{t.order_number}{t.site_city ? ` · ${t.site_city}` : ''}</div></td>
-              <td className="py-2 pr-3">{t.title}<div className="text-xs text-ms-muted">{KIND[t.kind]}{t.in_warranty === true ? ' · in warranty' : t.in_warranty === false ? ' · warranty over' : ''}</div></td>
+              <td className="py-2 pr-3">{t.title}<div className="text-xs text-ms-muted">{KIND[t.kind]}{t.in_warranty === true ? ' · in warranty' : t.in_warranty === false ? ' · warranty over' : ''}</div><ProductStrip lines={photos[t.id]} max={3} /></td>
               <td className="py-2 pr-3">{t.owner_name || '—'}</td>
               <td className="py-2 pr-3">{t.status === 'resolved' ? `Resolved ${when(t.resolved_at)}` : nextStep(t)}{t.visit_on && t.status !== 'resolved' ? <div className="text-xs text-ms-muted">Visit {shortDate(t.visit_on)}{t.team_name ? ` · ${t.team_name}` : ''}</div> : null}</td>
               <td className={`py-2 pr-3 whitespace-nowrap ${t.late ? 'font-semibold text-ms-bad' : ''}`}>{t.status === 'resolved' || t.status === 'cancelled' ? '—' : shortDate(t.due_at)}{t.late && <div className="text-xs">late</div>}</td>

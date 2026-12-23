@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, PageHeader, Stat, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import ProductStrip from '@/components/orders/ProductStrip';
+import { useLinePhotos } from '@/components/orders/useLinePhotos';
 import { money, ago } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { ORDER_STATUS, orderProgress, type PartnerOrderRow } from '@/lib/partners';
@@ -14,6 +16,7 @@ type Tab = 'waiting' | 'booked' | 'all';
 
 export default function PartnerOrdersPage() {
   const [rows, setRows] = useState<PartnerOrderRow[]>([]);
+  const photos = useLinePhotos('partner_orders', rows.map((o) => o.id));
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<Tab>('waiting');
   const load = useCallback(async () => {
@@ -49,7 +52,7 @@ export default function PartnerOrdersPage() {
           {shown.map((r) => (
             <tr key={r.id} className="border-t border-ms-line align-top">
               <td className="py-2 pr-3"><Link className="font-medium underline" href={`/network/orders/${r.id}`}>{r.number}</Link>
-                <div className="text-xs text-ms-muted">{shortDate(r.submitted_at)} · {r.lines} items{r.custom_lines ? ` · ${r.custom_lines} custom` : ''}</div></td>
+                <div className="text-xs text-ms-muted">{shortDate(r.submitted_at)} · {r.lines} items{r.custom_lines ? ` · ${r.custom_lines} custom` : ''}</div><ProductStrip lines={photos[r.id]} max={4} /></td>
               <td className="py-2 pr-3">{r.partner_name}</td>
               <td className="py-2 pr-3 text-xs">{r.deliver_to === 'customer' ? `Their customer${r.customer_name ? `: ${r.customer_name}` : ''}${r.site_city ? `, ${r.site_city}` : ''}` : 'Their store'}</td>
               <td className="py-2 pr-3"><Badge tone={ORDER_STATUS[r.status].tone}>{ORDER_STATUS[r.status].label}</Badge>
