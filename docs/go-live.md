@@ -48,7 +48,7 @@ It is a **third** Vercel project. The SalaryBox project and the staging project 
    - `CRON_SECRET` = any long random text (lets the daily and 7 pm runs start)
    - `NEXT_PUBLIC_APP_URL` = `https://minimal-stroke-os.vercel.app`
    - **Never** add `OS_TRY_AS` or `NEXT_PUBLIC_TRAINING_MODE` here.
-4. **Settings → Git → Production Branch** = `os-live`. Only approved releases are pushed to `os-live`, so work in
+4. **Settings → Git → Production Branch** = `os-live` (created 23 Dec at the tested version; GM approved its use). Only approved releases are pushed to `os-live`, so work in
    progress on the dev branch never reaches the team. Then **Deploy**.
 5. Supabase (live) → Authentication → URL Configuration → add `https://minimal-stroke-os.vercel.app/**` to **Redirect URLs**
    (password reset links). Leave the Site URL as it is, so SalaryBox emails are unchanged.
