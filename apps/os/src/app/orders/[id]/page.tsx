@@ -17,6 +17,7 @@ import Attachments from '@/components/os/Attachments';
 import FileButton from '@/components/orders/FileButton';
 import OrderKickoff from '@/components/orders/OrderKickoff';
 import MoForOrders from '@/components/factory/MoForOrders';
+import OrderFactoryProgress from '@/components/factory/OrderFactoryProgress';
 import MaterialStatus from '@/components/purchase/MaterialStatus';
 import OutsideWorkStatus from '@/components/purchase/OutsideWorkStatus';
 import OrderProgress from '@/components/production/OrderProgress';
@@ -213,6 +214,7 @@ export default function OrderPage() {
             </Fold>
           ); })()}
 
+          <OrderFactoryProgress orderId={o.id} />
           <Card title={`Items (${lines.filter((l) => l.line_kind === 'product').length})`}>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

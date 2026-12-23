@@ -10,7 +10,7 @@ import { ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { signedUrls } from '@/lib/files';
-import { MO_STATUS, MO_TONE, TRACKER_STEPS, type MoItem, type MoLine, type MoMaterial, type MoRow, dimsText, moOrderText, moTitle, plural, slotName } from '@/lib/factory';
+import { MO_STATUS, MO_TONE, TRACKER_STEPS, WORK_STATUS, WORK_TONE, moProgress, type MoItem, type MoLine, type MoMaterial, type MoRow, dimsText, moOrderText, moTitle, plural, slotName } from '@/lib/factory';
 import { CHALLAN_STATUS } from '@/lib/outside';
 import { PO_STATUS } from '@/lib/purchase';
 
@@ -118,12 +118,34 @@ export default function MoPage() {
       )}
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
+          {items.length > 0 && (() => {
+            const p = moProgress(items);
+            return (
+              <Card title="Where it is now" actions={mo.work_status ? <Badge tone={WORK_TONE[mo.work_status]}>{WORK_STATUS[mo.work_status]}</Badge> : undefined}>
+                <div className="mb-3 grid gap-1 text-sm">
+                  <div><b>{p.ready} of {plural(p.total, 'item')}</b> ready for delivery</div>
+                  {p.moving.length > 0 && <div>In progress: <b>{p.moving.map((m) => `${m.name} (${m.n})`).join(', ')}</b></div>}
+                  {p.held.length > 0 && <div className="text-ms-bad">Waiting / on hold: {p.held.map((m) => `${m.name} (${m.n})`).join(', ')}</div>}
+                  {p.slowest && <div className="text-ms-muted">Slowest item: {p.slowest.name}{p.slowest.lastDone ? `, done up to ${p.slowest.lastDone}` : ', not started'}</div>}
+                  {mo.work_status_note && <div className="text-ms-muted">{mo.work_status_note}</div>}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {p.perStep.map((x) => (
+                    <div key={x.key} className={`rounded-ms border px-2 py-1 text-xs ${x.done === x.used ? 'border-ms-ok/40 bg-ms-ok/10' : x.done ? 'border-ms-warn/40 bg-ms-warn/10' : 'border-ms-line'}`}>
+                      <div className="font-semibold">{x.label}</div><div className="tabular-nums text-ms-muted">{x.done} of {x.used}</div>
+                    </div>
+                  ))}
+                </div>
+                {mo.sheet_synced_at && <p className="mt-2 text-xs text-ms-muted">Factory status from the Factory Work Update sheet, {when(mo.sheet_synced_at, false)}.</p>}
+              </Card>
+            );
+          })()}
           {items.length > 0 && (
             <Card title={`Items and making steps (${items.length})`}>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead className="text-left text-ms-muted">
-                    <tr><th className="py-1 pr-2">Item</th><th className="py-1 pr-2">Qty</th>
+                    <tr><th className="py-1 pr-2">Item</th><th className="py-1 pr-2">Qty</th><th className="py-1 pr-2">Cushion · glass · stone</th>
                       {TRACKER_STEPS.filter(([k]) => items.some((i) => i.steps[k])).map(([k, label]) => <th key={k} className="px-1 py-1 text-center">{label}</th>)}</tr>
                   </thead>
                   <tbody>
@@ -131,6 +153,7 @@ export default function MoPage() {
                       <tr key={i.id} className="border-t border-ms-line">
                         <td className="py-1.5 pr-2 font-semibold">{i.item_name}{i.note && <div className="font-normal text-ms-muted">{i.note}</div>}</td>
                         <td className="py-1.5 pr-2">{i.qty ?? '—'}</td>
+                        <td className="py-1.5 pr-2 text-ms-muted">{outsideText(i.outside)}</td>
                         {TRACKER_STEPS.filter(([k]) => items.some((x) => x.steps[k])).map(([k]) => <td key={k} className="px-1 py-1.5 text-center"><StepMark v={i.steps[k]} /></td>)}
                       </tr>
                     ))}
@@ -188,7 +211,13 @@ export default function MoPage() {
           </Card>}
 
           <Card title="Orders to vendors for this MO">
-            {jwos.length === 0 && pos.length === 0 ? <p className="text-sm text-ms-muted">None yet. They are drafted by themselves once the materials list is locked.</p> : (
+            {(mo.vendor_orders?.length ?? 0) > 0 && (
+              <ul className="mb-3 space-y-1 text-sm">
+                {mo.vendor_orders!.map((v, k) => <li key={k}><span className="font-semibold">{v.kind}</span> · {v.ref}</li>)}
+                <li className="text-xs text-ms-muted">From the factory sheet (ALL PO MASTER TRACK).</li>
+              </ul>
+            )}
+            {jwos.length === 0 && pos.length === 0 ? (mo.vendor_orders?.length ? null : <p className="text-sm text-ms-muted">None yet. They are drafted by themselves once the materials list is locked.</p>) : (
               <ul className="space-y-1.5 text-sm">
                 {jwos.map((j) => (
                   <li key={j.id}><Link href={`/purchase/outside/${j.id}`} className="font-semibold hover:underline">Job work order {j.number || '(numbered when it goes)'}</Link>
@@ -256,4 +285,16 @@ function Check({ label, hint, at, by, note, disabled, onSet }: { label: string; 
       {at && note && <p className="mt-1 text-xs">{note}</p>}
     </div>
   );
+}
+
+function outsideText(o?: MoItem['outside']) {
+  if (!o) return '—';
+  const parts = [
+    o.cushion_maker && `Cushion: ${o.cushion_maker}${o.cushion === 'done' ? ' ✓' : ''}`,
+    o.fabric && `Fabric: ${o.fabric.toLowerCase()}`,
+    o.glass === 'needed' && `Glass${o.glass_type ? ' ' + o.glass_type.toLowerCase() : ''}`,
+    o.stone === 'needed' && `Stone${o.stone_type ? ' ' + o.stone_type.toLowerCase() : ''}`,
+    o.remark,
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : '—';
 }
