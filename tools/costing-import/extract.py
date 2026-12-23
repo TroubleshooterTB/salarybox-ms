@@ -307,6 +307,8 @@ def extract(xlsx, out):
             })
             notes[f'{sheet_name} rows'] += 1
 
+    pepperfry_rows(wb, xlsx, sheets, materials, rates, notes)
+
     bundle = {'materials': list(materials.values()), 'rates': list(rates.values()), 'sheets': sheets,
               'multipliers': [{'price_group': g, 'multiplier': m} for g, m in sorted(groups.items())],
               'counts': dict(notes), 'formula': {'factory_pct': FACTORY_PCT, 'transport_pct': TRANSPORT_PCT,
@@ -318,6 +320,93 @@ def extract(xlsx, out):
           f'photos {len(os.listdir(os.path.join(out, "images")))}  Excel totals that differ {diff}')
     for k, v in sorted(notes.items()):
         print(f'  {k}: {v}')
+
+
+PEPPERFRY_TAB = ('paperfry pricing', 'pepperfry pricing')
+
+
+def pepperfry_rows(wb, xlsx, sheets, materials, rates, notes):
+    """The Pepperfry tab: one row per range and piece, costed as frame kg, wicker kg, powder coating, cushion,
+    fabric m, glass or stone and labour, then internal transport, packing and factory loading. Rows with a Total
+    become DRAFT sheets in price group 'pepperfry' (the tab has no selling price, so the Cost Accountant sets the
+    Pepperfry multiplier and approves them). Rows without a Total (variants listed by code and finish) are counted."""
+    name = next((n for n in wb.sheetnames if n.strip().lower() in PEPPERFRY_TAB), None)
+    if not name:
+        return
+    ws = wb[name]
+    wsf = openpyxl.load_workbook(xlsx)[name]   # formulas: the rates sit inside them
+
+    def rate_in(r, col, pattern, default):
+        v = wsf[f'{col}{r}'].value
+        m = re.search(pattern, v) if isinstance(v, str) else None
+        return (float(m.group(1)), float(m.group(2)) if m.lastindex and m.lastindex > 1 else None) if m else default
+
+    def add_mat(key, rate):
+        code = material_code(key, rate)
+        if code not in materials:
+            base, kind, unit, w = MAT_INFO[key]
+            materials[code] = {'code': code, 'kind': kind, 'unit': unit, 'wastage_pct': w, 'legacy_ref': code,
+                               'name': f'{base} @ {rate_label(rate)}/{unit}',
+                               'notes': 'Imported from the cost sheet workbook: one material per rate used in the sheet.'}
+            rates[code] = {'material_code': code, 'rate': rate, 'legacy_ref': code}
+        return code
+
+    family = None
+    for r in range(3, ws.max_row + 1):
+        v = {c: ws[f'{c}{r}'].value for c in ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'N', 'O', 'P', 'Q', 'R',
+                                               'S', 'T', 'U', 'V', 'W', 'Y', 'Z', 'AA', 'AE')}
+        family = clean_text(v['A']) or family
+        total = num(v['AE'])
+        if not total or total <= 0:
+            if any(v[c] not in (None, '') for c in ('A', 'B', 'C', 'D')):
+                notes['Pepperfry rows without costs (variants)'] += 1
+            continue
+        lines, sort, issues = [], 10, []
+        frame = num(v['O'])
+        if frame:
+            # =(O+(O*6%))*75 -> wastage 6 %, rate 75
+            w, rate = rate_in(r, 'P', r'\*\s*([0-9.]+)%\)\)\s*\*\s*([0-9.]+)', (6.0, 75.0))
+            key = 'AL' if rate >= 200 else 'MS'
+            lines.append({'sort': sort, 'line_type': 'material', 'material_code': add_mat(key, rate),
+                          'qty': round(frame, 3), 'wastage_pct': w}); sort += 10
+        wk = num(v['Q'])
+        if wk:
+            w, rate = rate_in(r, 'R', r'\*\s*([0-9.]+)%\)\)\s*\*\s*([0-9.]+)', (10.0, 250.0))
+            lines.append({'sort': sort, 'line_type': 'material', 'material_code': add_mat('WKR', rate),
+                          'qty': round(wk, 3), 'wastage_pct': None if w == 10 else w}); sort += 10
+        fab = num(v['U'])
+        if fab:
+            rate = rate_in(r, 'V', r'\*\s*([0-9.]+)\s*$', (400.0,))[0]
+            lines.append({'sort': sort, 'line_type': 'material', 'material_code': add_mat('FAB', rate),
+                          'qty': round(fab, 3), 'wastage_pct': None}); sort += 10
+        top = clean_text(v['I']) or ''
+        for col, head in (('S', 'powder_coating'), ('T', 'cushion'),
+                          ('W', 'stone' if 'stone' in top.lower() or 'marble' in top.lower() else 'glass'),
+                          ('Y', 'labour_fabrication'), ('Z', 'labour_weaving')):
+            amt = num(v[col])
+            if amt and amt > 0:
+                lines.append({'sort': sort, 'line_type': 'fixed', 'head_code': head, 'amount': round(amt, 2)}); sort += 10
+        sub = num(v['AA']) or 0
+        if sub:  # packing is 1 % of the sub total in this tab
+            lines.append({'sort': sort, 'line_type': 'fixed', 'head_code': 'other', 'amount': round(sub * 0.01, 2)})
+            issues.append('packing (1% of sub total) entered as "Other"')
+        piece = clean_text(v['B'])
+        type_label, type_raw = clean_type('Centre table' if (piece or '').upper() == 'CT' else piece)
+        finishes = [x for x in (clean_text(v['D']) and f'Powder coat {clean_text(v["D"])}',
+                                clean_text(v['F']) and f'Wicker {clean_text(v["F"])}',
+                                clean_text(v['G']) and f'Fabric {clean_text(v["G"])}', top and f'Top {top}') if x]
+        issues.append('Pepperfry range: cost only, set the Pepperfry multiplier and approve'
+                      + (f' ({"; ".join(finishes)})' if finishes else ''))
+        sheets.append({
+            'legacy_ref': f'PEPPERFRY!R{r}', 'sheet': name, 'row': r, 'name': f'{family} (Pepperfry)',
+            'type_label': type_label, 'type_raw': type_raw, 'size_label': clean_text(v['N']),
+            'price_group': 'pepperfry', 'excel_multiplier': None, 'image_path': None, 'status': 'draft',
+            'product_code': clean_text(v['C']),
+            'excel_total': round(sub * 1.01, 2), 'excel_grand_total': round(total, 2), 'excel_price': None,
+            'zoho_cost': None, 'suggested_price_ref': None, 'recomputed_total': None, 'issues': issues,
+            'lines': lines,
+        })
+        notes['Pepperfry rows (draft)'] += 1
 
 
 if __name__ == '__main__':

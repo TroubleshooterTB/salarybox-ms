@@ -269,7 +269,8 @@ def main():
         p = s.get('product')
         notes = '; '.join(s['issues']) or None
         rows.append({
-            'legacy_ref': s['legacy_ref'], 'kind': 'standard', 'source': 'excel', 'status': 'approved', 'version': 1,
+            'legacy_ref': s['legacy_ref'], 'kind': 'standard', 'source': 'excel', 'status': s.get('status', 'approved'),
+            'version': 1,
             'name': s['name'], 'type_label': s['type_label'], 'size_label': s['size_label'],
             'product_id': p['id'] if p else None,
             'brand_id': (p and p.get('brand_id')) or ms_brand, 'category_id': p.get('category_id') if p else None,
@@ -277,7 +278,8 @@ def main():
             'image_path': s['image_path'] if (s['image_path'] and (uploaded or a.skip_images)) else None,
             'notes': notes, 'excel_total': s['excel_total'], 'excel_grand_total': s['excel_grand_total'],
             'excel_price': s['excel_price'], 'zoho_cost': s['zoho_cost'],
-            'suggested_price_ref': s['suggested_price_ref'], 'approved_at': now,
+            'suggested_price_ref': s['suggested_price_ref'],
+            'approved_at': now if s.get('status', 'approved') == 'approved' else None,
         })
     saved = api.upsert('cost_sheets', rows, 'legacy_ref', returning='id,legacy_ref')
     sheet_id = {r['legacy_ref']: r['id'] for r in saved}
