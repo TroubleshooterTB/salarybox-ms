@@ -32,6 +32,8 @@ export default function CostingSettings() {
   const [brands, setBrands] = useState<{ id: string; code: string; name: string }[]>([]);
   const [cats, setCats] = useState<{ id: string; name: string; full_name: string | null }[]>([]);
   const [top, setTop] = useState(false);
+  const [canPf, setCanPf] = useState(false);
+  const [pf, setPf] = useState('');
   const [vals, setVals] = useState<Record<string, string>>({});
   const [channels, setChannels] = useState<Ch[]>([]);
   const [wastage, setWastage] = useState<Record<string, string>>({});
@@ -42,15 +44,19 @@ export default function CostingSettings() {
   const [info, setInfo] = useState('');
 
   const load = useCallback(async () => {
-    const [m, f, s, b, c, t] = await Promise.all([
+    const [m, f, s, b, c, t, cp] = await Promise.all([
       supabase.from('cost_multipliers').select('*, brand:brands(code), category:product_categories(name)').order('multiplier'),
       supabase.from('margin_floors').select('*, brand:brands(code), category:product_categories(name)'),
       supabase.from('os_settings').select('key, value, description').like('key', 'costing.%'),
       supabase.from('brands').select('id, code, name').order('code'),
       supabase.from('product_categories').select('id, name, full_name').order('name'),
       supabase.rpc('os_is_top_exec'),
+      supabase.rpc('os_can_set_multiplier', { p_group: 'pepperfry' }),
     ]);
     setMults((m.data as Mult[]) || []);
+    const pfRow = ((m.data as Mult[]) || []).find((x) => x.price_group === 'pepperfry' && !x.brand_id && !x.category_id);
+    setPf(pfRow ? String(pfRow.multiplier) : '');
+    setCanPf(cp.data === true);
     setFloors((f.data as Floor[]) || []);
     const map = Object.fromEntries(((s.data as Setting[]) || []).map((x) => [x.key, x]));
     setSettings(map);
@@ -79,7 +85,7 @@ export default function CostingSettings() {
     }
   };
   const label = (b: { code: string } | null, c: { name: string } | null, g?: string | null) =>
-    [b?.code || 'Any brand', c?.name || (g ? null : 'all categories'), g === 'alu_framing' ? 'Alu framing' : g].filter(Boolean).join(' · ');
+    [b?.code || 'Any brand', c?.name || (g ? null : 'all categories'), g === 'alu_framing' ? 'Alu framing' : g === 'pepperfry' ? 'Pepperfry' : g?.startsWith('excel_x') ? `Cost sheet rows at ×${g.slice(7).replace('_', '.')}` : g].filter(Boolean).join(' · ');
 
   return (
     <>
@@ -88,6 +94,18 @@ export default function CostingSettings() {
       {info && <div className="mb-3"><Notice tone="ok">{info}</Notice></div>}
 
       <div className="grid gap-5 lg:grid-cols-2">
+        {(top || canPf) && (
+          <Card title="Pepperfry multiplier">
+            <p className="mb-2 text-xs text-ms-muted">Pepperfry price = grand total × this number + transport. Every Pepperfry cost sheet is recalculated when you save. The Cost Accountant can set this one.</p>
+            <div className="flex items-end gap-2">
+              <Field label="Multiplier"><Input value={pf} placeholder="× 2.5" inputMode="decimal" onChange={(e) => setPf(e.target.value.replace(/[^\d.]/g, ''))} /></Field>
+              <Button disabled={busy || !(Number(pf) >= 1)} onClick={() => {
+                const row = mults.find((x) => x.price_group === 'pepperfry' && !x.brand_id && !x.category_id);
+                run('os_cost_multiplier_save', { p_id: row?.id || null, p_brand: null, p_category: null, p_group: 'pepperfry', p_multiplier: Number(pf), p_note: 'Pepperfry range' }, 'Pepperfry multiplier saved; Pepperfry sheets recalculated.');
+              }}>Save</Button>
+            </div>
+          </Card>
+        )}
         <Card title="Price multipliers">
           <p className="mb-2 text-xs text-ms-muted">Price = grand total × multiplier + transport. The most specific row wins: group, then brand + category, then brand.</p>
           <Table head={['Applies to', 'Multiplier', '']}>
