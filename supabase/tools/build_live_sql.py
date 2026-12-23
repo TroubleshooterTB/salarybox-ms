@@ -5,7 +5,7 @@ root = sys.argv[1]
 mig = os.path.join(root, 'supabase/migrations'); out = os.path.join(root, 'supabase/live')
 os.makedirs(out, exist_ok=True)
 for f in os.listdir(out):
-    if f.endswith('.sql'): os.remove(os.path.join(out, f))
+    if f.endswith('.sql') and '_short' not in f: os.remove(os.path.join(out, f))
 files = sorted(os.listdir(mig))
 already, os_files = files[:4], files[4:]
 assert all(f.startswith('202612201') for f in already), already

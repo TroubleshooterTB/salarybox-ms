@@ -59,10 +59,13 @@ class Api:
         elif base != STAGING or LIVE_REF in base:
             sys.exit(f'Refusing to load into {base}: only the staging project is allowed.')
         self.base = base.rstrip('/')
+        self.rest = self.base if self.base.startswith('http://localhost:') else self.base + '/rest/v1'   # local PostgREST has no prefix
         self.s = requests.Session()
         key = os.environ.get('OS_IMPORT_APIKEY')
         if key:
             self.s.headers['apikey'] = key
+        if base.startswith('http://localhost:') and os.environ.get('OS_IMPORT_LOCAL_JWT'):
+            self.s.headers['Authorization'] = 'Bearer ' + os.environ['OS_IMPORT_LOCAL_JWT']   # local rehearsal only
         self.s.headers['Content-Type'] = 'application/json'
 
     def _check(self, r, what):
@@ -85,7 +88,7 @@ class Api:
         for i in range(0, len(rows), BATCH):
             chunk = rows[i:i + BATCH]
             for attempt in range(4):
-                r = self.s.post(f'{self.base}/rest/v1/{table}', params={'on_conflict': conflict},
+                r = self.s.post(f'{self.rest}/{table}', params={'on_conflict': conflict},
                                 headers={'Prefer': 'resolution=merge-duplicates,return=minimal'},
                                 data=json.dumps(chunk, default=str), timeout=120)
                 if r.status_code < 500 and r.status_code != 429:
@@ -96,17 +99,17 @@ class Api:
         print()
 
     def count(self, table, flt=None):
-        r = self._check(self.s.get(f'{self.base}/rest/v1/{table}', params={'select': '*', **(flt or {})},
+        r = self._check(self.s.get(f'{self.rest}/{table}', params={'select': '*', **(flt or {})},
                                    headers={'Prefer': 'count=exact', 'Range': '0-0'}, timeout=60), f'count {table}')
         return int(r.headers.get('content-range', '*/0').split('/')[-1])
 
     def insert_one(self, table, row):
-        r = self._check(self.s.post(f'{self.base}/rest/v1/{table}', data=json.dumps(row),
+        r = self._check(self.s.post(f'{self.rest}/{table}', data=json.dumps(row),
                                     headers={'Prefer': 'return=representation'}, timeout=60), f'insert {table}')
         return r.json()[0]
 
     def patch(self, table, flt, row):
-        self._check(self.s.patch(f'{self.base}/rest/v1/{table}', params=flt, data=json.dumps(row), timeout=60),
+        self._check(self.s.patch(f'{self.rest}/{table}', params=flt, data=json.dumps(row), timeout=60),
                     f'update {table}')
 
     def upload(self, bucket, path, local):
