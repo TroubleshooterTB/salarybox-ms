@@ -1,6 +1,8 @@
 # Add the Minimal Stroke OS tables to the LIVE SalaryBox database. Every step is gated.
 #
 # Runs only when .github/triggers/live-migrate changes on the dev branch. That file says what to do:
+#   mode: backup       takes an encrypted backup (structure + all data, including logins) and keeps it with the run
+#                      for 30 days. Changes nothing. "target: staging" runs it on the test database first.
 #   mode: check        read-only: confirms the live layout still matches what staging was built on, lists what
 #                      would be added. Nothing is written.
 #   mode: apply        takes an encrypted backup first, then adds the new tables. Needs, in the same file,
@@ -34,6 +36,7 @@ jobs:
     timeout-minutes: 30
     env:
       LIVE_REF: gxekdcwwzebvtxdlddkb
+      STAGING_REF: yydqivpfxzkwyienapyy
       SUPABASE_ACCESS_TOKEN: ${{ secrets.LIVE_SUPABASE_ACCESS_TOKEN }}
       BACKUP_PASS: ${{ secrets.LIVE_BACKUP_PASSPHRASE }}
       # Files that describe live as it already is (copied from live, plus the three security fixes already run there)
@@ -48,11 +51,20 @@ jobs:
           f=.github/triggers/live-migrate
           mode="$(grep -E '^mode:' "$f" | head -1 | sed 's/^mode:[[:space:]]*//' | tr -d '[:space:]')"
           approved="$(grep -E '^approved:' "$f" | head -1 | sed 's/^approved:[[:space:]]*//')"
+          target="$(grep -E '^target:' "$f" | head -1 | sed 's/^target:[[:space:]]*//' | tr -d '[:space:]')"
           newest="$(ls supabase/migrations | sort | tail -1 | sed 's/\.sql$//')"
           echo "Mode: $mode"; echo "Newest migration: $newest"
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "::error::Secret LIVE_SUPABASE_ACCESS_TOKEN is not set"; exit 1; fi
+          ref="$LIVE_REF"
+          if [ "$target" = "staging" ]; then
+            [ "$mode" = "apply" ] && { echo "::error::apply runs only on live"; exit 1; }
+            ref="$STAGING_REF"
+          fi
+          echo "Database: $ref"
           case "$mode" in
             check) ;;
+            backup)
+              if [ -z "$BACKUP_PASS" ]; then echo "::error::Secret LIVE_BACKUP_PASSPHRASE is not set"; exit 1; fi ;;
             apply)
               if [ -z "$BACKUP_PASS" ]; then echo "::error::Secret LIVE_BACKUP_PASSPHRASE is not set"; exit 1; fi
               if ! printf '%s' "$approved" | grep -q "^GM "; then echo "::error::No approval line from the GM"; exit 1; fi
@@ -62,15 +74,17 @@ jobs:
             *) echo "::error::mode must be check or apply"; exit 1 ;;
           esac
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
       - uses: supabase/setup-cli@v1
         with:
           version: 3.7.0
 
       - name: Connect to the live project (no password; temporary login role)
-        run: supabase link --project-ref "$LIVE_REF"
+        run: supabase link --project-ref "${{ steps.req.outputs.ref }}"
 
       - name: Live layout check (read-only)
+        if: steps.req.outputs.mode != 'backup'
         run: |
           set -e
           supabase db dump --linked --schema public -f live_public.sql
@@ -88,20 +102,24 @@ jobs:
           supabase migration list --linked
 
       - name: Encrypted backup before any change
-        if: steps.req.outputs.mode == 'apply'
+        if: steps.req.outputs.mode == 'apply' || steps.req.outputs.mode == 'backup'
         run: |
           set -e
           mkdir -p backup
           supabase db dump --linked -f backup/schema.sql
           supabase db dump --linked --data-only -f backup/data.sql
+          supabase db dump --linked --data-only --schema auth -f backup/logins.sql
+          supabase db dump --linked --data-only --schema storage -f backup/file_list.sql
+          wc -c backup/*.sql
+          grep -c '^COPY\|^INSERT' backup/data.sql || true
           tar czf - backup | gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASS" -c -o live-backup.tgz.gpg
           rm -rf backup
           ls -l live-backup.tgz.gpg
 
       - uses: actions/upload-artifact@v4
-        if: steps.req.outputs.mode == 'apply'
+        if: steps.req.outputs.mode == 'apply' || steps.req.outputs.mode == 'backup'
         with:
-          name: live-backup-before-os
+          name: backup-${{ steps.req.outputs.ref }}-${{ github.run_number }}
           path: live-backup.tgz.gpg
           retention-days: 30
 
@@ -114,6 +132,7 @@ jobs:
           done
 
       - name: What would be added (dry run)
+        if: steps.req.outputs.mode != 'backup'
         run: supabase db push --linked --dry-run --yes || true
 
       - name: Add the Minimal Stroke OS tables
