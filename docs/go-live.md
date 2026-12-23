@@ -47,6 +47,7 @@ It is a **third** Vercel project. The SalaryBox project and the staging project 
    - `SUPABASE_SERVICE_ROLE_KEY` = the live **service_role / secret** key (server only; never shared in chat)
    - `CRON_SECRET` = any long random text (lets the daily and 7 pm runs start)
    - `NEXT_PUBLIC_APP_URL` = `https://minimal-stroke-os.vercel.app`
+   - `SALARYBOX_URL` = `https://salarybox-ms.vercel.app` (until the "one app" day: attendance, leave, payslips and the SalaryBox admin open in the SalaryBox app, so nobody uses two places)
    - **Never** add `OS_TRY_AS` or `NEXT_PUBLIC_TRAINING_MODE` here.
 4. **Settings → Git → Production Branch** = `os-live` (created 23 Dec at the tested version; GM approved its use). Only approved releases are pushed to `os-live`, so work in
    progress on the dev branch never reaches the team. Then **Deploy**.
