@@ -44,7 +44,11 @@ export const trainingUrl = TRAINING ? '' : TRAINING_URL;
 
 export default function HelpBar() {
   const pathname = usePathname();
-  const [open, setOpen] = useState<'ask' | 'report' | 'new' | null>(null);
+  const [open, setOpen] = useState<'ask' | 'report' | 'new' | 'alerts' | null>(null);
+  const [alerts, setAlerts] = useState<{ id: number; title: string; body: string | null; link: string | null; urgent: boolean; created_at: string; read_at: string | null }[]>([]);
+  const loadAlerts = () => { supabase.from('my_alerts').select('*').limit(30).then(({ data, error }) => { if (!error) setAlerts(data || []); }); };
+  useEffect(() => { loadAlerts(); const t = setInterval(loadAlerts, 60000); return () => clearInterval(t); }, []);
+  const unread = alerts.filter((a) => !a.read_at).length;
   const [seen, setSeen] = useState<string>('x');
   const [videos, setVideos] = useState<Record<string, { title?: string; url: string }>>({});
   useEffect(() => {
@@ -95,11 +99,23 @@ export default function HelpBar() {
       {open && (
         <div className="w-[min(92vw,380px)] rounded-ms border border-ms-line bg-ms-surface p-4 shadow-xl">
           <div className="mb-2 flex items-center justify-between">
-            <div className="text-sm font-extrabold">{open === 'ask' ? 'Help' : open === 'new' ? "What's new" : 'Report a problem'}</div>
+            <div className="text-sm font-extrabold">{open === 'ask' ? 'Help' : open === 'new' ? "What's new" : open === 'alerts' ? 'Alerts' : 'Report a problem'}</div>
             <button className="text-ms-muted" onClick={() => { setOpen(null); setMsg(null); }} aria-label="Close">✕</button>
           </div>
           {msg && <div className="mb-2"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
-          {open === 'new' ? (
+          {open === 'alerts' ? (
+            alerts.length === 0 ? <p className="text-sm text-ms-muted">No alerts yet.</p> : (
+              <ul className="max-h-96 space-y-3 overflow-y-auto">
+                {alerts.map((a) => (
+                  <li key={a.id} className={`text-sm ${a.read_at ? 'text-ms-muted' : ''}`}>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-ms-muted">{new Date(a.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{a.urgent ? ' · urgent' : ''}</div>
+                    <div className="font-bold">{a.link ? <a href={a.link} className="hover:underline">{a.title}</a> : a.title}</div>
+                    {a.body && <div className="text-ms-muted">{a.body}</div>}
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : open === 'new' ? (
             <ul className="max-h-96 space-y-3 overflow-y-auto">
               {WHATS_NEW.map((n) => (
                 <li key={n.id} className="text-sm">
@@ -141,6 +157,8 @@ export default function HelpBar() {
         </div>
       )}
       <div className="flex gap-2">
+        <button onClick={() => { const o = open === 'alerts' ? null : 'alerts'; setOpen(o); setMsg(null); if (o && unread) supabase.rpc('os_alerts_read', { p_ids: null }).then(() => setTimeout(loadAlerts, 4000)); }}
+          className="relative rounded-full border border-ms-line bg-ms-surface px-3 py-2 text-xs font-bold shadow">Alerts{unread > 0 && <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-ms-accent px-1 text-center text-[10px] leading-[18px] text-white">{unread > 9 ? '9+' : unread}</span>}</button>
         <button onClick={() => { setOpen(open === 'new' ? null : 'new'); setMsg(null); if (WHATS_NEW[0]) { localStorage.setItem('ms-os-news-seen', WHATS_NEW[0].id); setSeen(WHATS_NEW[0].id); } }}
           className="relative rounded-full border border-ms-line bg-ms-surface px-3 py-2 text-xs font-bold shadow">What&apos;s new{unseen && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-ms-accent" />}</button>
         <button onClick={() => { setOpen(open === 'report' ? null : 'report'); setMsg(null); }} className="rounded-full border border-ms-line bg-ms-surface px-3 py-2 text-xs font-bold shadow">Report a problem</button>

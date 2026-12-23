@@ -3,7 +3,7 @@
 **Decided (GM, 23 Dec 2026):** the real app runs on the **live database**, next to SalaryBox. Staff keep their
 SalaryBox logins. Attendance, leave and payslips shown in the OS are the real ones. Nothing is typed twice.
 
-**What does not change:** the SalaryBox app, its screens and its tables. The OS only **adds** new tables (checked:
+**What does not change (GM: "SalaryBox should not be affected till I say so"):** the SalaryBox app, its screens, its tables and its alert bell (OS alerts stay in the OS unless the GM switches `notify.salarybox_bell` on). An OS record never blocks SalaryBox from deleting a person or branch. The OS only **adds** new tables (checked:
 no SalaryBox table, function or screen is edited, emptied or deleted). Payroll is never written.
 
 **Rule:** each step marked **APPROVAL** waits for the GM's "go" in chat.
@@ -26,7 +26,7 @@ The database password is **not** needed and must not be reset.
 |---|---|---|---|
 | B1 | **Check live (read-only).** Confirm live still matches what the OS was built on, and list what would be added. | – | Workflow "Live · add Minimal Stroke OS tables", `mode: check`. Writes nothing. |
 | B2 | **Rehearse the Odoo import** from the fresh backup on a private copy of the database inside the work session, with real names. Check the counts against Odoo. | – | Real customer data never goes to staging (staging has test logins). The copy is deleted afterwards. |
-| B3 | **Add the OS tables to live.** An encrypted backup is taken first, then the new tables are added. | **APPROVAL 1** | `mode: apply` with the GM's approval line naming the newest change. |
+| B3 | **Add the OS tables to live.** GM's choice: copy-paste the files in `supabase/live/` in order (see its README), after checking today's backup. Or the workflow route (`mode: apply`), which takes its own encrypted backup. | **APPROVAL 1** | Step 00 is read-only; its result is checked before step 01. |
 | B4 | **The live OS website** (GM chose a new site, 23 Dec). Set up as in section E, after B3. | **APPROVAL 2** | Staging stays as the test copy. |
 | B5 | **People and roles.** Give each person their role from list A5. Everyone else sees only My day and My page. | **APPROVAL 3** | Uses existing SalaryBox logins. |
 | B6 | **Import Odoo to live**, real values: catalogue with photos, finishes, contacts, architects and other collaborators, enquiries with notes and follow-ups, quotes with material choices and files, orders, projects and tasks, recruitment list. | **APPROVAL 4** | The loader refuses live unless the bundle is real and the GM's approval line is given. The live key is added for this run only and removed after. |
