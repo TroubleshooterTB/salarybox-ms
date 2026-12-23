@@ -74,6 +74,8 @@ async function handle(req: NextRequest) {
   const hr = await db.rpc('os_hr_sweep');
   // Office: filing deadlines, renewals, returnable gate items, stock against insurance, approval cover from leave.
   const office = await db.rpc('os_office_sweep');
+  // Collaborators (architects, designers, builders…) due for a meeting: their owner is reminded.
+  const collaborators = await db.rpc('os_collaborator_sweep');
   // Outside services: carrier tracking, calendar invites, mailboxes. Each stays idle until its keys are saved.
   const connections = await runConnections(db).catch((e: Error) => ({ error: e.message }));
   const raised = {
@@ -99,6 +101,7 @@ async function handle(req: NextRequest) {
     marketing: marketing.error ? { error: marketing.error.message } : marketing.data,
     hr: hr.error ? { error: hr.error.message } : hr.data,
     office: office.error ? { error: office.error.message } : office.data,
+    collaborators: collaborators.error ? { error: collaborators.error.message } : collaborators.data,
     connections,
   };
   // Kept for the System health page: when the daily run last worked and which parts failed.

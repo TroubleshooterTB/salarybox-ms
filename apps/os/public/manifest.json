@@ -1,6 +1,6 @@
 {
-  "name": "Minimal Stroke HR",
-  "short_name": "MS HR",
+  "name": "Minimal Stroke OS",
+  "short_name": "MS OS",
   "description": "Internal Operations & Attendance PWA for Minimal Stroke staff.",
   "start_url": "/",
   "display": "standalone",

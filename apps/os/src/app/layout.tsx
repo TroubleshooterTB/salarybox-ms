@@ -13,13 +13,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Minimal Stroke HR",
+  title: "Minimal Stroke OS",
   description: "Operations & Attendance Dashboard",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Minimal Stroke HR",
+    title: "Minimal Stroke OS",
   },
   formatDetection: {
     telephone: false,
