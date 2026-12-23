@@ -367,13 +367,25 @@ def main():
         left join utm_source src on src.id = l.source_id
         left join crm_lost_reason lr on lr.id = l.lost_reason_id
         order by l.id""")
+    # Odoo pipeline stage -> Minimal Stroke OS stage (GM decision, 23 Dec 2026). Order-progress stages count as won,
+    # because the order tracks those steps.
+    def stage_code(name):
+        n = (name or '').strip().lower()
+        if n == 'opportunities': return 'qualified'
+        if n.startswith('field visit'): return 'site_visit'
+        if n in ('selection stage', 'quotation'): return 'quote_sent'
+        if 'blockage' in n: return 'negotiation'
+        if n == 'closed lost': return 'lost'
+        if n in ('new lead', 'online campaign leads', 'b2b leads & opportunities', ''): return 'new'
+        return 'won'
+
     leads = []
     for l in leads_src:
         leads.append(dict(
             id=sid('crm.lead', l['id']),
             title=f'Enquiry #{l["id"]}' if a.mask else (clean(l['name']) or f'Enquiry #{l["id"]}'),
             contact_id=sid('res.partner', l['partner_id']) if l['partner_id'] in known else None,
-            legacy_owner_name=users.get(l['user_id']), source=clean(l['source']), stage=clean(tr(l['stage'])),
+            legacy_owner_name=users.get(l['user_id']), source=clean(l['source']), stage=clean(tr(l['stage'])), stage_code=stage_code(tr(l['stage'])),
             kind='opportunity' if l['type'] == 'opportunity' else 'lead', city=clean(l['city']),
             expected_value=l['expected_revenue'], probability=l['probability'], lost_reason=clean(tr(l['lost_reason'])),
             confidence_pct=int(round(l['probability'])) if l['probability'] is not None and l['active'] and not l['date_closed'] else None,
