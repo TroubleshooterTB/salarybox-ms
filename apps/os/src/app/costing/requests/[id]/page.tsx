@@ -15,6 +15,7 @@ import SheetEditor, { useSheet } from '@/components/costing/SheetEditor';
 import { EVENT_LABEL, MATERIAL_FIELDS, REQ_STATUS, REQ_TONE, type EventRow, type QueueRow, type RequestRow, type SheetListRow,
   isOpenReq, pct, rupees, slaLabel } from '@/lib/costing';
 import { rpcError, when } from '@/lib/sales';
+import { CostingLinkCard } from '@/components/sales/ContactExtras';
 
 interface Person { id: string; full_name: string; role_code: string; role_name: string; open_requests: number }
 
@@ -143,6 +144,7 @@ export default function CostingRequestPage() {
           </Card>
           <Attachments entityType="costing_request" entityId={req.id} canAdd={openReq} canRemove={false} title="Photos and sketches" />
 
+          <CostingLinkCard requestId={req.id} canEdit={handler} sales={false} />
           {handler && openReq && (
             <Card title="People">
               <div className="space-y-3 text-sm">

@@ -13,7 +13,8 @@ import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { inDays, rpcError, toLocalInput, useSalesSettings } from '@/lib/sales';
 import { ForecastPicker } from '@/components/sales/LeadForecast';
 import { CollaboratorSearch } from '@/components/sales/CollaboratorLink';
-import { COLLAB_KINDS, collabName } from '@/lib/collab';
+import { COLLAB_KINDS, collabName, isCollabKind } from '@/lib/collab';
+import { PeopleEditor, ProjectPicker, gstinProblem, saveContactExtras, type Person as ContactPerson } from '@/components/sales/ContactExtras';
 
 const WHO: { key: string; label: string; kind: string; salutation: string }[] = [
   { key: 'mr', label: 'Mr.', kind: 'customer', salutation: 'Mr.' }, { key: 'mrs', label: 'Mrs.', kind: 'customer', salutation: 'Mrs.' },
@@ -38,8 +39,12 @@ export default function NewLead() {
   const [collab, setCollab] = useState<{ id: string; name: string; salutation: string | null } | null>(null);
   const [conf, setConf] = useState<number | null>(null);
   const [month, setMonth] = useState('');
-  const [dups, setDups] = useState<Dup[]>([]);
+  const [gstin, setGstin] = useState('');
   const [people, setPeople] = useState<Person[]>([]);
+  const [site, setSite] = useState({ name: '', phone: '' });
+  const [project, setProject] = useState({ id: '', newName: '' });
+  const [dups, setDups] = useState<Dup[]>([]);
+  const [others, setOthers] = useState<ContactPerson[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
@@ -95,16 +100,18 @@ export default function NewLead() {
     return () => clearTimeout(t);
   }, [f.phone, f.email]);
 
+  const business = f.is_company || isCollabKind(WHO.find((x) => x.key === who)?.kind);
   const save = async () => {
     setError('');
     if (!f.name.trim()) return setError('Enter the customer name.');
     if (f.phone.replace(/\D/g, '').length < 10 && !f.email.trim()) return setError('Enter a 10-digit mobile number or an email.');
     if (!f.source_code) return setError('Choose where the enquiry came from.');
+    const g = gstinProblem(gstin); if (g) return setError(g);
     setSaving(true);
     const { data, error: e } = await supabase.rpc('os_lead_save', {
       p_id: null,
       p: {
-        contact: { name: f.name, phone: f.phone, email: f.email, city: f.city, is_company: f.is_company },
+        contact: { name: f.name, phone: f.phone, email: f.email, city: f.city, is_company: business },
         brand_id: f.brand_id || null, segment_code: f.segment_code, source_code: f.source_code,
         product_interest: f.product_interest, expected_value: f.expected_value || null, temperature: f.temperature || null,
         owner_id: f.owner_id || null, note: f.note, next_followup_at: new Date(f.next).toISOString(),
@@ -114,10 +121,28 @@ export default function NewLead() {
     if (e) { setSaving(false); return setError(rpcError(e)); }
     // Who the client is (Mr./Mrs. or an architect, ID, PMC…) and the salesperson's forecast
     const w = WHO.find((x) => x.key === who);
-    if (w) {
-      const { data: l } = await supabase.from('sales_lead_list').select('contact_id').eq('id', data).maybeSingle();
-      if (l?.contact_id) await supabase.rpc('os_contact_set_kind', { p_contact: l.contact_id, p_kind: w.kind, p_salutation: w.salutation || null });
+    const { data: l } = await supabase.from('sales_lead_list').select('contact_id').eq('id', data).maybeSingle();
+    const contactId = (l?.contact_id as string | undefined) || null;
+    const later: string[] = [];
+    if (w && contactId) await supabase.rpc('os_contact_set_kind', { p_contact: contactId, p_kind: w.kind, p_salutation: w.salutation || null });
+    // GSTIN and the second / third person to contact
+    if (contactId && (gstin.trim() || others.some((p) => p.name.trim()))) {
+      const e2 = await saveContactExtras(contactId, { gstin, people: others });
+      if (e2) later.push(e2);
     }
+    // Site supervisor and project (a new project belongs to the collaborator, or to this client when it is a PMC / builder / company)
+    let projectId = project.id;
+    const projectOwner = collab?.id || (business ? contactId : null);
+    if (!projectId && project.newName.trim() && projectOwner) {
+      const { data: pid, error: pe } = await supabase.rpc('os_project_save', { p: { name: project.newName, contact_id: projectOwner, city: f.city,
+        site_supervisor_name: site.name, site_supervisor_phone: site.phone } });
+      if (pe) later.push(rpcError(pe)); else projectId = pid as string;
+    }
+    if (site.name.trim() || site.phone.trim() || projectId) {
+      const { error: se } = await supabase.rpc('os_lead_site_save', { p_lead: data, p: { site_supervisor_name: site.name, site_supervisor_phone: site.phone, project_id: projectId || null } });
+      if (se) later.push(rpcError(se));
+    }
+    if (later.length) { setSaving(false); setError(`The enquiry is saved, but: ${later.join('; ')}. Fix it on the enquiry page.`); setTimeout(() => router.push(`/sales/leads/${data}`), 3000); return; }
     if (conf != null || month) await supabase.rpc('os_lead_forecast', { p_lead: data, p_confidence: conf, p_close_month: month || null });
     setSaving(false);
     router.push(`/sales/leads/${data}`);
@@ -183,6 +208,35 @@ export default function NewLead() {
                 </div>
               ) : <CollaboratorSearch onPick={(c) => setCollab(c)} placeholder="Search by name" />}
             </Field>
+            <Field label="Site supervisor" hint="Optional: who to call at the site">
+              <div className="grid grid-cols-2 gap-2">
+                <Input value={site.name} onChange={(e) => setSite({ ...site, name: e.target.value })} placeholder="Name" />
+                <Input value={site.phone} onChange={(e) => setSite({ ...site, phone: e.target.value })} placeholder="Mobile" inputMode="tel" />
+              </div>
+            </Field>
+            {(collab || business) && (
+              <Field label="Project" hint={collab ? `One of ${collabName(collab)}'s sites, or a new one` : 'Name the site if they run several projects'}>
+                {collab ? <ProjectPicker ownerId={collab.id} value={project.id} onChange={(v, n) => setProject({ id: v, newName: n || '' })} />
+                  : <Input value={project.newName} onChange={(e) => setProject({ id: '', newName: e.target.value })} placeholder="e.g. Skyline Towers, Baner" />}
+              </Field>
+            )}
+          </div>
+          <div className="mt-4 rounded-ms border border-ms-line/70 p-4">
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={business} disabled={isCollabKind(WHO.find((x) => x.key === who)?.kind)} onChange={(e) => set('is_company', e.target.checked)} />
+              A company or firm (B2B, architect, ID, PMC, builder…)
+            </label>
+            {business && (
+              <div className="mt-3 space-y-3">
+                <Field label="GSTIN" hint="Optional; printed on their quotes and invoices">
+                  <Input value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} maxLength={15} placeholder="27AATCM4621P1ZP" className="sm:max-w-xs" />
+                </Field>
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold text-ms-muted">Second and third person to contact (optional)</div>
+                  <PeopleEditor value={others} onChange={setOthers} />
+                </div>
+              </div>
+            )}
           </div>
           <div className="mt-4 rounded-ms border border-ms-line/70 p-4">
             <ForecastPicker confidence={conf} month={month} onConfidence={setConf} onMonth={setMonth} />
@@ -225,9 +279,6 @@ export default function NewLead() {
                   className="w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2 text-sm outline-none focus:border-ms-ink" />
               </Field>
             </div>
-            <label className="flex items-center gap-2 text-sm text-ms-muted">
-              <input type="checkbox" checked={f.is_company} onChange={(e) => set('is_company', e.target.checked)} /> This is a company (B2B)
-            </label>
             </div>
           </details>
           {error && <div className="mt-4"><Notice tone="bad">{error}</Notice></div>}

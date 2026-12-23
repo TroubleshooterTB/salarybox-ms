@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import Attachments from '@/components/os/Attachments';
 import { EVENT_LABEL, MATERIAL_FIELDS, REQ_STATUS, REQ_TONE, type EventRow, type RequestRow, isOpenReq, rupees, slaLabel } from '@/lib/costing';
 import { rpcError, when } from '@/lib/sales';
+import { CostingLinkCard } from '@/components/sales/ContactExtras';
 
 export default function SalesCostingRequestPage() {
   return <Suspense fallback={<p className="text-sm text-ms-muted">Loading…</p>}><SalesCostingRequest /></Suspense>;
@@ -132,6 +133,7 @@ function SalesCostingRequest() {
         </div>
 
         <div className="space-y-4">
+          <CostingLinkCard requestId={req.id} canEdit={req.is_sales_side} sales={true} />
           <Card title="What you asked for">
             <dl className="space-y-1.5 text-sm">
               {req.base_product_name && <Row k="Based on" v={req.base_product_name} />}

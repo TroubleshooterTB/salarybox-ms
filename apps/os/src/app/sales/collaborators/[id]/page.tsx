@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { ago, money, moneyShort, rpcError, telHref, useSalesSettings, when } from '@/lib/sales';
 import { type CollaboratorRow, COLLAB_KINDS, COLLAB_LABEL, TOUCH_KINDS, TOUCH_LABEL, collabName, meetText } from '@/lib/collab';
 import WhatsAppSend from '@/components/sales/WhatsAppSend';
+import { ContactExtrasCard, ProjectsCard, ReferClientCard } from '@/components/sales/ContactExtras';
 
 interface Touch { id: string; kind: string; note: string | null; by_name: string | null; created_at: string }
 interface Lead { id: string; contact_name: string | null; title: string; stage_code: string | null; expected_value: number | null; owner_name: string | null; created_at: string }
@@ -108,6 +109,7 @@ export default function CollaboratorPage() {
               <Button onClick={logTouch}>Save</Button>
             </div>
           </Card>
+          <ProjectsCard contactId={c.id} />
           <Card title={`Clients they brought (${leads.length})`} subtitle="Enquiries linked to this collaborator">
             {leads.length === 0 ? <p className="text-sm text-ms-muted">No clients linked yet. Link them on the enquiry under “Brought by”.</p> : (
               <ul className="divide-y divide-ms-line/70">
@@ -136,6 +138,8 @@ export default function CollaboratorPage() {
               </div>
             )}
           </Card>
+          <ContactExtrasCard contactId={c.id} title="Firm and other contacts" collaborator />
+          <ReferClientCard collaboratorId={c.id} onLinked={load} />
           <Card title="Meetings">
             {touches.length === 0 ? <p className="text-sm text-ms-muted">Nothing logged yet.</p> : (
               <ol className="space-y-2">

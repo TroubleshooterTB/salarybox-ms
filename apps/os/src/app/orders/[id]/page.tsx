@@ -137,6 +137,7 @@ export default function OrderPage() {
         actions={<div className="flex flex-wrap gap-2">
           {o.bom_status && o.bom_status !== 'none' && access.can('production', 'view') && <Link href={`/production/orders/${o.id}`}><Button variant="ghost">Materials and making steps</Button></Link>}
           {o.quote_id && <Link href={`/sales/quotes/${o.quote_id}`}><Button variant="ghost">Quote {o.quote_ref}</Button></Link>}
+          {o.status !== 'cancelled' && access.can('sales.quotes', 'create') && <Link href={`/sales/costing/new?order=${o.id}`}><Button variant="ghost">Request costing</Button></Link>}
         </div>} />
       {live && <Journey o={o} gate={gate} />}
       <div className="mb-3"><MoForOrders orderIds={[o.id]} label="In the factory as" /></div>

@@ -18,6 +18,7 @@ import CollaboratorLink from '@/components/sales/CollaboratorLink';
 import LeadDiscussion from '@/components/sales/LeadDiscussion';
 import AskHelp from '@/components/sales/AskHelp';
 import WhatsAppSend from '@/components/sales/WhatsAppSend';
+import { ContactExtrasCard, LeadSiteCard } from '@/components/sales/ContactExtras';
 import { COLLAB_LABEL } from '@/lib/collab';
 import {
   type LeadRow, type QuoteRow, QUOTE_STATE, QUOTE_TYPE, TEMP_TONE, ago, inDays, isOverdue, money, rpcError,
@@ -377,6 +378,8 @@ export default function LeadPage() {
             canEdit={canEdit} onSaved={load} key={`${lead.confidence_pct}-${lead.deadline}`} />}
           <CollaboratorLink leadId={lead.id} collaboratorId={lead.architect_contact_id} name={lead.architect_name} kind={lead.architect_kind}
             canEdit={canEdit} onSaved={load} />
+          <LeadSiteCard leadId={lead.id} collaboratorId={lead.architect_contact_id} canEdit={canEdit} key={`site-${lead.architect_contact_id}`} />
+          {lead.contact_id && <ContactExtrasCard contactId={lead.contact_id} />}
 
           <Card title={`Quotes (${quotes.length})`}>
             {quotes.length === 0 ? <p className="text-sm text-ms-muted">No quotes yet.</p> : (

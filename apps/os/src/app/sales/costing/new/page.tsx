@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { uploadAttachment } from '@/lib/files';
 import { DIM_FIELDS, MATERIAL_FIELDS } from '@/lib/costing';
 import { rpcError, useSalesSettings } from '@/lib/sales';
+import { ClientOrderPicker, type ClientPick } from '@/components/sales/ContactExtras';
 
 interface ProductLite { id: string; name: string; code: string | null; legacy_code: string | null; brand_id: string | null }
 
@@ -23,12 +24,14 @@ function NewCostingRequest() {
   const router = useRouter();
   const settings = useSalesSettings();
   const leadId = params.get('lead');
+  const orderParam = params.get('order');
   const quoteId = params.get('quote');
   const [context, setContext] = useState<{ label: string; brand_id: string | null } | null>(null);
   const [f, setF] = useState({ title: '', qty: '1', brand_id: '', similar_to: '', notes: '', required_by: '', urgent: false, expected_discount_pct: '' });
   const [dims, setDims] = useState<Record<string, string>>({});
   const [mats, setMats] = useState<Record<string, string>>({});
   const [base, setBase] = useState<ProductLite | null>(null);
+  const [link, setLink] = useState<ClientPick | null>(null);
   const [pq, setPq] = useState('');
   const [found, setFound] = useState<ProductLite[]>([]);
   const [files, setFiles] = useState<File[]>([]);
@@ -44,12 +47,15 @@ function NewCostingRequest() {
           setContext({ label: `Quote ${data.number} · ${data.contact_name || ''}`, brand_id: data.brand_id });
           setF((x) => ({ ...x, brand_id: data.brand_id || '', expected_discount_pct: data.discount_pct ? String(Math.round(Number(data.discount_pct))) : '' }));
         }
+      } else if (orderParam) {
+        const { data } = await supabase.from('sales_order_list').select('id, number, contact_name, brand_id').eq('id', orderParam).maybeSingle();
+        if (data) { setLink({ kind: 'order', id: data.id, label: data.contact_name || data.number, sub: `Order ${data.number}` }); setF((x) => ({ ...x, brand_id: data.brand_id || '' })); }
       } else if (leadId) {
         const { data } = await supabase.from('sales_lead_list').select('title, contact_name, brand_id').eq('id', leadId).maybeSingle();
         if (data) { setContext({ label: `Lead · ${data.contact_name || data.title}`, brand_id: data.brand_id }); setF((x) => ({ ...x, brand_id: data.brand_id || '' })); }
       }
     })();
-  }, [leadId, quoteId]);
+  }, [leadId, quoteId, orderParam]);
 
   useEffect(() => {
     const s = pq.trim().replace(/[%,()]/g, ' ');
@@ -72,6 +78,11 @@ function NewCostingRequest() {
     const { data, error: e } = await supabase.rpc('os_costing_request_create', { p: payload });
     if (e) { setBusy(false); return setError(rpcError(e)); }
     const id = data as string;
+    // The client or order it is for
+    if (link) {
+      const { error: le } = await supabase.rpc('os_costing_request_link', { p_request: id, p: link.kind === 'order' ? { order_id: link.id } : { lead_id: link.id } });
+      if (le) setError(`The request was sent, but linking it failed (${rpcError(le)}).`);
+    }
     try {
       for (const file of files) await uploadAttachment('costing_request', id, file);
     } catch (err) {
@@ -88,6 +99,16 @@ function NewCostingRequest() {
       <div className="mb-2 text-xs text-ms-muted"><Link href="/sales/costing" className="hover:underline">Costing requests</Link></div>
       <PageHeader title="Request costing" subtitle={context ? `For ${context.label}` : 'For a custom item or a change to a catalogue product. You get the MRP back, usually within 24 hours.'} />
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
+      {!context && (
+        <Card title="For which client or order?" subtitle="Optional, but it helps Costing see the whole job. Search a client's name or an order number." className="mb-5">
+          {link ? (
+            <div className="flex h-9 items-center justify-between rounded-ms border border-ms-line px-3 text-sm sm:max-w-md">
+              <span className="truncate"><span className="font-semibold">{link.label}</span> <span className="text-ms-muted">· {link.sub}</span></span>
+              <button type="button" className="text-xs text-ms-muted hover:text-ms-bad" onClick={() => setLink(null)}>Remove</button>
+            </div>
+          ) : <div className="sm:max-w-md"><ClientOrderPicker onPick={setLink} /></div>}
+        </Card>
+      )}
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="The item">
           <div className="space-y-3">
