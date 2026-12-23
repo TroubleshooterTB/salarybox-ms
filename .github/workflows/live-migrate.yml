@@ -1,0 +1,125 @@
+# Add the Minimal Stroke OS tables to the LIVE SalaryBox database. Every step is gated.
+#
+# Runs only when .github/triggers/live-migrate changes on the dev branch. That file says what to do:
+#   mode: check        read-only: confirms the live layout still matches what staging was built on, lists what
+#                      would be added. Nothing is written.
+#   mode: apply        takes an encrypted backup first, then adds the new tables. Needs, in the same file,
+#                      approved: GM <date> up to <last migration file name>
+#                      and the last migration named there must be the newest one in the repository, so an approval
+#                      never covers changes made after it was given.
+#
+# Secrets (repository settings, never in code):
+#   LIVE_SUPABASE_ACCESS_TOKEN   a Supabase personal access token (revoke it after go-live)
+#   LIVE_BACKUP_PASSPHRASE       passphrase that encrypts the backup kept with the run (needed only to restore)
+#
+# Only new tables, views and functions are added. The SalaryBox tables, functions and screens are not changed;
+# the first four migration files describe what live already has and are only marked as present, never run.
+name: Live · add Minimal Stroke OS tables
+
+on:
+  push:
+    branches: [claude/quirky-ritchie-p9jjrc]
+    paths: ['.github/triggers/live-migrate']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-migrate
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIVE_REF: gxekdcwwzebvtxdlddkb
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.LIVE_SUPABASE_ACCESS_TOKEN }}
+      BACKUP_PASS: ${{ secrets.LIVE_BACKUP_PASSPHRASE }}
+      # Files that describe live as it already is (copied from live, plus the three security fixes already run there)
+      ALREADY_ON_LIVE: '20261220100000 20261220110000 20261220120000 20261220130000'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the request
+        id: req
+        run: |
+          set -e
+          f=.github/triggers/live-migrate
+          mode="$(grep -E '^mode:' "$f" | head -1 | sed 's/^mode:[[:space:]]*//' | tr -d '[:space:]')"
+          approved="$(grep -E '^approved:' "$f" | head -1 | sed 's/^approved:[[:space:]]*//')"
+          newest="$(ls supabase/migrations | sort | tail -1 | sed 's/\.sql$//')"
+          echo "Mode: $mode"; echo "Newest migration: $newest"
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "::error::Secret LIVE_SUPABASE_ACCESS_TOKEN is not set"; exit 1; fi
+          case "$mode" in
+            check) ;;
+            apply)
+              if [ -z "$BACKUP_PASS" ]; then echo "::error::Secret LIVE_BACKUP_PASSPHRASE is not set"; exit 1; fi
+              if ! printf '%s' "$approved" | grep -q "^GM "; then echo "::error::No approval line from the GM"; exit 1; fi
+              if ! printf '%s' "$approved" | grep -q "$newest"; then
+                echo "::error::The approval does not cover the newest migration ($newest). Ask the GM again."; exit 1
+              fi ;;
+            *) echo "::error::mode must be check or apply"; exit 1 ;;
+          esac
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.7.0
+
+      - name: Connect to the live project (no password; temporary login role)
+        run: supabase link --project-ref "$LIVE_REF"
+
+      - name: Live layout check (read-only)
+        run: |
+          set -e
+          supabase db dump --linked --schema public -f live_public.sql
+          missing=0
+          for t in $(grep -oiE '^create table public\.[a-z0-9_]+' supabase/migrations/20261220100000_salarybox_baseline.sql | awk '{print $3}'); do
+            grep -qiE "CREATE TABLE (IF NOT EXISTS )?\"?public\"?\.\"?${t#public.}\"? " live_public.sql || { echo "Not on live: $t"; missing=$((missing+1)); }
+          done
+          already=0
+          for t in user_access os_modules brands leads quotes orders; do
+            grep -qiE "CREATE TABLE (IF NOT EXISTS )?\"?public\"?\.\"?$t\"? " live_public.sql && { echo "Already on live: $t"; already=$((already+1)); }
+          done
+          echo "SalaryBox tables missing on live: $missing  |  OS tables already on live: $already"
+          if [ "$missing" -gt 3 ]; then echo "::error::Live no longer matches the copy staging was built on. Stop and compare."; exit 1; fi
+          rm -f live_public.sql
+          supabase migration list --linked
+
+      - name: Encrypted backup before any change
+        if: steps.req.outputs.mode == 'apply'
+        run: |
+          set -e
+          mkdir -p backup
+          supabase db dump --linked -f backup/schema.sql
+          supabase db dump --linked --data-only -f backup/data.sql
+          tar czf - backup | gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASS" -c -o live-backup.tgz.gpg
+          rm -rf backup
+          ls -l live-backup.tgz.gpg
+
+      - uses: actions/upload-artifact@v4
+        if: steps.req.outputs.mode == 'apply'
+        with:
+          name: live-backup-before-os
+          path: live-backup.tgz.gpg
+          retention-days: 30
+
+      - name: Mark the files that describe live as already present
+        if: steps.req.outputs.mode == 'apply'
+        run: |
+          set -e
+          for v in $ALREADY_ON_LIVE; do
+            supabase migration list --linked | grep -qE "^\s*$v\s*\|\s*$v" || supabase migration repair --linked --status applied "$v"
+          done
+
+      - name: What would be added (dry run)
+        run: supabase db push --linked --dry-run --yes || true
+
+      - name: Add the Minimal Stroke OS tables
+        if: steps.req.outputs.mode == 'apply'
+        run: supabase db push --linked --yes
+
+      - name: Result
+        if: steps.req.outputs.mode == 'apply'
+        run: supabase migration list --linked

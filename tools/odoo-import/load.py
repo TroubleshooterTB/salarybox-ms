@@ -4,7 +4,10 @@
 * Talks to the Supabase REST and Storage APIs only. The staging secret key is never read by this script: it is
   saved once in the session's secure credential store, and the network proxy adds it (apikey header) to requests
   for the staging host. Locally you can instead export OS_IMPORT_APIKEY.
-* Refuses any project other than staging. Live SalaryBox (gxekdcwwzebvtxdlddkb) can never be a target.
+* Refuses any project other than staging, unless --live is given for the one-time launch import into the live project.
+  --live needs: an unmasked bundle (never fake names on live), and OS_IMPORT_LIVE_APPROVAL set to the GM's approval
+  line ("GM <date> import Odoo to live"), copied from chat. The live secret key is added by the network proxy, never
+  read or stored by this script, and should be removed from the credential store after the run.
 * Upserts on stable ids, so it can be re-run safely. Prints a reconciliation table and records an import_runs row.
 
 Usage:
@@ -41,9 +44,19 @@ ORDER = [
 BATCH = 500
 
 
+LIVE = f'https://{LIVE_REF}.supabase.co'
+
+
 class Api:
-    def __init__(self, base):
-        if base.rstrip('/') != STAGING or LIVE_REF in base:
+    def __init__(self, base, live=False):
+        base = base.rstrip('/')
+        if live:
+            appr = os.environ.get('OS_IMPORT_LIVE_APPROVAL', '')
+            if base != LIVE or not appr.startswith('GM ') or 'live' not in appr.lower():
+                sys.exit('Refusing the live import: --url must be the live project and OS_IMPORT_LIVE_APPROVAL must hold the GM approval line.')
+        elif base.startswith('http://localhost:') or base.startswith('http://127.0.0.1:'):
+            pass  # rehearsal on a local copy of the database (PostgREST); nothing leaves this machine
+        elif base != STAGING or LIVE_REF in base:
             sys.exit(f'Refusing to load into {base}: only the staging project is allowed.')
         self.base = base.rstrip('/')
         self.s = requests.Session()
@@ -118,14 +131,19 @@ def main():
     ap.add_argument('--url', default=STAGING)
     ap.add_argument('--skip-images', action='store_true')
     ap.add_argument('--only', help='comma-separated tables')
+    ap.add_argument('--live', action='store_true', help='launch only: load the real (unmasked) bundle into the live project')
     a = ap.parse_args()
 
-    api = Api(a.url)
     src = json.load(open(os.path.join(a.bundle, 'counts.json')))
+    if a.live and src.get('masked'):
+        sys.exit('Refusing: this bundle has fake customer details. Make the live bundle without --mask.')
+    if not a.live and not src.get('masked') and a.url.rstrip('/') == STAGING:
+        sys.exit('Refusing: this bundle has real customer details and staging has test logins. Rehearse it on the local copy instead.')
+    api = Api(LIVE if a.live and a.url == STAGING else a.url, live=a.live)
     only = set(a.only.split(',')) if a.only else None
 
     # Writing an import_runs row needs the service role: it proves the key is the right one before loading anything.
-    run = api.insert_one('import_runs', {'source': 'odoo', 'label': 'Odoo 19 backup (staging rehearsal)',
+    run = api.insert_one('import_runs', {'source': 'odoo', 'label': 'Odoo 19 backup (launch import)' if a.live else 'Odoo 19 backup (staging rehearsal)',
                                          'masked': bool(src.get('masked'))})
     print(f'import run {run["id"]} (masked={src.get("masked")})')
 
@@ -165,7 +183,7 @@ def main():
             ok &= expected == written
         recon['quotes.value_by_state'] = src.get('quotes.value_by_state')
         recon['images'] = src.get('images')
-        print('\n  {:<28} {:>8} {:>8}'.format('table', 'odoo', 'staging'))
+        print('\n  {:<28} {:>8} {:>8}'.format('table', 'odoo', 'loaded'))
         for t, v in recon.items():
             if isinstance(v, dict) and 'source' in v:
                 mark = '' if v['source'] == v['written'] else '  ← check'
