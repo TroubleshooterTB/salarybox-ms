@@ -133,6 +133,7 @@ def main():
     ap.add_argument('--bundle', required=True)
     ap.add_argument('--url', default=STAGING)
     ap.add_argument('--skip-images', action='store_true')
+    ap.add_argument('--skip-files', action='store_true', help='leave the Odoo files (drawings, PDFs) for later, e.g. until file storage is upgraded')
     ap.add_argument('--only', help='comma-separated tables')
     ap.add_argument('--live', action='store_true', help='launch only: load the real (unmasked) bundle into the live project')
     a = ap.parse_args()
@@ -161,7 +162,7 @@ def main():
             src['images.uploaded'] = ok
 
         froot = os.path.join(a.bundle, 'files')
-        if os.path.isdir(froot) and (only is None or 'files' in only):
+        if os.path.isdir(froot) and not a.skip_files and (only is None or 'files' in only):
             files = [os.path.relpath(os.path.join(d, f), froot) for d, _, fs in os.walk(froot) for f in fs]
             print(f'uploading {len(files)} files to os-files …')
             with ThreadPoolExecutor(6) as ex:
