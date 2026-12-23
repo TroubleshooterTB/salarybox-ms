@@ -1,6 +1,6 @@
 # Cost sheet importer
 
-Loads `Cost_sheet_MS.xlsx` (MASTER COST SHEET and Sheet1) into the Phase 2b costing tables on **staging**.
+Loads the cost sheet workbook (MASTER COST SHEET and Sheet1) into the Phase 2b costing tables on staging, or on live with `--live` and the GM approval line in `OS_IMPORT_LIVE_APPROVAL`. Columns are found by their header names; each row keeps the multiplier its price formula uses (rows not at x3.8 / x2.8 get a price group `excel_x2_5` etc.).
 The workbook, the bundle and the review workbook hold costs: keep them in the session scratch area, never in git.
 
 1. `python3 -I tools/costing-import/extract.py --xlsx <Cost_sheet_MS.xlsx> --out <scratch>/costing-bundle`

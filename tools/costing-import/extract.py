@@ -21,7 +21,6 @@ import sys
 from collections import Counter
 
 import openpyxl
-from openpyxl.utils import column_index_from_string
 
 try:
     from PIL import Image
@@ -29,19 +28,13 @@ except ImportError:  # photos are optional
     Image = None
 
 SHEETS = [
-    # sheet name, header row, price group (None = brand/category multiplier), short tag for legacy refs
-    ('MASTER COST SHEET', 2, None, 'MASTER'),
-    ('Sheet1', 1, 'alu_framing', 'SHEET1'),
+    # sheet name, price group (None = brand/category multiplier), short tag for legacy refs.
+    # Columns are found from the header row by name, so a sheet whose columns moved still reads right.
+    ('MASTER COST SHEET', None, 'MASTER'),
+    ('Sheet1', 'alu_framing', 'SHEET1'),
 ]
-# weight/qty column, wastage column, rate column, Excel cost column, material key
-MATERIALS = [
-    ('F', 'G', 'I', 'J', 'AL'),
-    ('K', 'L', 'N', 'O', 'MS'),
-    ('P', 'Q', 'S', 'T', 'SS'),
-    ('U', 'V', 'X', 'Y', 'WKR'),
-    ('Z', 'AA', 'AC', 'AD', 'ROPE'),
-    ('AE', None, 'AF', 'AG', 'FAB'),
-]
+# weighed materials: header prefix of the weight column; wastage, total weight, rate and cost follow it in order
+WEIGHED = [('AL', 'AL'), ('MS', 'MS'), ('SS', 'SS'), ('WKR', 'WKR'), ('ROPE', 'ROPE')]
 MAT_INFO = {
     'AL': ('Aluminium', 'metal', 'kg', 10),
     'MS': ('Mild steel', 'metal', 'kg', 10),
@@ -50,12 +43,59 @@ MAT_INFO = {
     'ROPE': ('Rope', 'weave', 'kg', 10),
     'FAB': ('Fabric', 'fabric', 'm', 0),
 }
-FIXED = [
-    ('AH', 'cushion'), ('AI', 'interlock'), ('AJ', 'powder_coating'), ('AK', 'paint'), ('AL', 'polish'),
-    ('AM', 'wood_work'), ('AN', 'hardware'), ('AO', 'glass'), ('AP', 'stone'), ('AQ', 'labour_fabrication'),
-    ('AR', 'labour_weaving'), ('AS', 'labour_special'), ('AT', 'accessory_loading'), ('AU', 'special_accessories'),
-    ('AV', 'special_hardware'), ('AW', 'plant_maintenance'), ('AX', 'depreciation'),
+FIXED = [  # header pattern -> cost head (first match wins)
+    (r'^cushion cost', 'cushion'), (r'^interlock', 'interlock'), (r'^powder coating', 'powder_coating'),
+    (r'^paint$', 'paint'), (r'^polish$', 'polish'), (r'^wood work', 'wood_work'), (r'^hardware', 'hardware'),
+    (r'^glass$', 'glass'), (r'^stone$', 'stone'), (r'^labou?r fabrication', 'labour_fabrication'),
+    (r'^labou?r (wicker|rope)', 'labour_weaving'), (r'^special labou?r', 'labour_special'),
+    (r'^accessory loading', 'accessory_loading'), (r'^special accessories ?/', 'special_hardware'),
+    (r'^special accessories$', 'special_accessories'), (r'^plant ?& ?machinery mainten', 'plant_maintenance'),
+    (r'^plant and machinery depre', 'depreciation'),
 ]
+
+
+def find_layout(ws):
+    """Find the header row (first row whose first cells say PRODUCT ... TYPE) and map every column we read."""
+    for hr in range(1, 6):
+        heads = {}
+        for c in ws[hr]:
+            if c.value is not None:
+                heads.setdefault(re.sub(r'\s+', ' ', str(c.value)).strip().lower(), []).append(c.column)
+        if 'product' in heads and 'type' in heads:
+            break
+    else:
+        sys.exit(f'{ws.title}: no header row with PRODUCT and TYPE')
+
+    def col(pattern, first=True):
+        hits = sorted(ci for h, cs in heads.items() if re.search(pattern, h) for ci in cs)
+        return (hits[0] if first else hits) if hits else None
+
+    lay = {'header_row': hr, 'name': col(r'^product$'), 'type': col(r'^type$'), 'size': col(r'^size$'),
+           'total': col(r'^total$'), 'grand_total': col(r'^grand total'), 'price': col(r'^price as per formula'),
+           'zoho': col(r'^existing cost according'), 'suggested': col(r'^su[gj]+ested price'), 'materials': [],
+           'fixed': []}
+    for prefix, key in WEIGHED:
+        for w in col(rf'^{prefix.lower()} (wgt|wt)$', first=False) or []:
+            lay['materials'].append((w, w + 1, w + 3, w + 4, key))   # weight, wastage, rate, cost
+    fq = col(r'^fabric qty')
+    if fq:
+        lay['materials'].append((fq, None, fq + 1, fq + 2, 'FAB'))
+    used = set()
+    for h, cs in heads.items():
+        head = next((code for pat, code in FIXED if re.search(pat, h)), None)
+        if head:
+            for ci in cs:
+                if ci < (lay['total'] or 10 ** 6) and ci not in used:
+                    lay['fixed'].append((ci, head))
+                    used.add(ci)
+    lay['fixed'].sort()
+    missing = [k for k in ('name', 'type', 'total', 'grand_total') if not lay[k]]
+    if missing or len(lay['materials']) < 6 or len(lay['fixed']) < 15:
+        sys.exit(f'{ws.title}: header not recognised (missing {missing}, {len(lay["materials"])} material groups, '
+                 f'{len(lay["fixed"])} cost heads)')
+    return lay
+
+
 FACTORY_PCT, TRANSPORT_PCT, GST_PCT = 8, 1.5, 18
 
 # Cleaned type names: first matching pattern wins. Size details stay in the size label.
@@ -126,14 +166,46 @@ def material_code(key, rate):
     return f'XL-{key}-{rate_label(rate).replace(".", "_")}' if rate is not None else f'XL-{key}-NORATE'
 
 
+def row_multipliers(xlsx, layouts):
+    """The multiplier each row's price formula uses (=SUM(GRAND*3.8+TRANSPORT)), read from the formulas."""
+    wbf = openpyxl.load_workbook(xlsx, read_only=True)
+    out = {}
+    for sheet_name, lay in layouts.items():
+        if not lay['price']:
+            continue
+        ws = wbf[sheet_name]
+        for row in ws.iter_rows(min_row=lay['header_row'] + 1, min_col=lay['price'], max_col=lay['price']):
+            v = row[0].value
+            m = re.search(r'\*\s*([0-9]+(?:\.[0-9]+)?)\s*\+', v) if isinstance(v, str) else None
+            if m:
+                out[(sheet_name, row[0].row)] = float(m.group(1))
+    return out
+
+
+def group_for(mult, sheet_group):
+    """Price group for a row: the sheet's own group or the brand rule when the multiplier is the usual one,
+    otherwise a group named after the multiplier (made by load.py with that multiplier)."""
+    usual = 2.8 if sheet_group == 'alu_framing' else 3.8
+    if mult is None or abs(mult - usual) < 1e-9:
+        return sheet_group
+    return 'excel_x' + ('%g' % mult).replace('.', '_')
+
+
 def extract(xlsx, out):
     wb = openpyxl.load_workbook(xlsx, data_only=True)
+    layouts = {name: find_layout(wb[name]) for name, _, _ in SHEETS}
+    mults = row_multipliers(xlsx, layouts)
+    groups = {}
     os.makedirs(os.path.join(out, 'images'), exist_ok=True)
     materials, rates, sheets = {}, {}, []
     notes = Counter()
 
-    for sheet_name, hdr, group, tag in SHEETS:
+    for sheet_name, group, tag in SHEETS:
         ws = wb[sheet_name]
+        lay = layouts[sheet_name]
+        hdr = lay['header_row']
+        print(f'{sheet_name}: header row {hdr}, {len(lay["materials"])} material groups, '
+              f'{len(lay["fixed"])} cost heads, TOTAL in column {lay["total"]}')
         merged = {}
         for rng in ws.merged_cells.ranges:  # a product name merged over its variant rows
             top = ws.cell(rng.min_row, rng.min_col).value
@@ -145,25 +217,26 @@ def extract(xlsx, out):
             r = im.anchor._from.row + 1
             row_images.setdefault(r, im)  # first image anchored on the row
         for r in range(hdr + 1, ws.max_row + 1):
-            def cell(c, r=r):
-                ci = column_index_from_string(c)
+            def cell(ci, r=r):
+                if not ci:
+                    return None
                 v = ws.cell(r, ci).value
                 return merged.get((r, ci)) if v is None else v
-            excel_total = num(cell('AY'))
+            excel_total = num(cell(lay['total']))
             if not excel_total or excel_total <= 0:
                 notes['skipped (no cost)'] += 1
                 continue
-            name = clean_text(cell('B'))
+            name = clean_text(cell(lay['name']))
             name_issue = None
             if not name:  # a cost row under a product block: take the nearest name above it
-                near = next((rr for rr in range(r - 1, max(hdr, r - 10), -1) if clean_text(ws.cell(rr, 2).value)), None)
-                name = clean_text(ws.cell(near, 2).value) if near else f'Unnamed row {r}'
+                near = next((rr for rr in range(r - 1, max(hdr, r - 10), -1) if clean_text(ws.cell(rr, lay['name']).value)), None)
+                name = clean_text(ws.cell(near, lay['name']).value) if near else f'Unnamed row {r}'
                 name_issue = f'no product name: taken from row {near}' if near else 'no product name in the row'
                 notes['product name filled in'] += 1
-            type_label, type_raw = clean_type(clean_text(cell('D')))
-            size = clean_text(cell('E'))
+            type_label, type_raw = clean_type(clean_text(cell(lay['type'])))
+            size = clean_text(cell(lay['size']))
             lines, sort, recomputed, issues = [], 10, 0.0, ([name_issue] if name_issue else [])
-            for wcol, wst, rcol, ccol, key in MATERIALS:
+            for wcol, wst, rcol, ccol, key in lay['materials']:
                 qty = num(cell(wcol))
                 if not qty or qty <= 0:
                     continue
@@ -183,7 +256,7 @@ def extract(xlsx, out):
                     materials[code] = {
                         'code': code, 'kind': kind, 'unit': unit, 'wastage_pct': w, 'legacy_ref': code,
                         'name': f'{base} @ {rate_label(rate)}/{unit}' if rate is not None else f'{base} (rate to set)',
-                        'notes': 'Imported from Cost_sheet_MS.xlsx: one material per rate used in the sheet.',
+                        'notes': 'Imported from the cost sheet workbook: one material per rate used in the sheet.',
                     }
                     if rate is not None:
                         rates[code] = {'material_code': code, 'rate': rate, 'legacy_ref': code}
@@ -194,7 +267,7 @@ def extract(xlsx, out):
                 lines.append({'sort': sort, 'line_type': 'material', 'material_code': code, 'qty': round(qty, 3),
                               'wastage_pct': None if abs(w_pct - default_w) < 0.01 else min(max(w_pct, 0), 100)})
                 sort += 10
-            for col, head in FIXED:
+            for col, head in lay['fixed']:
                 amt = num(cell(col))
                 if amt and amt > 0:
                     lines.append({'sort': sort, 'line_type': 'fixed', 'head_code': head, 'amount': round(amt, 2)})
@@ -219,17 +292,23 @@ def extract(xlsx, out):
                         pic.save(local, 'WEBP', quality=80)
                 except Exception as e:  # a broken embedded picture must not stop the import
                     issues.append(f'photo unreadable ({e.__class__.__name__})')
+            mult = mults.get((sheet_name, r))
+            row_group = group_for(mult, group)
+            if row_group and row_group.startswith('excel_x'):
+                groups[row_group] = mult
+                notes[f'priced at x{mult:g}'] += 1
             sheets.append({
                 'legacy_ref': ref, 'sheet': sheet_name, 'row': r, 'name': name, 'type_label': type_label,
-                'type_raw': type_raw, 'size_label': size, 'price_group': group, 'image_path': img_path,
-                'excel_total': round(excel_total, 2), 'excel_grand_total': num(cell('BD')),
-                'excel_price': num(cell('BE')),
-                'zoho_cost': clean_text(cell('BF')), 'suggested_price_ref': clean_text(cell('BG')),
+                'type_raw': type_raw, 'size_label': size, 'price_group': row_group, 'excel_multiplier': mult, 'image_path': img_path,
+                'excel_total': round(excel_total, 2), 'excel_grand_total': num(cell(lay['grand_total'])),
+                'excel_price': num(cell(lay['price'])),
+                'zoho_cost': clean_text(cell(lay['zoho'])), 'suggested_price_ref': clean_text(cell(lay['suggested'])),
                 'recomputed_total': round(recomputed, 2), 'issues': issues, 'lines': lines,
             })
             notes[f'{sheet_name} rows'] += 1
 
     bundle = {'materials': list(materials.values()), 'rates': list(rates.values()), 'sheets': sheets,
+              'multipliers': [{'price_group': g, 'multiplier': m} for g, m in sorted(groups.items())],
               'counts': dict(notes), 'formula': {'factory_pct': FACTORY_PCT, 'transport_pct': TRANSPORT_PCT,
                                                   'gst_pct': GST_PCT}}
     with open(os.path.join(out, 'bundle.json'), 'w') as f:

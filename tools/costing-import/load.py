@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Load a costing bundle (made by extract.py) into the STAGING Minimal Stroke OS project.
+"""Load a costing bundle (made by extract.py) into the staging (default) or live Minimal Stroke OS project.
 
-* Same safety rules as tools/odoo-import/load.py: Supabase REST and Storage only, staging project only (live
-  SalaryBox gxekdcwwzebvtxdlddkb is refused), and the staging key is added by the session's network proxy (or
-  OS_IMPORT_APIKEY). The script never reads a key from a file.
+* Same safety rules as tools/odoo-import/load.py: Supabase REST and Storage only, staging project by default.
+  --live loads into the live project and needs OS_IMPORT_LIVE_APPROVAL set to the GM's approval line ("GM ...
+  live ..."), copied from chat. Keys are added by the session's network proxy (or OS_IMPORT_APIKEY); the script
+  never reads a key from a file.
 * --local http://localhost:PORT runs against a local PostgREST for testing (OS_IMPORT_LOCAL_JWT = a service_role
   token for that local server). Photos are not uploaded in local mode.
 * Materials and their rates load as approved (effective today). Sheets load as approved standard sheets
@@ -26,15 +27,21 @@ import requests
 
 STAGING = 'https://yydqivpfxzkwyienapyy.supabase.co'
 LIVE_REF = 'gxekdcwwzebvtxdlddkb'
+LIVE = f'https://{LIVE_REF}.supabase.co'
 BATCH = 200
 
 
 class Api:
-    def __init__(self, base, local=False):
+    def __init__(self, base, local=False, live=False):
         base = base.rstrip('/')
         self.local = local
-        if LIVE_REF in base:
-            sys.exit('Refusing the live project.')
+        if live:
+            appr = os.environ.get('OS_IMPORT_LIVE_APPROVAL', '')
+            if base != LIVE or not appr.startswith('GM ') or 'live' not in appr.lower():
+                sys.exit('Refusing the live load: --url must be the live project and OS_IMPORT_LIVE_APPROVAL must '
+                         'hold the GM approval line.')
+        elif LIVE_REF in base:
+            sys.exit('Refusing the live project without --live.')
         if local:
             if not re.match(r'^http://(localhost|127\.0\.0\.1):\d+$', base):
                 sys.exit('--local must be http://localhost:PORT')
@@ -43,8 +50,8 @@ class Api:
                 sys.exit('Set OS_IMPORT_LOCAL_JWT for local runs.')
             self.rest = base
         else:
-            if base != STAGING:
-                sys.exit(f'Refusing to load into {base}: only the staging project is allowed.')
+            if base not in (STAGING, LIVE):
+                sys.exit(f'Refusing to load into {base}: only the staging or live project is allowed.')
             self.rest = f'{base}/rest/v1'
         self.base = base
         self.s = requests.Session()
@@ -208,14 +215,17 @@ def main():
     ap.add_argument('--local', help='http://localhost:PORT of a local PostgREST (testing only)')
     ap.add_argument('--review', help='path for the review workbook (outside the repo)')
     ap.add_argument('--skip-images', action='store_true')
+    ap.add_argument('--live', action='store_true', help='load into the live project (needs OS_IMPORT_LIVE_APPROVAL)')
+    ap.add_argument('--label', default='Cost sheet workbook')
     a = ap.parse_args()
 
-    api = Api(a.local or a.url, local=bool(a.local))
+    api = Api(LIVE if a.live and a.url == STAGING else (a.local or a.url), local=bool(a.local), live=a.live)
+    where = 'local test' if a.local else ('live' if a.live else 'staging')
     b = json.load(open(os.path.join(a.bundle, 'bundle.json')))
     today = date.today().isoformat()
     now = datetime.now(timezone.utc).isoformat()
 
-    run = api.insert('import_runs', [{'source': 'cost_sheet', 'label': 'Cost_sheet_MS.xlsx (staging)', 'masked': False}],
+    run = api.insert('import_runs', [{'source': 'cost_sheet', 'label': f'{a.label} ({where})', 'masked': False}],
                      returning=True)[0]
     print(f'import run {run["id"]}')
 
@@ -224,6 +234,15 @@ def main():
     products = api.select_all('products', 'id,name,brand_id,category_id,is_catalogue,archived,mrp')
     match_products(b['sheets'], products)
 
+    # price groups for rows the sheet prices at another multiplier (e.g. project costings at x2.5)
+    have = {r['price_group'] for r in api.select_all('cost_multipliers', 'price_group', {'price_group': 'like.excel_x*'})}
+    new = [{'price_group': g['price_group'], 'multiplier': g['multiplier'],
+            'note': f'Rows of the cost sheet priced at x{g["multiplier"]:g}'} for g in b.get('multipliers', [])
+           if g['price_group'] not in have]
+    if new:
+        api.insert('cost_multipliers', new)
+    print(f'price groups {len(b.get("multipliers", []))} ({len(new)} new)')
+
     # materials and approved rates
     mats = api.upsert('cost_materials', [{k: m[k] for k in ('code', 'name', 'kind', 'unit', 'wastage_pct', 'notes',
                                                              'legacy_ref')} for m in b['materials']],
@@ -231,7 +250,7 @@ def main():
     mat_id = {m['code']: m['id'] for m in mats}
     api.upsert('cost_rates', [{'material_id': mat_id[r['material_code']], 'rate': r['rate'], 'effective_from': today,
                                'status': 'approved', 'decided_at': now, 'legacy_ref': r['legacy_ref'],
-                               'note': 'Rate used in Cost_sheet_MS.xlsx', 'decision_note': 'Imported baseline'}
+                               'note': f'Rate used in {a.label}', 'decision_note': 'Imported baseline'}
                               for r in b['rates']], 'legacy_ref')
     print(f'materials {len(mats)}  rates {len(b["rates"])}')
 
@@ -276,8 +295,15 @@ def main():
     api.insert('cost_sheet_lines', lines)
     print(f'sheets {len(saved)}  lines {len(lines)}')
 
-    fin = api.rpc('os_costing_import_finish')
-    print('finish', fin)
+    try:
+        fin = api.rpc('os_costing_import_finish')
+        print('finish', fin)
+    except SystemExit as e:  # a large sheet set can pass the REST time limit: finish it in the SQL Editor
+        print(f'{e}\nThe recalculation did not finish over the API. Run this once in the SQL Editor, then re-run '
+              'with --review only to make the review workbook:\n  select public.os_costing_import_finish();')
+        api.patch('import_runs', {'id': f'eq.{run["id"]}'}, {'status': 'failed', 'finished_at': now,
+                                                       'notes': 'Recalculation to finish in the SQL Editor.'})
+        return
 
     server = {r['legacy_ref']: r for r in api.select_all(
         'cost_sheets', 'legacy_ref,total_cost,grand_total,unit_cost,price,suggested_mrp,product_id',
