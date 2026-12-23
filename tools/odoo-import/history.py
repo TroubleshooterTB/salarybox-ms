@@ -251,8 +251,8 @@ def extract(db, a, sid, tr, clean, known, lead_ids, quote_ids, users, data, coun
 
     data['lead_activities'] = lead_acts
     data['odoo_archive'] = archive
-    data['attachments'] = atts
+    data['attachments'] = data.get('attachments', []) + atts   # quote line pictures were added by extract.py
     data['candidates'] = cands
-    counts.update(lead_activities=len(lead_acts), odoo_archive=len(archive), attachments=len(atts), candidates=len(cands),
+    counts.update(lead_activities=len(lead_acts), odoo_archive=len(archive), attachments=len(data['attachments']), candidates=len(cands),
                   lead_tags=sum(1 for l in data['leads'] if l['tags']), lead_followups=sum(1 for l in data['leads'] if l['next_followup_at']))
     print(f'history: lead activity {len(lead_acts)}, archive {len(archive)}, files {len(atts)}, candidates {len(cands)}')

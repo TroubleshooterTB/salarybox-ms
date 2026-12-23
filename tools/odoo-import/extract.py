@@ -286,7 +286,7 @@ def main():
             id=pid, legacy_code=clean(p['default_code']), name=clean(tr(p['name'])) or f'Product {p["id"]}',
             description=clean(tr(p['description_sale'])), category_id=sid('product.category', p['categ_id']),
             product_type='service' if p['type'] == 'service' else 'made', mrp=p['list_price'], dims=dims,
-            image_path=img.save(p['img'], f'products/{pid}.webp', 1024) if catalogue else None,
+            image_path=img.save(p['img'], f'products/{pid}.webp', 1024),   # every product keeps its Odoo photo (old quotes show it)
             is_catalogue=catalogue, archived=not catalogue, use_count=p['uses'], source='odoo',
             legacy_odoo_id=p['id']))
     data['products'] = products
@@ -417,10 +417,32 @@ def main():
     sol = db.rows(f"""
         select l.id, l.order_id, l.sequence, l.display_type, l.name, l.product_uom_qty as qty, l.price_unit,
                l.discount, l.price_total, l.x_studio_furniture_placement_location as placement,
-               l.x_studio_customisation_required as custom, p.product_tmpl_id as tmpl, {slot_cols}
+               l.x_studio_customisation_required as custom, p.product_tmpl_id as tmpl, {slot_cols},
+               (select a.id from ir_attachment a where a.res_model = 'sale.order.line' and a.res_id = l.id
+                  and a.res_field = 'x_studio_product_image' and a.store_fname is not null limit 1) as pic_id,
+               (select a.store_fname from ir_attachment a where a.res_model = 'sale.order.line' and a.res_id = l.id
+                  and a.res_field = 'x_studio_product_image' and a.store_fname is not null limit 1) as pic
         from sale_order_line l left join product_product p on p.id = l.product_id
         order by l.order_id, l.sequence, l.id""")
     lines, sets, choices = [], [], []
+    # The picture on each quote line (Odoo "product image" column) → a file of that quote, so whoever may see the
+    # quote may see it. One file per quote and picture; lines of the same quote showing the same picture share it.
+    data.setdefault('attachments', [])
+    line_pics, line_imgs = {}, Images(a.zip, os.path.join(out, 'files'), img.enabled and not a.mask)
+    def line_picture(l):
+        if not l['pic'] or not line_imgs.enabled:
+            return None
+        key = (l['order_id'], l['pic'])
+        if key not in line_pics:
+            qid = sid('sale.order', l['order_id'])
+            path = line_imgs.save(l['pic'], f"odoo/quote/{l['order_id']}/line-{l['pic_id']}.webp", 1024)
+            line_pics[key] = path
+            if path:
+                data['attachments'].append(dict(id=sid('ir.attachment', l['pic_id']), entity_type='quote', entity_id=qid,
+                    bucket='os-files', path=path, filename=f"Line picture {l['pic_id']}.webp", mime_type='image/webp',
+                    size_bytes=os.path.getsize(os.path.join(a.out, 'files', path)), status='ready', uploaded_by=None,
+                    legacy_odoo_id=l['pic_id']))
+        return line_pics[key]
     for l in sol:
         lid = sid('sale.order.line', l['id'])
         kind = {'line_section': 'section', 'line_note': 'note'}.get(l['display_type'] or '', 'product')
@@ -428,7 +450,8 @@ def main():
                           product_id=sid('product.template', l['tmpl']) if l['tmpl'] else None,
                           description=l['name'], qty=l['qty'] or 0, unit_mrp=l['price_unit'],
                           discount_pct=l['discount'] or 0, amount=l['price_total'], placement=clean(l['placement']),
-                          customisation_required=bool(l['custom']), legacy_odoo_id=l['id']))
+                          customisation_required=bool(l['custom']), legacy_odoo_id=l['id'],
+                          image_path=line_picture(l)))
         picked = [(slot, model, l[col]) for col, slot, model in SLOTS if l[col]]
         if kind == 'product' and picked:
             set_id = sid('material.set', l['id'])
