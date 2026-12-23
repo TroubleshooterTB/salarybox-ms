@@ -241,7 +241,51 @@ def main():
                                     'notes': 'From the factory stock register inward entries'} for v in vrows], 'contact_id')
     print(f'vendors {len(vrows)}')
 
-    counts = {'items': len(saved), 'opening_lines': len(moves), 'value': round(value), 'vendors': len(vrows),
+    # history: inward / store returns and consumption, as searchable reference (not stock moves)
+    hist = []
+    vid = {re.sub(r'[^A-Z0-9]', '', n.upper()): str(uuid.uuid5(NS, 'vendor:' + k)) for k, (n, c) in canon.items()}
+    by_name = {k: item_id[r['legacy_ref']] for k, r in ((r['legacy_ref'][6:], r) for r in rows)}
+    def d(v):
+        return v.date().isoformat() if hasattr(v, 'date') else None
+    unmatched = Counter()
+    for r in wi.iter_rows(min_row=2):
+        v = [c.value for c in r]
+        name = clean(v[2])
+        if not name:
+            continue
+        party = clean(v[4])
+        kind = 'store_return' if party and party.upper() == 'STORE RETURN' else 'inward'
+        iid = by_name.get(name.upper())
+        if not iid:
+            unmatched[name] += 1
+        hist.append({'id': str(uuid.uuid5(NS, f'in:{r[0].row}')), 'legacy_ref': f'INFLOW!R{r[0].row}', 'kind': kind,
+                     'entry_date': d(v[1]), 'item_id': iid, 'item_name': name[:300], 'qty': num(v[3]),
+                     'vendor_id': vid.get(re.sub(r'[^A-Z0-9]', '', (party or '').upper())) if kind == 'inward' else None,
+                     'party_name': party, 'doc_no': clean(v[5]), 'doc_date': d(v[6]), 'invoice_no': clean(v[7]),
+                     'invoice_date': d(v[8]), 'remark': clean(v[9]), 'po_ref': clean(v[10])})
+    wc = wb['CONSUMTION-USE']
+    for r in wc.iter_rows(min_row=2):
+        v = [c.value for c in r]
+        name = clean(v[2])
+        if not name:
+            continue
+        iid = by_name.get(name.upper())
+        if not iid:
+            unmatched[name] += 1
+        hist.append({'id': str(uuid.uuid5(NS, f'use:{r[0].row}')), 'legacy_ref': f'USE!R{r[0].row}', 'kind': 'consumption',
+                     'entry_date': d(v[1]), 'item_id': iid, 'item_name': name[:300], 'qty': num(v[3]),
+                     'vendor_id': None, 'party_name': None, 'doc_no': None, 'doc_date': d(v[6]) if len(v) > 6 else None,
+                     'invoice_no': None, 'invoice_date': None, 'finished_item': clean(v[4]), 'po_ref': clean(v[5]),
+                     'customer_name': clean(v[7]), 'remark': clean(v[8]) if len(v) > 8 else None})
+    for h in hist:
+        h.setdefault('finished_item', None)
+        h.setdefault('customer_name', None)
+    api.upsert('stock_register_history', hist, 'id')
+    print(f'history entries {len(hist)}  (item not in the register: {sum(unmatched.values())})')
+    for n, c in unmatched.most_common(300):
+        review.append((n, f'in the inward or consumption tabs ({c} entries) but not in the item list', None))
+
+    counts = {'items': len(saved), 'history': len(hist), 'opening_lines': len(moves), 'value': round(value), 'vendors': len(vrows),
               'review': len(review)}
     print(json.dumps(counts))
     if a.review:
