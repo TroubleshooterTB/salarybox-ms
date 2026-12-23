@@ -8,7 +8,17 @@ export interface MoRow {
   materials_checked_at: string | null; materials_checked_by_name: string | null; materials_note: string | null;
   created_at: string; line_count: number; pieces: number; cards: number; cards_done: number;
   job_work_orders: number; purchase_orders: number; can_edit: boolean;
+  client_name: string | null; site_location: string | null; received_on: string | null; material_ready_by: string | null;
+  stage_note: string | null; source: string | null; tracker_items: number; tracker_pieces: number; tracker_ready: number;
 }
+export interface MoItem { id: string; mo_id: string; sort: number; item_name: string; qty: number | null; note: string | null; steps: Record<string, string> }
+// The making steps of the factory's own tracker (Factory Work Update), in the order the factory follows.
+export const TRACKER_STEPS: [string, string][] = [
+  ['po_queries', 'Questions cleared'], ['material_list', 'Material list'], ['work_started', 'Work started'], ['sub_po', 'Vendor orders'],
+  ['fabrication', 'Fabrication'], ['powder_coating', 'Powder coating'], ['weight_record', 'Weight'], ['weaving', 'Weaving'],
+  ['wood_work', 'Wood work'], ['wood_polish', 'Wood polish'], ['stone', 'Stone'], ['rope_making', 'Rope making'],
+  ['cushion_farma', 'Cushion farma'], ['fitting', 'Fitting'], ['cushion', 'Cushion'], ['glass', 'Glass'], ['final_qc', 'Final check'], ['ready', 'Ready'],
+];
 export interface MoLine {
   mo_id: string; mo_number: string; order_line_id: string; sort: number; description: string | null; qty: number;
   dims: Record<string, string | number | null>; placement: string | null; customisation_note: string | null;
@@ -23,6 +33,9 @@ export const MO_STATUS: Record<string, string> = { open: 'In the factory', done:
 export const MO_TONE: Record<string, 'accent' | 'ok' | 'bad'> = { open: 'accent', done: 'ok', cancelled: 'bad' };
 
 /** "Part 2" only when an order has more than one MO. */
+export const moOrderText = (m: Pick<MoRow, 'order_number' | 'order_legacy_number' | 'client_name' | 'customer_name'>) =>
+  m.order_number || m.order_legacy_number ? `For order ${m.order_number || m.order_legacy_number}` : 'No order in the system';
+
 export const moTitle = (m: Pick<MoRow, 'number' | 'legacy_number' | 'part_no'>) =>
   (m.number || m.legacy_number || 'MO') + (m.part_no > 1 ? ` · Part ${m.part_no}` : '');
 

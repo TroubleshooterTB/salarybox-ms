@@ -173,6 +173,15 @@ def main():
         if not s['client'] and not s['received']:
             continue
         mo = mos.setdefault(str(n), {'n': n, 'liso': False, 'client': s['client'], 'legacy': None, 'items': []})
+        # a year typed wrong (delivery before the PO came in): move it on a year and say so
+        for k in ('ready_by', 'deliver_by'):
+            d, r = s.get(k), s.get('received')
+            if d and r and d < r - dt.timedelta(days=30):
+                fixed = d
+                while fixed < r - dt.timedelta(days=30):
+                    fixed = fixed.replace(year=fixed.year + 1)
+                s.setdefault('fixes', []).append(f'{"delivery" if k == "deliver_by" else "material ready"} date {d:%d %b %Y} read as {fixed:%d %b %Y}')
+                s[k] = fixed
         mo['sched'] = s
         mo['client'] = mo['client'] or s['client']
 
@@ -202,12 +211,12 @@ def main():
                         continue
                     cands.append((o, c.get('name')))
         link = cands[0] if len(cands) == 1 else None
-        note = None
+        note = '; '.join(s.get('fixes', [])) or None
         if link:
             part = used_parts.get(link[0]['id'], 0) + 1
             used_parts[link[0]['id']] = part
         elif cands:
-            note = 'possible orders: ' + ', '.join(f'{o["legacy_number"]} {n}' for o, n in cands[:4])
+            note = '; '.join(x for x in (note, 'possible orders: ' + ', '.join(f'{o["legacy_number"]} {n}' for o, n in cands[:4])) if x)
         stage = '; '.join(x for x in (s.get('stage') and f'Stage: {s["stage"]}', s.get('po_status') and f'Sub-POs: {s["po_status"]}',
                                       s.get('deliver_by') is None and s.get('deliver_text') and f'Delivery: {s["deliver_text"]}',
                                       s.get('remark')) if x) or None
@@ -216,7 +225,7 @@ def main():
                      'part_no': used_parts[link[0]['id']] if link else 1, 'status': 'open', 'source': 'tracker',
                      'client_name': (mo['client'] or 'Showroom')[:200], 'site_location': s.get('location'),
                      'received_on': s.get('received'), 'material_ready_by': s.get('ready_by'), 'deliver_by': s.get('deliver_by'),
-                     'stage_note': stage, 'notes': 'From the Factory Work Update and Delivery Schedule (23 Dec 2026)'})
+                     'stage_note': stage, 'notes': None})
         for i, it in enumerate(mo['items'], 1):
             items.append({'id': str(uuid.uuid5(NS, f'item:{key}:{it["row"]}')), 'mo_id': mid, 'sort': i * 10,
                           'item_name': it['name'], 'qty': it['qty'], 'steps': it['steps'], 'note': it['note'],

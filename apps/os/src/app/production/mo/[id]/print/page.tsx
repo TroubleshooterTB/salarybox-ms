@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
 import { signedUrls } from '@/lib/files';
-import { type MoLine, type MoMaterial, type MoRow, dimsText, moTitle, slotName } from '@/lib/factory';
+import { TRACKER_STEPS, type MoItem, type MoLine, type MoMaterial, type MoRow, dimsText, moTitle, slotName } from '@/lib/factory';
 
 const STEPS = ['Fabrication', 'Powder coating', 'Weight', 'Weaving', 'Wood work', 'Wood polish', 'Stone', 'Rope', 'Cushion farma', 'Fitting', 'Cushion', 'Glass', 'Final check'];
 const fmt = (d: string | null) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
@@ -18,6 +18,7 @@ export default function PrintMo() {
   const [lines, setLines] = useState<MoLine[]>([]);
   const [mats, setMats] = useState<MoMaterial[]>([]);
   const [imgs, setImgs] = useState<Record<string, string>>({});
+  const [items, setItems] = useState<MoItem[]>([]);
 
   useEffect(() => {
     (async () => {
@@ -26,6 +27,7 @@ export default function PrintMo() {
         supabase.from('mo_line_list').select('*').eq('mo_id', id).order('sort'),
         supabase.from('mo_material_list').select('*').eq('mo_id', id),
       ]);
+      supabase.from('mo_item_list').select('*').eq('mo_id', id).order('sort').then(({ data }) => setItems((data as MoItem[]) || []));
       setMo(m.data as MoRow); setLines((l.data as MoLine[]) || []); setMats((mt.data as MoMaterial[]) || []);
       const paths = [...((l.data as MoLine[]) || []).map((x) => x.image_path), ...((mt.data as MoMaterial[]) || []).map((x) => x.image_path)];
       setImgs(await signedUrls('os-catalogue', paths.filter(Boolean) as string[]));
@@ -50,7 +52,8 @@ export default function PrintMo() {
             <div className="text-base font-bold">{moTitle(mo)}</div>
           </div>
           <div className="text-right text-[11px] leading-snug">
-            <div>Order <b>{mo.order_number || mo.order_legacy_number}</b> · {mo.brand_code}</div>
+            <div>{mo.order_number || mo.order_legacy_number ? <>Order <b>{mo.order_number || mo.order_legacy_number}</b>{mo.brand_code ? ` · ${mo.brand_code}` : ''}</> : <>Factory PO <b>{mo.legacy_number}</b></>}</div>
+            {mo.site_location && <div>Location: <b>{mo.site_location}</b></div>}
             <div>Customer: <b>{mo.customer_name || '—'}</b></div>
             <div>Deliver by: <b>{fmt(mo.deliver_by)}</b></div>
             <div>Printed {new Date().toLocaleDateString('en-IN')}</div>
@@ -61,6 +64,17 @@ export default function PrintMo() {
           <span>{mo.materials_checked_at ? '☑' : '☐'} Materials checked{mo.materials_checked_by_name ? ` (${mo.materials_checked_by_name})` : ''}</span>
         </div>
         {mo.notes && <div className="mt-2 border border-black p-2"><b>Notes:</b> {mo.notes}</div>}
+        {items.length > 0 && (
+          <table className="mt-3 w-full border-collapse text-[9px]">
+            <thead><tr><th className="border border-neutral-400 px-1 py-1 text-left">Item</th><th className="border border-neutral-400 px-1">Qty</th>
+              {TRACKER_STEPS.map(([k, label]) => <th key={k} className="border border-neutral-400 px-0.5 py-1">{label}</th>)}</tr></thead>
+            <tbody>{items.map((it) => (
+              <tr key={it.id} className="item"><td className="border border-neutral-400 px-1 py-1.5 text-[10px] font-semibold">{it.item_name}</td>
+                <td className="border border-neutral-400 px-1 text-center">{it.qty ?? ''}</td>
+                {TRACKER_STEPS.map(([k]) => <td key={k} className="border border-neutral-400 text-center">{it.steps[k] === 'done' ? '☑' : it.steps[k] === 'na' ? '–' : '☐'}</td>)}</tr>
+            ))}</tbody>
+          </table>
+        )}
         {lines.map((l, i) => {
           const sets = new Map<string, MoMaterial[]>();
           for (const m of mats.filter((x) => x.order_line_id === l.order_line_id)) sets.set(m.set_id, [...(sets.get(m.set_id) || []), m]);

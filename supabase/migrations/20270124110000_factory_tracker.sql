@@ -72,7 +72,9 @@ select m.id, m.number, m.legacy_number, m.part_no, m.status, m.deliver_by, m.not
          where pl.order_id = m.order_id and po.status <> 'cancelled')::int as purchase_orders,
        public.os_mo_editor() as can_edit,
        m.client_name, m.site_location, m.received_on, m.material_ready_by, m.stage_note, m.source,
-       (select count(*) from public.factory_order_items i where i.mo_id = m.id)::int as tracker_items
+       (select count(*) from public.factory_order_items i where i.mo_id = m.id)::int as tracker_items,
+       (select coalesce(sum(coalesce(i.qty, 1)), 0) from public.factory_order_items i where i.mo_id = m.id) as tracker_pieces,
+       (select count(*) from public.factory_order_items i where i.mo_id = m.id and i.steps->>'ready' = 'done')::int as tracker_ready
 from public.factory_orders m
 left join public.orders o on o.id = m.order_id
 left join public.contacts c on c.id = o.contact_id

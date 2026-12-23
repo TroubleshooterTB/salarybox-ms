@@ -10,7 +10,7 @@ import { ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { signedUrls } from '@/lib/files';
-import { MO_STATUS, MO_TONE, type MoLine, type MoMaterial, type MoRow, dimsText, moTitle, plural, slotName } from '@/lib/factory';
+import { MO_STATUS, MO_TONE, TRACKER_STEPS, type MoItem, type MoLine, type MoMaterial, type MoRow, dimsText, moOrderText, moTitle, plural, slotName } from '@/lib/factory';
 import { CHALLAN_STATUS } from '@/lib/outside';
 import { PO_STATUS } from '@/lib/purchase';
 
@@ -23,6 +23,7 @@ export default function MoPage() {
   const [mo, setMo] = useState<MoRow | null>(null);
   const [lines, setLines] = useState<MoLine[]>([]);
   const [mats, setMats] = useState<MoMaterial[]>([]);
+  const [items, setItems] = useState<MoItem[]>([]);
   const [jwos, setJwos] = useState<Jwo[]>([]);
   const [pos, setPos] = useState<PoRow[]>([]);
   const [imgs, setImgs] = useState<Record<string, string>>({});
@@ -36,10 +37,12 @@ export default function MoPage() {
     setMo(m);
     if (!m) return;
     setForm({ deliver_by: m.deliver_by || '', notes: m.notes || '' });
-    const [l, mt] = await Promise.all([
+    const [l, mt, it] = await Promise.all([
       supabase.from('mo_line_list').select('*').eq('mo_id', id).order('sort'),
       supabase.from('mo_material_list').select('*').eq('mo_id', id),
+      supabase.from('mo_item_list').select('*').eq('mo_id', id).order('sort'),
     ]);
+    setItems((it.data as MoItem[]) || []);
     const ls = (l.data as MoLine[]) || [];
     const ms = (mt.data as MoMaterial[]) || [];
     setLines(ls); setMats(ms);
@@ -49,7 +52,7 @@ export default function MoPage() {
       supabase.from('job_work_challan_list').select('id, number, vendor_name, work_centre_name, status, due_back')
         .ilike('order_numbers', `%${orderNo}%`).neq('status', 'cancelled').then(({ data: j }) => setJwos((j as Jwo[]) || []));
     }
-    const { data: pl } = await supabase.from('purchase_order_line_list').select('po_id, order_id').eq('order_id', m.order_id);
+    const { data: pl } = m.order_id ? await supabase.from('purchase_order_line_list').select('po_id, order_id').eq('order_id', m.order_id) : { data: [] };
     const ids = [...new Set(((pl as Po[]) || []).map((x) => x.po_id))];
     if (ids.length) {
       const { data: p } = await supabase.from('purchase_order_list').select('id, number, vendor_name, status, due_date').in('id', ids).neq('status', 'cancelled');
@@ -71,13 +74,13 @@ export default function MoPage() {
     <>
       <PageHeader
         title={<span className="flex flex-wrap items-center gap-2">{moTitle(mo)} <Badge tone={MO_TONE[mo.status]}>{MO_STATUS[mo.status]}</Badge></span>}
-        subtitle={`For order ${mo.order_number || mo.order_legacy_number} · ${mo.customer_name || '—'} · ${plural(mo.line_count, 'item')}, ${plural(Number(mo.pieces), 'piece')}`}
+        subtitle={`${moOrderText(mo)} · ${mo.customer_name || '—'}${mo.source === 'tracker' && mo.legacy_number ? ` · ${mo.legacy_number}` : ''}${mo.tracker_items ? ` · ${mo.tracker_ready} of ${plural(mo.tracker_items, 'item')} ready` : ''}${mo.line_count ? ` · ${plural(mo.line_count, 'item')}, ${plural(Number(mo.pieces), 'piece')}` : ''}`}
         actions={<div className="flex gap-2">
           <Link href={`/production/mo/${mo.id}/print`} target="_blank"><Button variant="ghost">Print for the factory</Button></Link>
-          <Link href={`/orders/${mo.order_id}`}><Button variant="ghost">Open the order</Button></Link>
+          {mo.order_id && <Link href={`/orders/${mo.order_id}`}><Button variant="ghost">Open the order</Button></Link>}
         </div>}
       />
-      {mo.status !== 'cancelled' && (() => {
+      {mo.status !== 'cancelled' && mo.source !== 'tracker' && (() => {
         const q = !!mo.queries_cleared_at, m = !!mo.materials_checked_at, cards = Number(mo.cards || 0), done = Number(mo.cards_done || 0);
         const at = mo.status === 'done' ? 5 : !q ? 0 : !m ? 1 : cards === 0 ? 2 : done < cards ? 3 : 4;
         const next = mo.status === 'done' ? 'Everything on this order is made.'
@@ -106,9 +109,38 @@ export default function MoPage() {
         );
       })()}
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+      {mo.source === 'tracker' && (
+        <div className="mb-4"><Notice tone="neutral">
+          From the factory&apos;s own trackers (Factory Work Update and Delivery Schedule, 23 Dec 2026).
+          {mo.received_on ? ` Received ${when(mo.received_on, false)}.` : ''}{mo.material_ready_by ? ` Material ready by ${when(mo.material_ready_by, false)}.` : ''}
+          {mo.site_location ? ` Location: ${mo.site_location}.` : ''}{mo.stage_note ? ` ${mo.stage_note}.` : ''}
+        </Notice></div>
+      )}
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
-          <Card title="What to make">
+          {items.length > 0 && (
+            <Card title={`Items and making steps (${items.length})`}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-left text-ms-muted">
+                    <tr><th className="py-1 pr-2">Item</th><th className="py-1 pr-2">Qty</th>
+                      {TRACKER_STEPS.filter(([k]) => items.some((i) => i.steps[k])).map(([k, label]) => <th key={k} className="px-1 py-1 text-center">{label}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {items.map((i) => (
+                      <tr key={i.id} className="border-t border-ms-line">
+                        <td className="py-1.5 pr-2 font-semibold">{i.item_name}{i.note && <div className="font-normal text-ms-muted">{i.note}</div>}</td>
+                        <td className="py-1.5 pr-2">{i.qty ?? '—'}</td>
+                        {TRACKER_STEPS.filter(([k]) => items.some((x) => x.steps[k])).map(([k]) => <td key={k} className="px-1 py-1.5 text-center"><StepMark v={i.steps[k]} /></td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-2 text-xs text-ms-muted">✓ done · ◐ in progress · ○ not yet · ‖ on hold · – not needed</p>
+            </Card>
+          )}
+          {(lines.length > 0 || items.length === 0) && <Card title="What to make">
             <ol className="space-y-4">
               {lines.map((l) => {
                 const sets = new Map<string, MoMaterial[]>();
@@ -153,7 +185,7 @@ export default function MoPage() {
                 <span className="text-xs text-ms-muted">Items already started can&apos;t move.</span>
               </div>
             )}
-          </Card>
+          </Card>}
 
           <Card title="Orders to vendors for this MO">
             {jwos.length === 0 && pos.length === 0 ? <p className="text-sm text-ms-muted">None yet. They are drafted by themselves once the materials list is locked.</p> : (
@@ -172,14 +204,14 @@ export default function MoPage() {
         </div>
 
         <div className="space-y-4">
-          <Card title="Before the factory starts">
+          {mo.source !== 'tracker' && <Card title="Before the factory starts">
             <Check label="Questions cleared" hint="Sizes, finishes and drawings clear with sales and design."
               at={mo.queries_cleared_at} by={mo.queries_cleared_by_name} note={mo.queries_note} disabled={mo.status !== 'open'}
               onSet={(done, note) => run(() => supabase.rpc('os_mo_check', { p_mo: mo.id, p_check: 'queries', p_done: done, p_note: note }), done ? 'Questions cleared' : 'Tick removed')} />
             <Check label="Materials checked" hint="The materials list is checked against stock; what is short is on order."
               at={mo.materials_checked_at} by={mo.materials_checked_by_name} note={mo.materials_note} disabled={mo.status !== 'open'}
               onSet={(done, note) => run(() => supabase.rpc('os_mo_check', { p_mo: mo.id, p_check: 'materials', p_done: done, p_note: note }), done ? 'Materials checked' : 'Tick removed')} />
-          </Card>
+          </Card>}
           <Card title="Dates and notes">
             <div className="space-y-3">
               <Field label="Deliver by"><Input type="date" value={form.deliver_by} disabled={!open} onChange={(e) => setForm({ ...form, deliver_by: e.target.value })} /></Field>
@@ -201,6 +233,13 @@ export default function MoPage() {
       </div>
     </>
   );
+}
+
+function StepMark({ v }: { v?: string }) {
+  if (!v) return <span className="text-ms-line">·</span>;
+  const m: Record<string, [string, string]> = { done: ['✓', 'text-ms-ok'], in_progress: ['◐', 'text-ms-warn'], pending: ['○', 'text-ms-muted'], hold: ['‖', 'text-ms-bad'], na: ['–', 'text-ms-muted'] };
+  const [c, cls] = m[v] || ['•', 'text-ms-ink'];
+  return <span className={`font-bold ${cls}`} title={m[v] ? undefined : v}>{c}</span>;
 }
 
 function Check({ label, hint, at, by, note, disabled, onSet }: { label: string; hint: string; at: string | null; by: string | null;

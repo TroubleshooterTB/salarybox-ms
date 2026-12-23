@@ -12,6 +12,7 @@ const NAV: NavItem[] = [
   { href: '/stores/transfers', label: 'Transfers', module: 'inventory' },
   { href: '/stores/count', label: "Today's count", module: 'inventory' },
   { href: '/stores/stock', label: 'Stock in hand', module: 'inventory' },
+  { href: '/stores/history', label: 'Old stock register', module: 'inventory' },
   { href: '/orders/tasks', label: 'My tasks' },
 ];
 

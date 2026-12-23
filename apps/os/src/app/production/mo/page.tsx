@@ -19,17 +19,21 @@ export default function MoListPage() {
 
   useEffect(() => {
     supabase.from('mo_list').select('*').order('created_at', { ascending: false }).limit(1000)
-      .then(({ data }) => { setRows((data as MoRow[]) || []); setLoaded(true); });
+      .then(({ data }) => {
+        const r = (data as MoRow[]) || [];
+        setRows(r); setLoaded(true);
+        if (!r.some((x) => x.status === 'open' && x.source !== 'tracker' && (!x.queries_cleared_at || !x.materials_checked_at))) setTab('making');
+      });
   }, []);
 
   const lists: Record<Tab, MoRow[]> = useMemo(() => ({
-    start: rows.filter((r) => r.status === 'open' && (!r.queries_cleared_at || !r.materials_checked_at)),
-    making: rows.filter((r) => r.status === 'open' && r.queries_cleared_at && r.materials_checked_at),
+    start: rows.filter((r) => r.status === 'open' && r.source !== 'tracker' && (!r.queries_cleared_at || !r.materials_checked_at)),
+    making: rows.filter((r) => r.status === 'open' && (r.source === 'tracker' || (r.queries_cleared_at && r.materials_checked_at))),
     done: rows.filter((r) => r.status === 'done'),
     all: rows,
   }), [rows]);
   const s = q.trim().toLowerCase();
-  const shown = lists[tab].filter((r) => !s || [r.number, r.legacy_number, r.order_number, r.customer_name].some((x) => x?.toLowerCase().includes(s)));
+  const shown = lists[tab].filter((r) => !s || [r.number, r.legacy_number, r.order_number, r.customer_name, r.client_name].some((x) => x?.toLowerCase().includes(s)));
   const late = rows.filter((r) => r.status === 'open' && r.deliver_by && r.deliver_by < new Date().toISOString().slice(0, 10)).length;
   const tabs: [Tab, string][] = [['start', 'To start'], ['making', 'Being made'], ['done', 'Done'], ['all', 'All']];
 
@@ -41,7 +45,7 @@ export default function MoListPage() {
         <Stat label="To start" value={lists.start.length} note="questions or materials not checked" />
         <Stat label="Being made" value={lists.making.length} />
         <Stat label="Past deliver-by date" value={late} />
-        <Stat label="Pieces in the factory" value={rows.filter((r) => r.status === 'open').reduce((n, r) => n + Number(r.pieces), 0)} />
+        <Stat label="Pieces in the factory" value={rows.filter((r) => r.status === 'open').reduce((n, r) => n + Number(r.pieces) + Number(r.tracker_pieces || 0), 0)} />
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {tabs.map(([k, label]) => (
@@ -66,13 +70,15 @@ export default function MoListPage() {
                   <tr key={r.id} className="border-t border-ms-line">
                     <td className="px-3 py-2"><Link href={`/production/mo/${r.id}`} className="font-semibold hover:underline">{moTitle(r)}</Link>
                       <div><Badge tone={MO_TONE[r.status]}>{MO_STATUS[r.status]}</Badge></div></td>
-                    <td className="px-3 py-2">{r.order_number || r.order_legacy_number}<div className="text-xs text-ms-muted">{r.customer_name || '—'} · {r.brand_code}</div></td>
-                    <td className="px-3 py-2">{plural(r.line_count, 'item')} · {Number(r.pieces)} pcs</td>
+                    <td className="px-3 py-2">{r.order_number || r.order_legacy_number || <span className="text-ms-muted">No order yet</span>}<div className="text-xs text-ms-muted">{r.customer_name || '—'}{r.brand_code ? ` · ${r.brand_code}` : ''}{r.site_location ? ` · ${r.site_location}` : ''}</div></td>
+                    <td className="px-3 py-2">{r.line_count ? `${plural(r.line_count, 'item')} · ${Number(r.pieces)} pcs` : r.tracker_items ? plural(r.tracker_items, 'item') : '—'}
+                      {r.stage_note && <div className="text-xs text-ms-muted">{r.stage_note.split(';')[0]}</div>}</td>
                     <td className="px-3 py-2 text-xs">
-                      <div>{r.queries_cleared_at ? '✓' : '○'} Questions cleared</div>
-                      <div>{r.materials_checked_at ? '✓' : '○'} Materials checked</div>
+                      {r.source === 'tracker' ? <span className="text-ms-muted">From the factory tracker</span> : <>
+                        <div>{r.queries_cleared_at ? '✓' : '○'} Questions cleared</div>
+                        <div>{r.materials_checked_at ? '✓' : '○'} Materials checked</div></>}
                     </td>
-                    <td className="px-3 py-2">{r.cards ? `${r.cards_done} of ${r.cards} steps` : 'No job cards yet'}</td>
+                    <td className="px-3 py-2">{r.cards ? `${r.cards_done} of ${r.cards} steps` : r.tracker_items ? `${r.tracker_ready} of ${r.tracker_items} items ready` : 'No job cards yet'}</td>
                     <td className="px-3 py-2 text-xs">{r.job_work_orders + r.purchase_orders === 0 ? 'None yet' : `${r.job_work_orders} job work · ${r.purchase_orders} purchase`}</td>
                     <td className={`px-3 py-2 ${late ? 'font-semibold text-ms-bad' : ''}`}>{r.deliver_by ? when(r.deliver_by, false) : '—'}</td>
                   </tr>
