@@ -78,10 +78,13 @@ async function handle(req: NextRequest) {
   const collaborators = await db.rpc('os_collaborator_sweep');
   // Things the MD noticed that are past their time go to the GM once.
   const noticed = await db.rpc('os_noticed_sweep');
+  // Saved reports people asked to receive daily, weekly or monthly.
+  const reportSweep = await db.rpc('os_report_sweep');
   // Outside services: carrier tracking, calendar invites, mailboxes. Each stays idle until its keys are saved.
   const connections = await runConnections(db).catch((e: Error) => ({ error: e.message }));
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
+    savedReports: reportSweep.error ? { error: reportSweep.error.message } : reportSweep.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
     kickoff: kickoff.error ? { error: kickoff.error.message } : kickoff.data,
     costing: costing.error ? { error: costing.error.message } : costing.data,

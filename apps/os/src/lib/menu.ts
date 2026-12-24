@@ -175,6 +175,7 @@ export const AREAS: MenuArea[] = [
     { href: '/mis/sales', label: 'Sales report', module: 'mis.reports' },
     { href: '/mis/money', label: 'Money to collect', module: 'mis.reports' },
     { href: '/mis/operations', label: 'Factory and delivery', module: 'mis.reports' },
+    { href: '/mis/builder', label: 'Report builder', module: 'mis.reports' },
     { href: '/mis/targets', label: 'Sales targets', module: 'mis.reports', more: true },
     { href: '/mis/brief', label: 'Morning brief', module: 'mis.reports' },
     { href: '/mis/week', label: 'Weekly pack', module: 'mis.reports', more: true },
