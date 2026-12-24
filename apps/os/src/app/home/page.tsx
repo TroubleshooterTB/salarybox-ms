@@ -12,6 +12,7 @@ import useStore from '@/store';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { useMyMenu, useVisibleAreas } from '@/components/os/AppSidebar';
 import TodayStrip from '@/components/os/TodayStrip';
+import NoticedStrip from '@/components/noticed/NoticedStrip';
 
 type Q = any; // a Supabase query being built
 interface Line { label: string; href: string; table: string; filter: (q: Q, ctx: Ctx) => Q; tone?: 'bad' | 'warn'; module?: string; action?: 'view' | 'create' | 'edit' | 'approve'; wide?: boolean; sub?: boolean }
@@ -168,6 +169,7 @@ export default function MyDay() {
       </section>
 
       <TodayStrip />
+      <NoticedStrip />
 
       {menu && cards.length <= 1 && areas.length === 0 && (
         <Card><p className="text-sm text-ms-muted">You have no work areas yet. Ask the Super Admin to give you a role in Admin Studio → Users &amp; access.</p></Card>

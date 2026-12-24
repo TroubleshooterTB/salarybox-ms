@@ -15,6 +15,7 @@ export const MY_PAGES: MenuPage[] = [
   { href: '/me', label: 'My page', exact: true },
   { href: '/me/role', label: 'My role' },
   { href: '/me/team', label: 'Thanks and celebrations' },
+  { href: '/noticed', label: 'Things noticed' },
   { href: '/ideas', label: 'Ideas' },
 ];
 

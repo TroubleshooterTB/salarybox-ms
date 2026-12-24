@@ -76,6 +76,8 @@ async function handle(req: NextRequest) {
   const office = await db.rpc('os_office_sweep');
   // Collaborators (architects, designers, builders…) due for a meeting: their owner is reminded.
   const collaborators = await db.rpc('os_collaborator_sweep');
+  // Things the MD noticed that are past their time go to the GM once.
+  const noticed = await db.rpc('os_noticed_sweep');
   // Outside services: carrier tracking, calendar invites, mailboxes. Each stays idle until its keys are saved.
   const connections = await runConnections(db).catch((e: Error) => ({ error: e.message }));
   const raised = {
@@ -95,6 +97,7 @@ async function handle(req: NextRequest) {
     service: service.error ? { error: service.error.message } : service.data,
     exports: exportSweep.error ? { error: exportSweep.error.message } : exportSweep.data,
     reports: misSweep.error ? { error: misSweep.error.message } : misSweep.data,
+    noticed: noticed.error ? { error: noticed.error.message } : noticed.data,
     partners: partnerSweep.error ? { error: partnerSweep.error.message } : partnerSweep.data,
     partnerRequests: partnerRequests.error ? { error: partnerRequests.error.message } : partnerRequests.data,
     salesTools: salesTools.error ? { error: salesTools.error.message } : salesTools.data,
