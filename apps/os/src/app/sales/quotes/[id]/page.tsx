@@ -11,6 +11,7 @@ import BriefCard, { briefIssues, useBrief } from '@/components/sales/BriefCard';
 import QuoteOffersPanel from '@/components/sales/QuoteOffersPanel';
 import { ComboBar, type Combo, type Memory, PastPrice, SizeMemory, useCombos, useQuoteMemory } from '@/components/sales/QuoteSpeed';
 import { parseQuick, quickText } from '@/lib/quickAdd';
+import { CustomerPick, FitBudget, LapseRescue, QuoteSend, useOfferStatus } from '@/components/sales/QuoteSend';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -141,6 +142,7 @@ export default function QuotePage() {
 
   const brief = useBrief(id);
   const memory = useQuoteMemory(id);
+  const offer = useOfferStatus(id);
   const loadGuard = useCallback(async () => {
     const { data } = await supabase.rpc('os_quote_guard', { p_quote: id });
     if (!data) return;
@@ -349,6 +351,21 @@ export default function QuotePage() {
     return () => { clearInterval(t); window.removeEventListener('keydown', mark); window.removeEventListener('pointerdown', mark); window.removeEventListener('keydown', keys); };
   }, []);
 
+  // Approval live: while the discount waits for approval, check every 15 seconds and refresh the moment it is decided
+  const approvalPending = quote?.approval_status === 'pending';
+  useEffect(() => {
+    if (!approvalPending) return;
+    const t = setInterval(async () => {
+      const { data } = await supabase.from('sales_quote_list').select('approval_status').eq('id', id).maybeSingle();
+      const st = (data as { approval_status: string } | null)?.approval_status;
+      if (st && st !== 'pending') {
+        await load();
+        setInfo(st === 'approved' ? 'Approved just now. You can send the quote.' : 'The discount was declined. See the note in Discount approval.');
+      }
+    }, 15000);
+    return () => clearInterval(t);
+  }, [approvalPending, id, load]);
+
   const saveMaterials = async () => {
     const payload = lines.filter((l) => l.line_kind === 'product' && l.dbId).map((l) => ({
       quote_line_id: l.dbId, sets: l.sets.map((s) => ({ qty: s.qty, note: s.note, choices: s.choices })),
@@ -368,12 +385,13 @@ export default function QuotePage() {
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   const send = async () => {
-    if (issues.some((i) => i.level === 'stop')) { setError('Fix the items in the quote check first.'); goTo(null); return; }
+    if (issues.some((i) => i.level === 'stop')) { setError('Fix the items in the quote check first.'); goTo(null); return false; }
     const open = issues.filter((i) => i.level === 'check' && !ack.has(issueKey(i)));
-    if (open.length) { setError(`Tick the ${open.length === 1 ? 'check' : `${open.length} checks`} in the quote check once you have checked ${open.length === 1 ? 'it' : 'them'}.`); goTo(null); return; }
-    if (dirty) { const s = await save(true); if (!s) return; if (s === 'needed') { setError('The discount needs approval before the quote is sent.'); return; } }
-    if (!(await rpc('os_quote_checks_ack', { p_quote: id, p_items: [...ack] }))) return;
-    if (await rpc('os_quote_mark_sent', { p_quote: id }, 'Marked as sent. The lead moved to "Quote sent" and a follow-up is set for 3 days.')) await load();
+    if (open.length) { setError(`Tick the ${open.length === 1 ? 'check' : `${open.length} checks`} in the quote check once you have checked ${open.length === 1 ? 'it' : 'them'}.`); goTo(null); return false; }
+    if (dirty) { const s = await save(true); if (!s) return false; if (s === 'needed') { setError('The discount needs approval before the quote is sent.'); return false; } }
+    if (!(await rpc('os_quote_checks_ack', { p_quote: id, p_items: [...ack] }))) return false;
+    if (await rpc('os_quote_mark_sent', { p_quote: id }, 'Marked as sent. The lead moved to "Quote sent" and a follow-up is set for 3 days.')) { await load(); return true; }
+    return false;
   };
 
   if (notFound) return <Notice>This quote doesn&apos;t exist or you can&apos;t see it.</Notice>;
@@ -434,7 +452,7 @@ export default function QuotePage() {
           : quote.approval_status === 'rejected' ? 'Approval was declined. Change the discount or ask again with a reason.'
           : quote.approval_status === 'needed' ? 'The discount is above your limit. Ask for approval in the Discount approval box.'
           : stopCount ? `Fix ${stopCount === 1 ? 'the 1 item' : `the ${stopCount} items`} in the quote check`
-          : 'Print or share the PDF with the customer, then press Mark as sent';
+          : 'Press Send to the customer (under the items): it marks the quote sent and opens WhatsApp with the quotation link';
         return (
           <div className="mb-5 rounded-ms border border-ms-line/70 bg-ms-surface px-5 pb-4 pt-5 shadow-ms">
             <Steps steps={['Items added', 'Discount approved', 'Ready to send', 'Sent to customer', 'Order booked']} current={at} />
@@ -450,6 +468,12 @@ export default function QuotePage() {
         <div className="space-y-4">
           <Card title={`Items (${productLines.length})`}>
             {lines.length === 0 && <p className="mb-3 text-sm text-ms-muted">No items yet. Type in the box below, e.g. <b>oki 2 950x750</b> and press Enter, or add a custom item.</p>}
+            <LapseRescue quoteId={quote.id} number={quote.number} validUntil={quote.valid_until} state={quote.state} status={offer.status} leadId={quote.lead_id}
+              onDone={() => { load(); offer.reload(); setInfo('Extended by 15 days.'); }} />
+            {isSelection && editable && (
+              <CustomerPick status={offer.status} lineName={(lid) => { const l = lines.find((x) => x.dbId === lid); return l ? (l.product?.name || l.description.split('\n')[0]) : null; }}
+                onUse={(ids) => { setPickPrimary(new Set(lines.filter((l) => l.dbId && ids.includes(l.dbId)).map((l) => l.key))); }} />
+            )}
             {memory && memory.customer_quotes > 0 && (
               <p className="mb-3 rounded-[10px] bg-ms-surface-2 px-3 py-2 text-xs text-ms-muted">Repeat customer: {memory.customer_quotes} earlier quote{memory.customer_quotes === 1 ? '' : 's'}
                 {memory.customer_orders ? `, ${memory.customer_orders} ordered` : ''}. Their earlier price shows under each item they had before.</p>
@@ -488,7 +512,10 @@ export default function QuotePage() {
           )}
           {quote.legacy_number && <OdooNotes quoteId={quote.id} />}
           {quote.state !== 'cancelled' && quote.state !== 'confirmed' && <AskHelp quoteId={quote.id} compact />}
-          {quote.lead_id && quote.state !== 'cancelled' && <QuoteWhatsApp leadId={quote.lead_id} number={quote.number || quote.legacy_number} />}
+          {(quote.state === 'draft' || quote.state === 'sent') && quote.number ? (
+            <QuoteSend quoteId={quote.id} leadId={quote.lead_id} number={quote.number} state={quote.state} status={offer.status}
+              onSend={send} onReload={offer.reload} />
+          ) : quote.lead_id && quote.state !== 'cancelled' && <QuoteWhatsApp leadId={quote.lead_id} number={quote.number || quote.legacy_number} />}
         </div>
 
         <div className="space-y-4">
@@ -496,6 +523,12 @@ export default function QuotePage() {
           {quote.state === 'draft' && quote.number && (
             <CheckPanel issues={issues} ack={ack} dirty={dirty} hasItems={productLines.length > 0} onGo={goTo}
               onAck={(k, on) => setAck((a) => { const x = new Set(a); if (on) x.add(k); else x.delete(k); return x; })} />
+          )}
+          {editable && productLines.length > 0 && (
+            <FitBudget totalMrp={productLines.reduce((a, l) => a + (num(l.qty) || 0) * (num(l.unit_mrp) || 0), 0)}
+              total={productLines.reduce((a, l) => a + lineAmount(l), 0)} limit={limit}
+              lines={productLines.map((l) => ({ key: l.key, name: l.product?.name || l.description.split('\n')[0] || 'Custom item', amount: (num(l.qty) || 0) * (num(l.unit_mrp) || 0) }))}
+              onApply={(pct) => { setLines((ls) => ls.map((l) => (l.line_kind === 'product' ? { ...l, discount_pct: String(pct) } : l))); setDirty(true); }} />
           )}
           <Card title="Summary">
             <dl className="space-y-1.5 text-sm">

@@ -1,9 +1,10 @@
 // Links our staff send to customers, opened with no login (/s/<token>): a designed catalogue, one product, a visiting
-// card, the approval page for an order's materials and drawings, or a quote's final sizes to approve.
+// card, the approval page for an order's materials and drawings, a quote's final sizes to approve, or the quotation itself.
 //
 //   GET  /api/share/<token>                                       what the link shows (pictures as short-lived links)
 //   POST /api/share/<token>  { action: 'seen', page?, seconds? }  records a view (the salesperson is told)
 //                            { action: 'answer', what: 'materials' | 'drawing' | 'quote', id?, approve, name, note? }
+//                            { action: 'pick', lines: [line ids], name, note? }   the customer's choice on a Selection quote
 //
 // The token is checked in the database against its stored hash. Server settings: SUPABASE_SERVICE_ROLE_KEY.
 import { NextRequest, NextResponse } from 'next/server';
@@ -68,7 +69,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
     const drawings = (d.drawings as { file_path: string | null }[]) || [];
     const dr = await sign('os-files', drawings.map((x) => x.file_path || ''));
     d.drawings = drawings.map((x) => ({ ...x, url: x.file_path ? dr[x.file_path] || null : null }));
-  } else if (v.kind === 'quote') {
+  } else if (v.kind === 'quote' || v.kind === 'offer') {
     type It = { image_path: string | null; own_image_path: string | null; sets: { choices: { image_path: string | null }[] }[] };
     const items = (d.items as It[]) || [];
     const cat = await sign('os-catalogue', [...items.map((i) => i.image_path || ''), ...items.flatMap((i) => i.sets.flatMap((s) => s.choices.map((c) => c.image_path || '')))]);
@@ -99,6 +100,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       p_seconds: Number.isFinite(seconds) ? Math.round(seconds) : 0,
     });
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
+  }
+
+  if (action === 'pick') {
+    if (tooMany(token, 10)) return NextResponse.json({ error: 'Please wait a minute and try again.' }, { status: 429, headers: NO_STORE });
+    const lines = Array.isArray(body.lines) ? (body.lines as unknown[]).map((x) => str(x, 40)).filter((x) => UUID.test(x)).slice(0, 200) : [];
+    const { data, error } = await db.rpc('os_offer_pick', { p_token: token, p: { lines, name: str(body.name, 100), note: str(body.note, 1000) || null } });
+    if (error) return NextResponse.json({ error: dbError(error) }, { status: 400, headers: NO_STORE });
+    return NextResponse.json({ result: data }, { headers: NO_STORE });
   }
 
   if (action === 'answer') {

@@ -24,15 +24,15 @@ export function useWaTemplates() {
   return t;
 }
 
-export default function WhatsAppSend({ phone, name, leadId, collaboratorId, quote, link, prefer, onSent }: {
+export default function WhatsAppSend({ phone, name, leadId, collaboratorId, quote, link, prefer, onSent, startOpen, text: preset }: {
   phone: string | null | undefined; name: string | null | undefined; leadId?: string; collaboratorId?: string;
-  quote?: string | null; link?: string | null; prefer?: string; onSent?: () => void;
+  quote?: string | null; link?: string | null; prefer?: string; onSent?: () => void; startOpen?: boolean; text?: string;
 }) {
   const templates = useWaTemplates();
   const { userProfile } = useStore();
   const me = (userProfile?.full_name as string | undefined)?.split(' ')[0] || '';
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
+  const [open, setOpen] = useState(!!startOpen);
+  const [text, setText] = useState(preset || '');
   const first = (name || '').replace(/^(Mr\.|Mrs\.|Ms\.|Dr\.|Ar\.|ID)\s+/i, '').split(' ')[0];
   const fill = (t: WaTemplate) => setText(fillTemplate(t.text, { name: first, me, quote: quote || '', link: link || '' }));
   useEffect(() => {

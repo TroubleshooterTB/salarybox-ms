@@ -1,6 +1,7 @@
 'use client';
 
-// Swatch picker for one material slot (fabric, wicker/rope, powder coat, …). Shows active finishes only.
+// Swatch picker for one material slot (fabric, wicker/rope, powder coat, …). Shows active finishes only, with live
+// stock where the shade is kept in the store (free stock, or the date the next purchase order is due).
 
 import { useEffect, useState } from 'react';
 import { Button, Input } from '@ms/ui/components';
@@ -15,6 +16,19 @@ export default function FinishPicker({ family, title, onPick, onClose }:
   const [rows, setRows] = useState<FinishLite[]>([]);
   const [loading, setLoading] = useState(true);
   const urls = useSignedUrls('os-catalogue', rows.map((r) => r.image_path));
+  const [stock, setStock] = useState<Record<string, { tracked: boolean; free: number | null; unit: string | null; next_due: string | null; discontinued: boolean }>>({});
+  useEffect(() => {
+    if (!rows.length) return;
+    supabase.rpc('os_finish_stock', { p_ids: rows.map((r) => r.id) }).then(({ data }) => setStock((data as typeof stock) || {}));
+  }, [rows]);
+  const badge = (id: string) => {
+    const x = stock[id];
+    if (!x) return null;
+    if (x.discontinued) return <span className="text-[10px] font-semibold text-ms-bad">Being stopped</span>;
+    if (!x.tracked) return null;
+    if (x.free && x.free > 0) return <span className="text-[10px] font-semibold text-ms-ok">In stock {x.free}{x.unit ? ` ${x.unit}` : ''}</span>;
+    return <span className="text-[10px] font-semibold text-ms-warn">{x.next_due ? `Out · due ${new Date(x.next_due).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'Out of stock'}</span>;
+  };
 
   useEffect(() => {
     const t = setTimeout(async () => {
@@ -55,6 +69,7 @@ export default function FinishPicker({ family, title, onPick, onClose }:
               </div>
               <div className="mt-1 truncate text-xs font-semibold">{f.name}</div>
               <div className="truncate text-[10px] text-ms-muted">{[f.code, f.maker].filter(Boolean).join(' · ')}</div>
+              {badge(f.id)}
             </button>
           ))}
         </div>

@@ -28,7 +28,20 @@ type View =
   | { kind: 'product'; by: By | null; data: { name: string; code: string | null; mrp: number; brand: string | null; url: string | null; dims: Record<string, unknown> | null } }
   | { kind: 'card'; by: By | null; data: { company: string; website: string | null; address: string | null } }
   | { kind: 'approval'; by: By | null; data: Approval }
-  | { kind: 'quote'; by: By | null; data: QuoteSpec };
+  | { kind: 'quote'; by: By | null; data: QuoteSpec }
+  | { kind: 'offer'; by: By | null; data: Offer | null };
+interface OfferItem extends SpecItem {
+  id: string; kind: 'product' | 'section' | 'note'; group: string | null; mrp: number | null; discount_pct: number | null; unit_net: number | null; amount: number | null;
+}
+interface Offer {
+  quote: { number: string | null; type: string; state: string; customer: string | null; brand: string | null; date: string | null; valid_until: string | null; expired: boolean;
+    show_total: boolean; show_gst: boolean; show_unit_discounted: boolean; show_discount_total: boolean; total_mrp: number | null; amount_total: number | null;
+    discount_amount: number | null; advance_pct: number | null; payment: string | null; notes: string | null; spec_needed: boolean; spec_ok: boolean;
+    picked: { lines: string[]; name: string; at: string } | null };
+  terms: string[] | null;
+  items: OfferItem[];
+}
+const day = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 const rs = (n: number) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
 const wa = (p: string | null | undefined, text?: string) => {
@@ -65,6 +78,7 @@ export default function SharePage() {
       {v.kind === 'card' && <VisitingCard by={v.by} v={v.data} />}
       {v.kind === 'approval' && <ApprovalPage token={token} v={v.data} onDone={load} />}
       {v.kind === 'quote' && <QuoteSpecPage token={token} v={v.data} onDone={load} />}
+      {v.kind === 'offer' && (v.data ? <OfferPage token={token} v={v.data} onDone={load} /> : <Notice tone="warn">This quotation is no longer open. Please ask us for a new one.</Notice>)}
       {v.by && v.kind !== 'card' && (
         <Card className="mt-6">
           <div className="flex items-center justify-between gap-3">
@@ -313,5 +327,154 @@ function QuoteSpecPage({ token, v, onDone }: { token: string; v: QuoteSpec; onDo
         </Card>
       )}
     </>
+  );
+}
+
+/** The quotation itself, as the customer opens it from WhatsApp: pictures, sizes, finishes and prices (as printed). */
+function OfferPage({ token, v, onDone }: { token: string; v: Offer; onDone: () => void }) {
+  const q = v.quote;
+  const selection = q.type === 'selection';
+  const [picks, setPicks] = useState<Set<string>>(new Set(q.picked?.lines || []));
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [terms, setTerms] = useState(false);
+  const products = v.items.filter((i) => i.kind === 'product');
+  const sendPick = async () => {
+    setBusy(true); setMsg(null);
+    const r = await post(token, { action: 'pick', lines: [...picks], name, note });
+    setBusy(false);
+    if (r.error) return setMsg({ tone: 'bad', text: r.error });
+    setMsg({ tone: 'ok', text: 'Thank you. We have your choice and will send the final quotation.' }); onDone();
+  };
+  const pickedTotal = products.filter((i) => picks.has(i.id)).reduce((a, i) => a + Number(i.amount || 0), 0);
+  return (
+    <>
+      <header className="mb-4">
+        <p className="text-xs uppercase tracking-wide text-ms-muted">{q.brand}</p>
+        <h1 className="text-xl font-bold">Your quotation {q.number}</h1>
+        <p className="text-sm text-ms-muted">{q.customer ? `${q.customer} · ` : ''}{day(q.date)}{q.valid_until ? ` · valid till ${day(q.valid_until)}` : ''}</p>
+        {q.expired && <div className="mt-2"><Notice tone="warn">This quotation has lapsed. Please message us and we will renew it for you.</Notice></div>}
+        {selection && <p className="mt-2 rounded-[10px] bg-ms-accent-soft p-2 text-sm">These are options. Tick the ones you like, then press <b>Send my choice</b> at the bottom.</p>}
+      </header>
+      {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+      <div className="space-y-3">
+        {v.items.map((it, i) => {
+          if (it.kind === 'section') return <h2 key={i} className="pt-2 text-sm font-bold uppercase tracking-wide">{it.description}</h2>;
+          if (it.kind === 'note') return <p key={i} className="text-sm italic text-ms-muted">{it.description}</p>;
+          const size = sizeText(it.dims); const top = topText(it.dims, it.top_material); const spec = stripSizes(it.spec);
+          const on = picks.has(it.id);
+          return (
+            <Card key={i} className={selection && on ? 'ring-2 ring-ms-accent' : ''}>
+              <div className="flex gap-3">
+                {selection && <input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={on} aria-label="I like this"
+                  onChange={() => setPicks((s0) => { const n = new Set(s0); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })} />}
+                {it.url ? <img src={it.url} alt="" className="h-24 w-24 shrink-0 rounded-ms bg-ms-surface-2 object-contain" /> : <div className="h-24 w-24 shrink-0 rounded-ms bg-ms-surface-2" />}
+                <div className="min-w-0 flex-1">
+                  {it.group && selection && <p className="text-[11px] font-semibold uppercase text-ms-accent">{it.group}</p>}
+                  <p className="font-semibold">{it.name} <span className="font-normal text-ms-muted">× {Number(it.qty)}</span></p>
+                  {spec && <p className="mt-0.5 whitespace-pre-line text-xs text-ms-muted">{spec}</p>}
+                  {size && <p className="mt-1.5 rounded-[8px] bg-ms-surface-2 px-2 py-1 text-sm font-semibold">Size: {size}</p>}
+                  {top && <p className="mt-1 text-sm">{top}</p>}
+                  {it.note && <p className="mt-1 text-sm">Made for you: {it.note}</p>}
+                  <div className="mt-2 flex flex-wrap items-baseline gap-x-3 text-sm">
+                    {it.mrp != null && <span className={it.unit_net != null && Number(it.discount_pct) > 0 ? 'text-ms-muted line-through' : ''}>{rs(Number(it.mrp))} each</span>}
+                    {it.unit_net != null && Number(it.discount_pct) > 0 && <span className="font-semibold">{rs(it.unit_net)} each</span>}
+                    {it.discount_pct != null && Number(it.discount_pct) > 0 && <span className="text-ms-ok">{Number(it.discount_pct)}% off</span>}
+                    {it.amount != null && <span className="ml-auto font-bold">{rs(Number(it.amount))}</span>}
+                  </div>
+                </div>
+              </div>
+              {it.sets.map((st, k) => st.choices.length > 0 && (
+                <div key={k} className="mt-2">
+                  {it.sets.length > 1 && <p className="text-xs text-ms-muted">Finish choice {k + 1}: {Number(st.qty)} piece{Number(st.qty) === 1 ? '' : 's'}</p>}
+                  <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {st.choices.map((c, j) => (
+                      <div key={j} className="flex items-center gap-2 rounded-ms border border-ms-line p-2">
+                        {c.url ? <img src={c.url} alt="" className="h-9 w-9 rounded-full object-cover" /> : <span className="h-9 w-9 rounded-full bg-ms-surface-2" />}
+                        <div className="text-xs"><p className="text-ms-muted">{c.slot}</p><p className="font-medium">{c.name || '—'}{c.code ? ` (${c.code})` : ''}</p></div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </Card>
+          );
+        })}
+      </div>
+      {!selection && (q.amount_total != null || q.discount_amount != null) && (
+        <Card className="mt-4">
+          <dl className="space-y-1 text-sm">
+            {q.discount_amount != null && <div className="flex justify-between"><dt className="text-ms-muted">You save</dt><dd className="text-ms-ok">{rs(Number(q.discount_amount))}</dd></div>}
+            {q.amount_total != null && <div className="flex justify-between text-base font-bold"><dt>Total{q.show_gst ? '' : ' (incl. GST)'}</dt><dd>{rs(Number(q.amount_total))}</dd></div>}
+          </dl>
+        </Card>
+      )}
+      {(q.payment || q.notes) && (
+        <Card className="mt-4">
+          {q.payment && <p className="text-sm">{q.payment}</p>}
+          {q.notes && <p className="mt-1 whitespace-pre-line text-sm text-ms-muted">{q.notes}</p>}
+        </Card>
+      )}
+      {Array.isArray(v.terms) && v.terms.length > 0 && (
+        <div className="mt-3 text-sm">
+          <button className="font-semibold text-ms-accent" onClick={() => setTerms(!terms)}>{terms ? 'Hide terms' : 'Terms and conditions'}</button>
+          {terms && <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-ms-muted">{v.terms.map((t, i) => <li key={i}>{t}</li>)}</ol>}
+        </div>
+      )}
+      {selection && !q.expired && (
+        <Card className="mt-4">
+          <p className="mb-2 text-sm font-semibold">{picks.size ? `You ticked ${picks.size} item${picks.size === 1 ? '' : 's'}${pickedTotal ? ` · ${rs(pickedTotal)}` : ''}` : 'Tick the items you like above'}</p>
+          {q.picked && <p className="mb-2 text-xs text-ms-muted">You sent a choice on {day(q.picked.at)}. You can change it and send again.</p>}
+          <label className="mb-2 block text-sm">Your name
+            <input className="mt-1 w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="mb-2 block text-sm">Anything to add (optional)
+            <textarea className="mt-1 w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <Button disabled={busy || !picks.size || !name.trim()} onClick={sendPick}>Send my choice</Button>
+        </Card>
+      )}
+      {!selection && q.spec_needed && !q.spec_ok && !q.expired && <SpecApprove token={token} onDone={onDone} />}
+      {!selection && q.spec_needed && q.spec_ok && <div className="mt-4"><Notice tone="ok">You approved the sizes and details. Thank you.</Notice></div>}
+      <div className="mt-4 print:hidden"><Button variant="ghost" onClick={() => window.print()}>Save as PDF</Button></div>
+    </>
+  );
+}
+
+function SpecApprove({ token, onDone }: { token: string; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const answer = async (approve: boolean) => {
+    setBusy(true); setMsg(null);
+    const r = await post(token, { action: 'answer', what: 'quote', approve, name, note });
+    setBusy(false);
+    if (r.error) return setMsg({ tone: 'bad', text: r.error });
+    setMsg({ tone: 'ok', text: approve ? 'Thank you. Your approval is recorded. We will make exactly this.' : 'Thank you. We will make the changes and send it again.' });
+    onDone();
+  };
+  return (
+    <Card className="mt-4">
+      <p className="mb-1 font-semibold">Please check the sizes and details above</p>
+      <p className="mb-2 text-sm text-ms-muted">Some items are made in your sizes or with your changes. Approve them so we make exactly this.</p>
+      {msg && <div className="mb-2"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+      <label className="mb-2 block text-sm">Your name (as a signature)
+        <input className="mt-1 w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2" value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      {ask && (
+        <label className="mb-2 block text-sm">What should we change?
+          <textarea className="mt-1 w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {!ask && <Button disabled={busy || !name.trim()} onClick={() => answer(true)}>I approve these sizes and details</Button>}
+        {ask ? <Button disabled={busy || !name.trim() || !note.trim()} onClick={() => answer(false)}>Send my changes</Button>
+          : <Button variant="ghost" disabled={busy} onClick={() => setAsk(true)}>Something is not right</Button>}
+      </div>
+    </Card>
   );
 }
