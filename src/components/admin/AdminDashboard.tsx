@@ -25,6 +25,7 @@ import AdminHolidays from './AdminHolidays';
 import AdminFieldVisits from './AdminFieldVisits';
 import ExpenseApprovals from './ExpenseApprovals';
 import NotificationBell from '../common/NotificationBell';
+import OpenOsButton from '../common/OpenOsButton';
 import { useLanguage } from '../../lib/i18n';
 import useStore from '../../store';
 
@@ -309,6 +310,7 @@ export default function AdminDashboard() {
         </nav>
 
         <div className="p-6 border-t border-slate-50 space-y-2">
+          <OpenOsButton compact />
           <button onClick={() => router.push('/dashboard')} className="w-full py-3 text-slate-400 hover:text-slate-700 font-bold text-xs transition text-center">
             Return to App
           </button>

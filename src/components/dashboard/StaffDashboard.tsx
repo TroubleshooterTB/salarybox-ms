@@ -26,6 +26,7 @@ import FollowUpReminder from './FollowUpReminder';
 import VisitingCardScanner from './VisitingCardScanner';
 import { ScanLine } from 'lucide-react';
 import LiveTracker from '../common/LiveTracker';
+import OpenOsButton from '../common/OpenOsButton';
 
 const baseMenuItems = [
   { id: 'profile', label: 'Profile', icon: User, color: 'bg-blue-500' },
@@ -268,6 +269,8 @@ export default function StaffDashboard() {
             <span>Syncing Offline Punches...</span>
           </motion.div>
         )}
+
+        <OpenOsButton />
 
         {/* Daily Punches UI */}
         <div className="bg-slate-900 border border-slate-800 p-5 rounded-3xl shadow-xl mt-2 mb-6 relative overflow-hidden">
