@@ -22,6 +22,7 @@ import { ContactExtrasCard, LeadSiteCard } from '@/components/sales/ContactExtra
 import { COLLAB_LABEL } from '@/lib/collab';
 import VoiceButton from '@/components/os/VoiceButton';
 import CopyQuote from '@/components/sales/CopyQuote';
+import ForgetCustomer from '@/components/privacy/ForgetCustomer';
 import {
   type LeadRow, type QuoteRow, QUOTE_STATE, QUOTE_TYPE, TEMP_TONE, ago, inDays, isOverdue, money, rpcError,
   telHref, toLocalInput, useSalesSettings, when,
@@ -448,6 +449,7 @@ export default function LeadPage() {
                 if (await run(() => supabase.rpc('os_lead_delete', { p_lead: lead.id, p_restore: false }))) router.push('/sales/pipeline');
               }}>Delete this enquiry</button>
           )}
+          {lead.contact_id && <ForgetCustomer contactId={lead.contact_id} />}
             </div>
           </details>
         </div>

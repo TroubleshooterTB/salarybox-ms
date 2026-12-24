@@ -195,6 +195,7 @@ export const AREAS: MenuArea[] = [
     { href: '/studio/health', label: 'System health', module: 'studio.settings' },
     { href: '/studio/help', label: 'Help videos', module: 'studio.settings', more: true },
     { href: '/studio/audit', label: 'Audit trail', module: 'studio.audit', more: true },
+    { href: '/studio/privacy', label: 'Forget a customer', module: 'studio.users', more: true },
     { href: '/studio/imports', label: 'Data imports', module: 'studio.settings', more: true },
     { href: '/studio/odoo-archive', label: 'Odoo archive', module: 'studio.settings', more: true },
   ] },

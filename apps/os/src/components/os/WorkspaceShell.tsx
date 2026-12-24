@@ -10,6 +10,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import useStore from '@/store';
 import { useOsAccess, type Action, type OsAccess } from '@/lib/os';
 import HelpBar, { TrainingBanner, useDeviceCheck } from '@/components/os/HelpBar';
+import GuidedTour from '@/components/os/GuidedTour';
 import ToastHost from '@/components/os/Toast';
 import AppSidebar from '@/components/os/AppSidebar';
 
@@ -68,13 +69,14 @@ export default function WorkspaceShell({ title, feature, nav, children }:
       <div className="ms-os min-h-screen bg-ms-bg font-ms text-ms-ink" data-theme={theme}>
         <TrainingBanner />
         <div className="flex min-h-screen">
-          <aside className={`${menuOpen ? 'fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col border-r border-ms-line bg-ms-side text-ms-side-ink md:sticky md:top-0 md:flex md:h-screen md:w-[264px] md:shrink-0 print:hidden`}>
+          <aside data-tour="menu" className={`${menuOpen ? 'fixed inset-0 z-40 flex' : 'hidden'} w-full flex-col border-r border-ms-line bg-ms-side text-ms-side-ink md:sticky md:top-0 md:flex md:h-screen md:w-[264px] md:shrink-0 print:hidden`}>
             <AppSidebar access={access} theme={theme} toggleTheme={toggleTheme} onClose={() => setMenuOpen(false)} />
           </aside>
           <div className="min-w-0 flex-1">
             <NavBar title={title} onMenu={() => setMenuOpen(true)} />
             <main className="mx-auto max-w-7xl px-4 pb-20 pt-5 md:px-8 md:pb-20 md:pt-6 print:max-w-none print:p-0">{body}</main>
             {session && access.available && device === 'ok' && <HelpBar />}
+            {session && access.available && device === 'ok' && <GuidedTour can={access.can} />}
             <ToastHost />
           </div>
         </div>

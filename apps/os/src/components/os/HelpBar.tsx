@@ -9,6 +9,8 @@ import { supabase } from '@/lib/supabase';
 import { rpcError } from '@/lib/sales';
 import { compressImage } from '@/lib/files';
 import { WHATS_NEW } from '@/lib/whatsNew';
+import { tourFor } from '@/lib/tours';
+import { TOUR_EVENT } from '@/components/os/GuidedTour';
 
 const TRAINING = process.env.NEXT_PUBLIC_TRAINING_MODE === '1';
 const TRAINING_URL = process.env.NEXT_PUBLIC_TRAINING_URL || '';
@@ -95,7 +97,7 @@ export default function HelpBar() {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2 print:hidden">
+    <div data-tour="help" className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2 print:hidden">
       {open && (
         <div className="w-[min(92vw,380px)] rounded-ms border border-ms-line bg-ms-surface p-4 shadow-xl">
           <div className="mb-2 flex items-center justify-between">
@@ -131,6 +133,10 @@ export default function HelpBar() {
                 <a href={videos[video].url} target="_blank" rel="noreferrer" className="mb-3 flex items-center gap-2 rounded-ms bg-ms-accent-soft px-3 py-2 text-sm font-semibold text-ms-accent">
                   ▶ {videos[video].title || 'Watch how this screen works (1 minute)'}
                 </a>
+              )}
+              {tourFor(pathname) && (
+                <button className="mb-3 flex w-full items-center gap-2 rounded-ms border border-ms-line px-3 py-2 text-left text-sm font-semibold hover:bg-ms-surface-2"
+                  onClick={() => { setOpen(null); window.dispatchEvent(new Event(TOUR_EVENT)); }}>🧭 Show me around this screen</button>
               )}
               <p className="mb-2 text-xs text-ms-muted">Ask in plain words, like "Which of my quotes expire this week?" or "How do I ask for a salary certificate?". Answers use only what you are allowed to see.</p>
               <div className="flex gap-2">

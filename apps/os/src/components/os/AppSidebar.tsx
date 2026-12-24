@@ -99,12 +99,12 @@ export default function AppSidebar({ access, theme, toggleTheme, onClose }:
       <div className="space-y-2 px-4 pb-3">
         <form className="relative" onSubmit={(e) => { e.preventDefault(); if (q.trim()) { router.push(`/search?q=${encodeURIComponent(q.trim())}`); onClose(); } }}>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ms-side-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search anything…"
+          <input value={q} onChange={(e) => setQ(e.target.value)} data-tour="search" placeholder="Search anything…"
             className="w-full rounded-full border border-ms-line bg-ms-surface-2 py-2 pl-9 pr-3 text-[13px] text-ms-side-ink placeholder:text-ms-side-muted focus:border-ms-accent focus:outline-none focus:ring-4 focus:ring-ms-accent-soft" />
         </form>
         {news.length > 0 && (
           <div className="relative" ref={newRef}>
-            <button onClick={() => setNewOpen((v) => !v)}
+            <button data-tour="create" onClick={() => setNewOpen((v) => !v)}
               className="flex w-full items-center justify-center gap-1.5 rounded-full bg-ms-accent px-3 py-2 text-[13px] font-bold text-white shadow-ms transition hover:brightness-95">
               <Plus className="h-4 w-4" strokeWidth={2.5} /> Create new</button>
             {newOpen && (

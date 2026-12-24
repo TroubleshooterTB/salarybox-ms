@@ -44,7 +44,7 @@ export default function NavBar({ title, onMenu }: { title: string; onMenu: () =>
   return (
     <div className="sticky top-0 z-30 border-b border-ms-line bg-ms-bg/90 backdrop-blur print:hidden">
       <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2 md:px-8">
-        <button onClick={onMenu} className={`${btn} md:hidden`} aria-label="Menu"><Menu className="h-4 w-4" /></button>
+        <button data-tour="menu-button" onClick={onMenu} className={`${btn} md:hidden`} aria-label="Menu"><Menu className="h-4 w-4" /></button>
         {!atHome && <button onClick={back} className={btn} aria-label="Go back"><ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">Back</span></button>}
         {!atHome && <Link href="/home" className={btn} aria-label="My day"><Home className="h-4 w-4" /><span className="hidden sm:inline">My day</span></Link>}
         <nav aria-label="You are here" className="ml-1 flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-sm text-ms-muted">
