@@ -105,6 +105,7 @@ export const AREAS: MenuArea[] = [
   { key: 'dispatch', label: 'Dispatch & installation', feature: 'module_dispatch', home: '/dispatch', module: 'dispatch', pages: [
     { href: '/dispatch', label: 'To pack and ship', module: 'dispatch', exact: true },
     { href: '/dispatch/on-the-way', label: 'On the way', module: 'dispatch' },
+    { href: '/dispatch/containers', label: 'Export containers', module: 'dispatch', more: true },
     { href: '/dispatch/install', label: 'Installations', module: 'installation' },
     { href: '/dispatch/teams', label: 'Installation teams', module: 'installation', more: true },
     { href: '/dispatch/reports', label: 'Problems and ratings', module: 'installation' },
@@ -123,6 +124,7 @@ export const AREAS: MenuArea[] = [
     { href: '/accounts/credit-notes', label: 'Credit and debit notes', module: 'accounts', more: true },
     { href: '/accounts/cash', label: 'Cash closing', module: 'accounts' },
     { href: '/accounts/exports', label: 'Exports', module: 'accounts', more: true },
+    { href: '/accounts/exports/ebrc', label: 'Export money and e-BRC', module: 'accounts', more: true },
     { href: '/accounts/tally', label: 'Send to Tally', module: 'accounts', more: true },
     { href: '/accounts/ca-pack', label: 'Pack for the CA', module: 'accounts', more: true },
     { href: '/accounts/emails', label: 'Emails', module: 'accounts', more: true },
