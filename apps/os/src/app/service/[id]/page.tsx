@@ -153,6 +153,7 @@ export default function TicketPage() {
             </Card>
           )}
           <Charge d={d} busy={busy} act={act} />
+          <ServiceInvoiceCard d={d} />
           <Visit d={d} busy={busy} act={act} />
           <Attachments entityType="service_ticket" entityId={t.id} canAdd={!closed} canRemove={d.can.work} title="Photos and videos" emptyText="No photos yet. Ask the customer to add them on their order link, or add them here." />
           <Finish d={d} busy={busy} act={act} />
@@ -319,6 +320,50 @@ function Charge({ d, busy, act }: { d: TicketDetail; busy: boolean; act: Act }) 
           </div>
         )}
       </div>
+    </Card>
+  );
+}
+
+// The GST invoice for an accepted or paid repair charge (Accounts issues it; same INV series as product invoices).
+function ServiceInvoiceCard({ d }: { d: TicketDetail }) {
+  const t = d.ticket;
+  const [inv, setInv] = useState<{ number: string; total: number; status: string; invoice_date: string; id: string } | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState('');
+  const [msg, setMsg] = useState('');
+  const load = () => supabase.from('service_invoice_list').select('id, number, total, status, invoice_date').eq('ticket_id', t.id)
+    .order('issued_at', { ascending: false }).limit(1).maybeSingle().then(({ data }) => setInv((data as typeof inv) || null));
+  useEffect(() => { load(); }, [t.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!['accepted', 'paid'].includes(t.charge_status) || inv === undefined) return null;
+  const live = inv && inv.status === 'issued' ? inv : null;
+  const run = async (fn: () => PromiseLike<{ error: { message: string } | null }>) => {
+    setBusy(true); setMsg('');
+    const { error } = await fn();
+    setBusy(false);
+    if (error) setMsg(rpcError(error)); else { setWhy(''); load(); }
+  };
+  if (!live && !d.can.pay) return null;
+  return (
+    <Card title="GST invoice">
+      {live ? (
+        <div className="space-y-2 text-sm">
+          <p><b>{live.number}</b> · {money(live.total)} · {shortDate(live.invoice_date)}</p>
+          <Link href={`/service/${t.id}/invoice`} className="inline-block font-semibold text-ms-accent underline">Print or save as PDF</Link>
+          {d.can.pay && (
+            <div className="flex gap-2 border-t border-ms-line pt-2">
+              <Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason to cancel" />
+              <Button size="sm" variant="ghost" disabled={busy || !why.trim()} onClick={() => run(() => supabase.rpc('os_service_invoice_cancel', { p_id: live.id, p_reason: why }))}>Cancel</Button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-2 text-sm">
+          <p className="text-ms-muted">The customer {t.charge_status === 'paid' ? 'has paid' : 'has accepted'} the repair charge. Issue the GST invoice; it takes the next INV number and goes to Tally with the other sales.</p>
+          {inv?.status === 'cancelled' && <p className="text-xs text-ms-muted">Earlier invoice {inv.number} was cancelled.</p>}
+          <Button size="sm" disabled={busy} onClick={() => run(() => supabase.rpc('os_service_invoice_issue', { p_ticket: t.id }))}>Issue GST invoice</Button>
+        </div>
+      )}
+      {msg && <div className="mt-2"><Notice tone="bad">{msg}</Notice></div>}
     </Card>
   );
 }

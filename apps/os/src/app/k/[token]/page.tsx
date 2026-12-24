@@ -33,6 +33,7 @@ const T = {
     pKind: { machine: 'Machine down', defect: 'Defect found', drawing: 'Drawing not clear', material: 'Material problem', other: 'Other' },
     note: 'Write a few words (optional)', photo: 'Add a photo', reported: 'The supervisor has been told', logout: 'Log out',
     wrong: 'Badge not recognised', noCamera: 'Camera not available. Type the code.', notSet: 'This tablet is not set up. Ask the supervisor.',
+    queued: 'Saved on the tablet. It will be sent when the network is back.', toSend: 'waiting to send', noNet: 'No network. Try again when the network is back.',
     forCard: 'For job', noCard: 'No job card',
     untrained: 'Not trained here: ask the supervisor', learning: 'Learning', whichMachine: 'Which machine?',
   },
@@ -46,6 +47,7 @@ const T = {
     pKind: { machine: 'मशीन बंद', defect: 'माल में खराबी', drawing: 'ड्रॉइंग साफ़ नहीं', material: 'सामान की समस्या', other: 'कुछ और' },
     note: 'थोड़ा लिखें (ज़रूरी नहीं)', photo: 'फोटो जोड़ें', reported: 'सुपरवाइज़र को बता दिया', logout: 'बाहर निकलें',
     wrong: 'बैज पहचाना नहीं गया', noCamera: 'कैमरा नहीं चल रहा। कोड डालें।', notSet: 'यह टैबलेट सेट नहीं है। सुपरवाइज़र से पूछें।',
+    queued: 'टैबलेट पर सेव हुआ। नेटवर्क आने पर भेजा जाएगा।', toSend: 'भेजना बाकी', noNet: 'नेटवर्क नहीं है। नेटवर्क आने पर फिर कोशिश करें।',
     forCard: 'किस काम के लिए', noCard: 'कोई जॉब कार्ड नहीं',
     untrained: 'यहाँ की ट्रेनिंग नहीं: सुपरवाइज़र से पूछें', learning: 'सीख रहे हैं', whichMachine: 'कौन सी मशीन?',
   },
@@ -59,6 +61,7 @@ const T = {
     pKind: { machine: 'मशीन बंद', defect: 'मालात दोष', drawing: 'ड्रॉइंग स्पष्ट नाही', material: 'साहित्याची अडचण', other: 'इतर' },
     note: 'थोडक्यात लिहा (गरज नसल्यास सोडा)', photo: 'फोटो जोडा', reported: 'सुपरवायझरला कळवले', logout: 'बाहेर पडा',
     wrong: 'बॅज ओळखला नाही', noCamera: 'कॅमेरा चालत नाही. कोड टाका.', notSet: 'हा टॅबलेट सेट केलेला नाही. सुपरवायझरला विचारा.',
+    queued: 'टॅबलेटवर सेव्ह झाले. नेटवर्क आल्यावर पाठवले जाईल.', toSend: 'पाठवणे बाकी', noNet: 'नेटवर्क नाही. नेटवर्क आल्यावर पुन्हा प्रयत्न करा.',
     forCard: 'कोणत्या कामासाठी', noCard: 'जॉब कार्ड नाही',
     untrained: 'इथले प्रशिक्षण नाही: सुपरवायझरला विचारा', learning: 'शिकत आहे', whichMachine: 'कोणते मशीन?',
   },
@@ -67,6 +70,15 @@ type Words = typeof T.en;
 
 const n = (v: number) => String(Math.round(Number(v || 0) * 1000) / 1000);
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+// Offline: the tablet keeps the last screen of each badge and saves starts, stops and material requests with the
+// time they happened; they are sent in order when the network is back (the server keeps the real time).
+interface Queued { badge: string; body: Record<string, unknown> }
+const qKey = (t: string) => `ms-kiosk-queue-${t}`;
+const readQ = (t: string): Queued[] => { try { return JSON.parse(localStorage.getItem(qKey(t)) || '[]'); } catch { return []; } };
+const writeQ = (t: string, q: Queued[]) => localStorage.setItem(qKey(t), JSON.stringify(q));
+const saveLocal = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };
+const readLocal = <X,>(k: string): X | null => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as X : null; } catch { return null; } };
+
 type Screen = { kind: 'home' } | { kind: 'stop' } | { kind: 'material' } | { kind: 'problem' };
 
 export default function KioskPage() {
@@ -82,13 +94,37 @@ export default function KioskPage() {
   const w: Words = T[lang] || T.en;
   const idle = (base?.kiosk.idle || 30) * 1000;
   const lastTouch = useRef(Date.now());
+  const [pending, setPending] = useState(0);
 
   useEffect(() => {
     fetch(`/api/kiosk/${token}`, { cache: 'no-store' }).then(async (r) => {
       if (!r.ok) { setState('gone'); return; }
-      setBase(await r.json()); setState('ok');
-    }).catch(() => setState('gone'));
+      const j = await r.json(); saveLocal(`ms-kiosk-base-${token}`, j); setBase(j); setState('ok');
+    }).catch(() => {
+      const c = readLocal<View>(`ms-kiosk-base-${token}`);
+      if (c) { setBase(c); setState('ok'); } else setState('gone');
+    });
   }, [token]);
+
+  // Send what was saved offline, in order. A refused item (e.g. the card was closed meanwhile) is dropped.
+  const flush = useCallback(async () => {
+    let q = readQ(token);
+    setPending(q.length);
+    while (q.length) {
+      const it = q[0];
+      try {
+        const r = await fetch(`/api/kiosk/${token}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-badge': it.badge }, body: JSON.stringify(it.body) });
+        if (r.status >= 500) break;
+      } catch { break; }
+      q = q.slice(1); writeQ(token, q); setPending(q.length);
+    }
+  }, [token]);
+  useEffect(() => {
+    flush();
+    const t = setInterval(flush, 20000);
+    window.addEventListener('online', flush);
+    return () => { clearInterval(t); window.removeEventListener('online', flush); };
+  }, [flush]);
 
   const logout = useCallback(() => { setBadge(''); setView(null); setScreen({ kind: 'home' }); }, []);
 
@@ -106,11 +142,21 @@ export default function KioskPage() {
     const c = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!c) return;
     setBusy(true);
-    const r = await fetch(`/api/kiosk/${token}`, { headers: { 'x-badge': c }, cache: 'no-store' });
+    let r: Response;
+    try { r = await fetch(`/api/kiosk/${token}`, { headers: { 'x-badge': c }, cache: 'no-store' }); }
+    catch {
+      setBusy(false);
+      const cached = readLocal<View>(`ms-kiosk-view-${token}-${c}`);
+      if (!cached) { say('bad', w.noNet); return; }
+      lastTouch.current = Date.now();
+      setBadge(c); setView(cached); setScreen({ kind: 'home' });
+      return;
+    }
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) { say('bad', j.error === 'Badge not recognised' ? w.wrong : j.error || w.wrong); return; }
     lastTouch.current = Date.now();
+    saveLocal(`ms-kiosk-view-${token}-${c}`, j);
     setBadge(c); setView(j as View); setScreen({ kind: 'home' });
   }, [token, w.wrong]);
 
@@ -118,7 +164,24 @@ export default function KioskPage() {
 
   const act = async (body: Record<string, unknown>) => {
     setBusy(true);
-    const r = await fetch(`/api/kiosk/${token}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-badge': badge }, body: JSON.stringify(body) });
+    let r: Response;
+    try {
+      if (readQ(token).length) throw new Error('queue first');   // keep the order: older offline items go first
+      r = await fetch(`/api/kiosk/${token}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-badge': badge }, body: JSON.stringify(body) });
+    } catch {
+      setBusy(false);
+      if (!['start', 'stop', 'material'].includes(String(body.action))) { say('bad', w.noNet); return null; }
+      const q = [...readQ(token), { badge, body: { ...body, at: new Date().toISOString() } }];
+      writeQ(token, q); setPending(q.length);
+      // Show the change on this tablet straight away
+      const next: View | null = view && (body.action === 'start'
+        ? { ...view, open: (view.cards || []).find((x) => x.id === body.card_id) || view.open }
+        : body.action === 'stop' ? { ...view, open: null } : view);
+      if (next) { setView(next); saveLocal(`ms-kiosk-view-${token}-${badge}`, next); }
+      say('ok', w.queued);
+      flush();
+      return { queued: true };
+    }
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) { say('bad', j.error || 'Error'); return null; }
@@ -134,6 +197,7 @@ export default function KioskPage() {
         <div><div className="text-lg font-extrabold">{base.kiosk.name}</div><div className="text-xs opacity-70">{(base.kiosk.centres || []).join(' · ')}</div></div>
         {view?.worker && <button onClick={logout} className="rounded-ms border border-white/40 px-4 py-2 text-base font-semibold">{w.logout}</button>}
       </header>
+      {pending > 0 && <div className="mx-4 mt-3 rounded-ms bg-ms-warn-soft p-2 text-center text-base font-semibold text-ms-warn">{pending} · {w.toSend}</div>}
       {flash && <div className={`mx-4 mt-4 rounded-ms p-4 text-center text-xl font-bold text-white ${flash.tone === 'ok' ? 'bg-ms-ok' : 'bg-ms-bad'}`}>{flash.text}</div>}
       {!view ? <Scan w={w} busy={busy} onCode={open} /> : (
         <main className="space-y-4 p-4">

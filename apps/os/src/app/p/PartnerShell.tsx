@@ -61,6 +61,7 @@ export default function PartnerShell({ children }: { children: React.ReactNode }
   ] : [
     { href: '/p', label: 'Home' },
     { href: '/p/catalogue', label: 'Catalogue' },
+    { href: '/p/price-list', label: 'Price list' },
     { href: '/p/orders', label: 'Orders' },
     { href: '/p/leads', label: 'Leads' },
     { href: '/p/stock', label: 'My stock' },

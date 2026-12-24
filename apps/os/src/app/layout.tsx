@@ -28,6 +28,7 @@ export const metadata: Metadata = {
 
 import AuthProvider from "@/components/auth/AuthProvider";
 import TryAsBanner from "@/components/os/TryAsBanner";
+import OfflineSupport from "@/components/offline/OfflineSupport";
 
 export default function RootLayout({
   children,
@@ -44,6 +45,7 @@ export default function RootLayout({
         <AuthProvider>
           {children}
           <TryAsBanner />
+          <OfflineSupport />
         </AuthProvider>
       </body>
     </html>

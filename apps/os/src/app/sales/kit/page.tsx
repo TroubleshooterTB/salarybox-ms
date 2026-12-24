@@ -54,7 +54,11 @@ export default function KitPage() {
 
   return (
     <>
-      <PageHeader title="Sales kit" subtitle="Catalogues and your visiting card to send to customers. You are told when they open what you sent." />
+      <PageHeader title="Sales kit" subtitle="Catalogues and your visiting card to send to customers. You are told when they open what you sent."
+        actions={<div className="flex flex-wrap gap-2">
+          <Link href="/sales/kit/print" className="rounded-full border border-ms-line bg-ms-surface px-4 py-2 text-sm font-semibold text-ms-ink hover:bg-ms-surface-2">Catalogue and price list PDF</Link>
+          <Link href="/offline" className="rounded-full border border-ms-line bg-ms-surface px-4 py-2 text-sm font-semibold text-ms-ink hover:bg-ms-surface-2">Use offline</Link>
+        </div>} />
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <Card className="mb-4">
         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">

@@ -101,7 +101,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     card_id: UUID.test(card) ? card : null, machine_id: UUID.test(machine) ? machine : null, pieces: num(body.pieces), qty: num(body.qty), unit: str(body.unit, 20) || null,
     description: str(body.description, 300) || null, kind: str(body.kind, 20) || null, note: str(body.note, 500) || null,
   };
-  const { data, error } = await db.rpc('os_kiosk_act', { p_token: token, p_badge: badge, p_action: action, p });
+  // Sent later from a tablet that was offline: the time it really happened (the database checks it is recent).
+  const at = typeof body.at === 'string' && !Number.isNaN(Date.parse(body.at)) ? new Date(body.at).toISOString() : null;
+  const { data, error } = at && action !== 'problem'
+    ? await db.rpc('os_kiosk_act_at', { p_token: token, p_badge: badge, p_action: action, p, p_at: at })
+    : await db.rpc('os_kiosk_act', { p_token: token, p_badge: badge, p_action: action, p });
   if (error) return NextResponse.json({ error: dbError(error) }, { status: 400, headers: NO_STORE });
   return NextResponse.json(data ?? { ok: true }, { headers: NO_STORE });
 }

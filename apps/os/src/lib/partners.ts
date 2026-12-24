@@ -120,7 +120,9 @@ export function dimsText(d: Record<string, unknown> | null | undefined): string 
   const dia = pick('dia', 'diameter');
   const l = pick('l', 'length', 'w', 'width'); const w = pick('d', 'depth', 'b'); const h = pick('h', 'height');
   const parts = dia ? [`Ø ${dia}`, h].filter(Boolean) : [l, w, h].filter(Boolean);
-  return parts.length ? `${parts.join(' × ')} cm` : '';
+  // Sizes are kept in millimetres (a bar chair is 560 × 1050); only small numbers are centimetres.
+  const big = parts.some((x) => Number(String(x).replace(/[^0-9.]/g, '')) >= 300);
+  return parts.length ? `${parts.join(' × ')} ${big ? 'mm' : 'cm'}` : '';
 }
 
 const CART_KEY = 'ms-partner-cart';
