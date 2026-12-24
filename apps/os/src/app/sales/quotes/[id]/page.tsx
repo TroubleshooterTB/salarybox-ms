@@ -735,7 +735,7 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
               {p ? (
                 <>
                   <div className="px-1 py-0.5 text-sm font-semibold" title="The catalogue text cannot be changed on a quote. Put customer changes in the size boxes or the customisation note: they stay on this quote and its copies, never on the product.">{p.name}</div>
-                  {spec && <p className="line-clamp-2 whitespace-pre-line px-1 text-[11px] text-ms-muted" title={spec}>{spec}</p>}
+                  {spec && <Spec text={spec} />}
                 </>
               ) : (
                 <textarea value={l.description} disabled={!editable} rows={2} spellCheck onChange={(e) => onChange({ description: e.target.value })}
@@ -891,6 +891,18 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The product description from the catalogue, shown in full (long ones fold after 6 lines) */
+function Spec({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const long = text.split('\n').length > 6 || text.length > 420;
+  return (
+    <div className="px-1">
+      <p className={`whitespace-pre-line text-xs leading-relaxed text-ms-ink/80 ${long && !all ? 'line-clamp-6' : ''}`}>{text}</p>
+      {long && <button className="text-[11px] font-semibold text-ms-accent hover:underline" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show the full description'}</button>}
     </div>
   );
 }
