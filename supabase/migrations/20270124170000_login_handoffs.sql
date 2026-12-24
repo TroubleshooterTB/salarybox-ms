@@ -1,0 +1,16 @@
+-- "Open Minimal Stroke OS" from SalaryBox (GM request, 24 Dec 2026): someone already signed in to SalaryBox opens
+-- the OS without typing their ID and password again. SalaryBox asks the OS server for a one-time code with the
+-- person's current sign-in; the OS server keeps only a hash of the code, which works once, within 60 seconds,
+-- and gives the person their own new OS sign-in. Only the OS server (service role) reads or writes this table.
+create table if not exists public.os_login_handoffs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  code_hash text not null unique,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  user_agent text
+);
+create index if not exists os_login_handoffs_user on public.os_login_handoffs (user_id, created_at desc);
+alter table public.os_login_handoffs enable row level security;
+revoke all on public.os_login_handoffs from anon, authenticated;
