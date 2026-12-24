@@ -11,10 +11,13 @@ import { serviceDb } from '@/lib/server/leadExtract';
 export const dynamic = 'force-dynamic';
 
 const ORIGINS = ['https://salarybox-ms.vercel.app', ...(process.env.HANDOFF_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean)];
+// SalaryBox previews of our own Vercel team, so a change can be tried before it reaches staff
+const PREVIEW = /^https:\/\/salarybox-ms-[a-z0-9-]+-troubleshootertbs-projects\.vercel\.app$/;
+const allowed = (o: string) => ORIGINS.includes(o) || PREVIEW.test(o);
 function cors(req: NextRequest) {
   const o = req.headers.get('origin') || '';
   return {
-    'Access-Control-Allow-Origin': ORIGINS.includes(o) ? o : ORIGINS[0],
+    'Access-Control-Allow-Origin': allowed(o) ? o : ORIGINS[0],
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'authorization, content-type',
     'Access-Control-Max-Age': '600',
@@ -30,7 +33,7 @@ export async function OPTIONS(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const origin = req.headers.get('origin');
-  if (origin && !ORIGINS.includes(origin)) return fail(req, 403, 'Not allowed from this site');
+  if (origin && !allowed(origin)) return fail(req, 403, 'Not allowed from this site');
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (!token || token.length > 4000) return fail(req, 401, 'Sign in to SalaryBox first');
   const db = serviceDb();
