@@ -80,11 +80,14 @@ async function handle(req: NextRequest) {
   const noticed = await db.rpc('os_noticed_sweep');
   // Saved reports people asked to receive daily, weekly or monthly.
   const reportSweep = await db.rpc('os_report_sweep');
+  // Monday: last week's note on why we lose (Sales Head, GM, MD).
+  const whyLost = await db.rpc('os_why_lost_sweep');
   // Outside services: carrier tracking, calendar invites, mailboxes. Each stays idle until its keys are saved.
   const connections = await runConnections(db).catch((e: Error) => ({ error: e.message }));
   const raised = {
     sales: sweep.error ? { error: sweep.error.message } : sweep.data,
     savedReports: reportSweep.error ? { error: reportSweep.error.message } : reportSweep.data,
+    whyLost: whyLost.error ? { error: whyLost.error.message } : whyLost.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
     kickoff: kickoff.error ? { error: kickoff.error.message } : kickoff.data,
     costing: costing.error ? { error: costing.error.message } : costing.data,

@@ -12,6 +12,7 @@ import QuoteOffersPanel from '@/components/sales/QuoteOffersPanel';
 import { ComboBar, type Combo, type Memory, PastPrice, SizeMemory, useCombos, useQuoteMemory } from '@/components/sales/QuoteSpeed';
 import { parseQuick, quickText } from '@/lib/quickAdd';
 import { CustomerPick, FitBudget, LapseRescue, QuoteSend, useOfferStatus } from '@/components/sales/QuoteSend';
+import { FromEnquiry, PhotoFind, SayItems, SmartButtons, WinDiscount, type TakeExtra } from '@/components/sales/QuoteSmart';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -530,6 +531,11 @@ export default function QuotePage() {
               lines={productLines.map((l) => ({ key: l.key, name: l.product?.name || l.description.split('\n')[0] || 'Custom item', amount: (num(l.qty) || 0) * (num(l.unit_mrp) || 0) }))}
               onApply={(pct) => { setLines((ls) => ls.map((l) => (l.line_kind === 'product' ? { ...l, discount_pct: String(pct) } : l))); setDirty(true); }} />
           )}
+          {(quote.state === 'draft' || quote.state === 'sent') && productLines.length > 0 && (
+            <WinDiscount quoteId={quote.id} limit={limit}
+              current={(() => { const m = productLines.reduce((a, l) => a + (num(l.qty) || 0) * (num(l.unit_mrp) || 0), 0); return m > 0 ? Math.round((1 - productLines.reduce((a, l) => a + lineAmount(l), 0) / m) * 1000) / 10 : null; })()}
+              onApply={editable ? (pct) => { setLines((ls) => ls.map((l) => (l.line_kind === 'product' ? { ...l, discount_pct: String(pct) } : l))); setDirty(true); } : undefined} />
+          )}
           <Card title="Summary">
             <dl className="space-y-1.5 text-sm">
               <Row k="Total MRP" v={money(totalMrp)} />
@@ -950,6 +956,7 @@ function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds, m
   const [usual, setUsual] = useState<Product[]>([]);
   const [packs, setPacks] = useState<{ id: string; name: string; bundle_price: number | null; items: number }[]>([]);
   const [focus, setFocus] = useState(false);
+  const [panel, setPanel] = useState<'' | 'photo' | 'say'>('');
   const box = useRef<HTMLDivElement>(null);
   const urls = useSignedUrls('os-catalogue', [...rows, ...usual].map((r) => r.image_path));
   const quick = useMemo(() => parseQuick(q), [q]);
@@ -990,6 +997,16 @@ function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds, m
       dims: { ...base, ...d }, option_group: isSelection ? (groups[groups.length - 1] || 'Option A') : '' });
     setQ(''); setRows([]);
   };
+  // add a product by id (from a photo, spoken items or the enquiry), with the quantity, sizes and note that came with it
+  const takeId = async (pid: string, extra?: TakeExtra) => {
+    const { data } = await supabase.from('products').select(PRODUCT_COLS).eq('id', pid).maybeSingle();
+    if (!data) return;
+    const p = data as Product;
+    await onProducts([p.id]);
+    const d = Object.fromEntries(Object.entries(extra?.dims || {}).filter(([, v]) => v != null && v !== 0).map(([key, v]) => [key, String(v)]));
+    onAdd({ product: p, description: p.name, unit_mrp: p.mrp != null ? String(p.mrp) : '', qty: String(extra?.qty || 1),
+      dims: { ...startDims(p), ...d }, customisation_note: extra?.note || '', option_group: isSelection ? (groups[groups.length - 1] || 'Option A') : '' });
+  };
   const packHits = quick.words.length >= 2 ? packs.filter((x) => x.name.toLowerCase().includes(quick.words.toLowerCase())) : [];
 
   const nextGroup = () => {
@@ -1001,6 +1018,7 @@ function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds, m
 
   return (
     <div ref={box} className="mt-4 border-t border-ms-line pt-4">
+      <FromEnquiry quoteId={quoteId} productIds={productIds} onTake={takeId} />
       <div className="flex flex-wrap items-center gap-2">
         <Input id="quick-add" placeholder="Type to add: oki 2 950x750 ↵  (press / to jump here)" value={q} onChange={(e) => setQ(e.target.value)}
           onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 200)}
@@ -1009,6 +1027,8 @@ function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds, m
         <label className="flex items-center gap-1 text-xs text-ms-muted">
           <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Include past one-off items
         </label>
+        <SmartButtons onSpeak={(t) => { setQ(t); document.getElementById('quick-add')?.focus(); }}
+          onPhoto={() => setPanel(panel === 'photo' ? '' : 'photo')} onSay={() => setPanel(panel === 'say' ? '' : 'say')} />
         <Button size="sm" variant="ghost" onClick={() => onAdd({ description: '', dims: {} })}>+ Custom item</Button>
         <Button size="sm" variant="ghost" onClick={() => onAdd({ line_kind: 'section', description: '', qty: '0' })}>+ Section</Button>
         <Button size="sm" variant="ghost" onClick={() => onAdd({ line_kind: 'note', description: '', qty: '0' })}>+ Note</Button>
@@ -1019,6 +1039,9 @@ function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds, m
           </Select>
         )}
       </div>
+      {panel === 'photo' && <PhotoFind onTake={async (pid) => { await takeId(pid); setPanel(''); }} onClose={() => setPanel('')}
+        onCustom={(desc) => { onAdd({ description: desc, dims: {}, customisation_note: 'Made like the customer\'s photo' }); setPanel(''); }} />}
+      {panel === 'say' && <SayItems onTake={takeId} onClose={() => setPanel('')} />}
       {rows.length > 0 && quickText(quick) && <p className="mt-1 text-[11px] text-ms-muted">Enter adds <b>{rows[0].name}</b> {quickText(quick)}</p>}
       {packHits.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
