@@ -9,6 +9,8 @@
 
 import BriefCard, { briefIssues, useBrief } from '@/components/sales/BriefCard';
 import QuoteOffersPanel from '@/components/sales/QuoteOffersPanel';
+import { ComboBar, type Combo, type Memory, PastPrice, SizeMemory, useCombos, useQuoteMemory } from '@/components/sales/QuoteSpeed';
+import { parseQuick, quickText } from '@/lib/quickAdd';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -138,6 +140,7 @@ export default function QuotePage() {
   }, [id]);
 
   const brief = useBrief(id);
+  const memory = useQuoteMemory(id);
   const loadGuard = useCallback(async () => {
     const { data } = await supabase.rpc('os_quote_guard', { p_quote: id });
     if (!data) return;
@@ -188,6 +191,7 @@ export default function QuotePage() {
   const total = productLines.reduce((a, l) => a + lineAmount(l), 0);
   const maxDisc = productLines.reduce((a, l) => ((num(l.unit_mrp) || 0) > 0 ? Math.max(a, num(l.discount_pct) || 0) : a), 0);
   const groups = useMemo(() => [...new Set(lines.map((l) => l.option_group).filter(Boolean))], [lines]);
+  const combos = useCombos(quote?.brand_id as string | null | undefined);
   const tol = guard?.tolerance_pct ?? 10;
   const segment = settings.segments.find((x) => x.code === quote?.segment_code);
   const usualDays = segment?.quote_validity_days || 15;
@@ -246,7 +250,7 @@ export default function QuotePage() {
   const stopCount = issues.filter((i) => i.level === 'stop').length;
   let itemNo = 0;
 
-  const change = (i: number, patch: Partial<Line>) => { setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l))); setDirty(true); };
+  const change = (i: number, patch: Partial<Line>) => { setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l))); if (Object.keys(patch).some((key) => key !== 'open')) setDirty(true); };
   const add = (l: Partial<Line>) => {
     setLines((ls) => [...ls, {
       key: k(), line_kind: 'product', product: null, description: '', qty: '1', unit_mrp: '', discount_pct: '0',
@@ -258,6 +262,31 @@ export default function QuotePage() {
   const move = (i: number, d: -1 | 1) => {
     setLines((ls) => { const c = [...ls]; const j = i + d; if (j < 0 || j >= c.length) return ls; [c[i], c[j]] = [c[j], c[i]]; return c; });
     setDirty(true);
+  };
+
+  const copyLine = (i: number) => {
+    setLines((ls) => { const l = ls[i]; const c = [...ls];
+      c.splice(i + 1, 0, { ...l, key: k(), dbId: undefined, dims: { ...l.dims }, sets: l.sets.map((st) => ({ ...st, choices: { ...st.choices } })) });
+      return c; });
+    setDirty(true);
+  };
+  /** Same finishes on every item: copy these choices to each other item, for the materials that item has */
+  const allFinishes = (from: number, choices: Record<string, string>) => {
+    let n = 0;
+    setLines((ls) => ls.map((l, j) => {
+      if (j === from || l.line_kind !== 'product') return l;
+      const allowed = l.product ? productSlots[l.product.id] : undefined;
+      const pick = Object.fromEntries(Object.entries(choices).filter(([key]) => !allowed?.length || allowed.includes(key)));
+      if (!Object.keys(pick).length) return l;
+      n += 1;
+      return { ...l, sets: l.sets.length ? l.sets.map((st) => ({ ...st, choices: { ...st.choices, ...pick } })) : [{ qty: l.qty || '1', note: '', choices: pick }] };
+    }));
+    setDirty(true);
+    setTimeout(() => setInfo(n ? `Same finishes put on ${n} other item${n === 1 ? '' : 's'}. Save to keep them.` : 'No other item has these materials.'), 0);
+  };
+  const addPack = async (bundleId: string) => {
+    if (dirty && !(await save(true))) return;
+    if (await rpc('os_quote_add_lines', { p_quote: id, p: { bundle_id: bundleId } }, 'Room pack added.')) await load();
   };
 
   const payload = () => ({
@@ -280,7 +309,9 @@ export default function QuotePage() {
     setBusy(false);
     if (e) { setError(rpcError(e)); return null; }
     if (!quiet) setInfo(data === 'needed' ? 'Saved. The discount is above your limit, so ask for approval before sending.' : 'Saved.');
+    const openAt = lines.map((l) => l.open);
     await load();
+    setLines((ls) => ls.map((l, i) => ({ ...l, open: openAt[i] ?? false })));
     return data as string;
   };
 
@@ -292,6 +323,31 @@ export default function QuotePage() {
     if (ok) setInfo(ok);
     return data ?? true;
   };
+
+  // Auto-save: a draft with changes is saved quietly once nobody is typing in a box for a few seconds
+  const saveRef = useRef(save); saveRef.current = save;
+  const autoRef = useRef({ dirty, busy, editable: false, picker: false });
+  autoRef.current = { dirty, busy, editable: !!quote && !!quote.number && quote.state === 'draft' && quote.approval_status !== 'pending', picker: !!picker || !!pickPrimary };
+  const [autoSavedAt, setAutoSavedAt] = useState<Date | null>(null);
+  useEffect(() => {
+    let lastChange = Date.now();
+    const mark = () => { lastChange = Date.now(); };
+    window.addEventListener('keydown', mark); window.addEventListener('pointerdown', mark);
+    const t = setInterval(async () => {
+      const a = autoRef.current;
+      if (!a.dirty || a.busy || !a.editable || a.picker || Date.now() - lastChange < 6000) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
+      if (await saveRef.current(true)) setAutoSavedAt(new Date());
+    }, 2000);
+    const keys = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (autoRef.current.editable && autoRef.current.dirty) saveRef.current(); }
+      const el = document.activeElement as HTMLElement | null;
+      if (e.key === '/' && !(el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) { e.preventDefault(); document.getElementById('quick-add')?.focus(); }
+    };
+    window.addEventListener('keydown', keys);
+    return () => { clearInterval(t); window.removeEventListener('keydown', mark); window.removeEventListener('pointerdown', mark); window.removeEventListener('keydown', keys); };
+  }, []);
 
   const saveMaterials = async () => {
     const payload = lines.filter((l) => l.line_kind === 'product' && l.dbId).map((l) => ({
@@ -393,7 +449,13 @@ export default function QuotePage() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
           <Card title={`Items (${productLines.length})`}>
-            {lines.length === 0 && <p className="mb-3 text-sm text-ms-muted">No items yet. Search the catalogue below, or add a custom item.</p>}
+            {lines.length === 0 && <p className="mb-3 text-sm text-ms-muted">No items yet. Type in the box below, e.g. <b>oki 2 950x750</b> and press Enter, or add a custom item.</p>}
+            {memory && memory.customer_quotes > 0 && (
+              <p className="mb-3 rounded-[10px] bg-ms-surface-2 px-3 py-2 text-xs text-ms-muted">Repeat customer: {memory.customer_quotes} earlier quote{memory.customer_quotes === 1 ? '' : 's'}
+                {memory.customer_orders ? `, ${memory.customer_orders} ordered` : ''}. Their earlier price shows under each item they had before.</p>
+            )}
+            {editable && dirty && <p className="mb-2 text-[11px] text-ms-muted">Unsaved changes · saved by itself when you pause, or press Ctrl+S</p>}
+            {editable && !dirty && autoSavedAt && <p className="mb-2 text-[11px] text-ms-ok">Saved by itself at {autoSavedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>}
             <div className="space-y-3">
               {lines.map((l, i) => { const n = l.line_kind === 'product' ? ++itemNo : 0; return (
                 <LineEditor key={l.key} line={l} index={i} count={lines.length} editable={editable} matEditable={matEditable} isSelection={isSelection}
@@ -409,11 +471,16 @@ export default function QuotePage() {
                   finishes={finishes} imgs={imgs}
                   onChange={(p) => change(i, p)} onMove={(d) => move(i, d)}
                   onRemove={() => { setLines((ls) => ls.filter((_, j) => j !== i)); setDirty(true); }}
+                  onCopy={() => copyLine(i)} onAllFinishes={productLines.length > 1 ? (c) => allFinishes(i, c) : undefined}
+                  combos={combos.list} brandId={quote.brand_id as string | null} onCombosSaved={combos.reload}
+                  onComboFinishes={(ids) => loadFinishes(ids)}
+                  past={l.product ? memory?.customer.find((c) => c.product_id === l.product!.id) : undefined}
                   onPick={(set, slot) => setPicker({ line: i, set, slot })}
                   selectable={pickPrimary} onSelect={(on) => setPickPrimary((s) => { const x = new Set(s); if (on) x.add(l.key); else x.delete(l.key); return x; })} />
               ); })}
             </div>
-            {editable && <AddBar onAdd={add} isSelection={isSelection} groups={groups} onProducts={loadProductSlots} quoteId={id} productIds={productLines.map((l) => l.product?.id).filter(Boolean) as string[]} />}
+            {editable && <AddBar onAdd={add} isSelection={isSelection} groups={groups} onProducts={loadProductSlots} quoteId={id} productIds={productLines.map((l) => l.product?.id).filter(Boolean) as string[]}
+              mine={memory?.mine || []} onPack={addPack} />}
           </Card>
 
           {quote.lead_id && (
@@ -590,7 +657,10 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="flex justify-between gap-3"><dt className="text-ms-muted">{k}</dt><dd className="text-right">{v}</dd></div>;
 }
 
-function LineEditor({ line: l, index, count, editable, matEditable, isSelection, img, ownPicture, onPicture, limit, slots, productSlots, finishes, imgs, onChange, onMove, onRemove, onPick, selectable, onSelect, item, tol, costingHref, vocab, issues }: {
+function LineEditor({ line: l, index, count, editable, matEditable, isSelection, img, ownPicture, onPicture, limit, slots, productSlots, finishes, imgs, onChange, onMove, onRemove, onPick, selectable, onSelect, item, tol, costingHref, vocab, issues,
+  onCopy, onAllFinishes, combos, brandId, onCombosSaved, onComboFinishes, past }: {
+  onCopy?: () => void; onAllFinishes?: (c: Record<string, string>) => void; combos?: Combo[]; brandId?: string | null; onCombosSaved?: () => void;
+  onComboFinishes?: (ids: string[]) => void; past?: Memory['customer'][number];
   line: Line; index: number; count: number; editable: boolean; matEditable?: boolean; isSelection: boolean; img?: string; limit: number | null;
   item: number; tol: number; costingHref: string; vocab: string[]; issues: Issue[];
   ownPicture?: boolean; onPicture?: (f: File) => void;
@@ -602,6 +672,7 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
     <div className="flex shrink-0 gap-1 text-ms-muted">
       <button disabled={index === 0} onClick={() => onMove(-1)} className="px-1 hover:text-ms-ink disabled:opacity-30" aria-label="Move up">↑</button>
       <button disabled={index === count - 1} onClick={() => onMove(1)} className="px-1 hover:text-ms-ink disabled:opacity-30" aria-label="Move down">↓</button>
+      {onCopy && l.line_kind === 'product' && <button onClick={onCopy} className="px-1 text-xs font-semibold hover:text-ms-ink" title="Copy this item with its sizes and finishes">Copy</button>}
       <button onClick={onRemove} className="px-1 hover:text-ms-bad" aria-label="Remove">✕</button>
     </div>
   );
@@ -688,6 +759,14 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
           )}
           <SizeBoxes cat={p?.dims} dims={l.dims} rule={p?.top_rule} tol={tol} editable={editable} isCatalogue={!!p}
             onChange={(d) => onChange({ dims: d })} costingHref={costingHref} />
+          {editable && p && (
+            <SizeMemory productId={p.id} current={l.dims} onUse={(d, c) => {
+              const changed = !!p.dims && Object.entries(d).some(([key, v]) => gnum(p.dims?.[key]) !== null && gnum(p.dims?.[key]) !== gnum(v));
+              onChange({ dims: { ...d, ...(changed && !c ? { why: l.dims.why || 'Made in this size before' } : {}) },
+                ...(c?.mrp ? { unit_mrp: String(c.mrp), cost_sheet_id: c.cost_sheet_id, costing_request_id: c.costing_request_id } : {}) });
+            }} />
+          )}
+          <PastPrice past={past} editable={editable} onUse={(d) => onChange({ discount_pct: String(d) })} />
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {isSelection && (
               <label className="text-[11px] text-ms-muted">Option
@@ -775,6 +854,20 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
                       );
                     })}
                   </div>
+                  {matEdit && combos && (
+                    <ComboBar combos={combos} choices={s.choices} brandId={brandId}
+                      onSaved={() => onCombosSaved?.()}
+                      onApply={(c) => {
+                        const allowed = productSlots?.length ? productSlots : null;
+                        const pick = Object.fromEntries(Object.entries(c.choices).filter(([key]) => !allowed || allowed.includes(key)));
+                        onComboFinishes?.(Object.values(pick));
+                        onChange({ sets: l.sets.map((x, j) => (j === si ? { ...x, choices: { ...x.choices, ...pick } } : x)) });
+                        supabase.rpc('os_finish_combo_used', { p_id: c.id }).then(() => null);
+                      }} />
+                  )}
+                  {matEdit && onAllFinishes && Object.keys(s.choices).length > 0 && (
+                    <button className="mt-1 text-xs font-semibold text-ms-accent hover:underline" onClick={() => onAllFinishes(s.choices)}>Same finishes on all other items</button>
+                  )}
                   {matEdit && extraSlots.length > 0 && (
                     <select value="" onChange={(e) => { const sl = slots.find((x) => x.key === e.target.value); if (sl) onPick(si, sl); }}
                       className="mt-2 h-7 rounded-ms border border-ms-line bg-ms-surface px-2 text-xs text-ms-muted">
@@ -802,28 +895,57 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
   );
 }
 
-function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds }: {
+function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds, mine, onPack }: {
   onAdd: (l: Partial<Line>) => void; isSelection: boolean; groups: string[]; onProducts: (ids: string[]) => Promise<void>;
-  quoteId: string; productIds: string[];
+  quoteId: string; productIds: string[]; mine: string[]; onPack: (bundleId: string) => void;
 }) {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<Product[]>([]);
   const [all, setAll] = useState(false);
+  const [usual, setUsual] = useState<Product[]>([]);
+  const [packs, setPacks] = useState<{ id: string; name: string; bundle_price: number | null; items: number }[]>([]);
+  const [focus, setFocus] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const urls = useSignedUrls('os-catalogue', rows.map((r) => r.image_path));
+  const urls = useSignedUrls('os-catalogue', [...rows, ...usual].map((r) => r.image_path));
+  const quick = useMemo(() => parseQuick(q), [q]);
+  const rank = useMemo(() => new Map(mine.map((pid, i) => [pid, i])), [mine]);
 
   useEffect(() => {
-    const s = q.trim().replace(/[%,()]/g, ' ');
+    supabase.rpc('os_quote_tools', { p_quote: quoteId }).then(({ data }) => setPacks(((data as { sets?: typeof packs } | null)?.sets) || []));
+  }, [quoteId]);
+  useEffect(() => {
+    const ids = mine.slice(0, 8);
+    if (!ids.length) return;
+    supabase.from('products').select(PRODUCT_COLS).in('id', ids).eq('archived', false).then(({ data }) =>
+      setUsual(((data as Product[]) || []).sort((a, b) => (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99))));
+  }, [mine, rank]);
+  useEffect(() => {
+    const s = quick.words.replace(/[%,()]/g, ' ').trim();
     if (s.length < 2) { setRows([]); return; }
     const t = setTimeout(async () => {
-      let query = supabase.from('products').select(PRODUCT_COLS)
-        .or(`name.ilike.%${s}%,code.ilike.%${s}%,legacy_code.ilike.%${s}%`).order('use_count', { ascending: false }).limit(12);
+      // every word must match (name or code), so "yogi 2 seater" finds "Yogi - Two Seater"-like names by its words
+      const words = s.toLowerCase().split(' ').filter((w) => w.length > 1).slice(0, 4);
+      const key = [...words].sort((a, b) => b.length - a.length)[0] || s;
+      let query = supabase.from('products').select(PRODUCT_COLS).or(`name.ilike.%${key}%,code.ilike.%${key}%,legacy_code.ilike.%${key}%`)
+        .order('use_count', { ascending: false }).limit(60);
       if (!all) query = query.eq('is_catalogue', true).eq('archived', false);
       const { data } = await query;
-      setRows((data as Product[]) || []);
-    }, 250);
+      const hay = (p: Product) => `${p.name} ${p.code || ''} ${p.legacy_code || ''}`.toLowerCase();
+      // every word must match; the salesperson's own usual items first
+      const list = ((data as Product[]) || []).filter((p) => words.every((w) => hay(p).includes(w))).map((p, i) => ({ p, i })).sort((a, b) => ((rank.get(a.p.id) ?? 999) - (rank.get(b.p.id) ?? 999)) || a.i - b.i).map((x) => x.p);
+      setRows(list.slice(0, 12));
+    }, 200);
     return () => clearTimeout(t);
-  }, [q, all]);
+  }, [quick.words, all, rank]);
+  const take = async (p: Product) => {
+    await onProducts([p.id]);
+    const d = Object.fromEntries(Object.entries(quick.dims).map(([key, v]) => [key, String(v)]));
+    const base = startDims(p);
+    onAdd({ product: p, description: p.name, unit_mrp: p.mrp != null ? String(p.mrp) : '', qty: String(quick.qty || 1),
+      dims: { ...base, ...d }, option_group: isSelection ? (groups[groups.length - 1] || 'Option A') : '' });
+    setQ(''); setRows([]);
+  };
+  const packHits = quick.words.length >= 2 ? packs.filter((x) => x.name.toLowerCase().includes(quick.words.toLowerCase())) : [];
 
   const nextGroup = () => {
     const last = groups[groups.length - 1];
@@ -835,7 +957,10 @@ function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds }:
   return (
     <div ref={box} className="mt-4 border-t border-ms-line pt-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Input placeholder="Add from catalogue: name or code…" value={q} onChange={(e) => setQ(e.target.value)} className="min-w-[220px] flex-1" />
+        <Input id="quick-add" placeholder="Type to add: oki 2 950x750 ↵  (press / to jump here)" value={q} onChange={(e) => setQ(e.target.value)}
+          onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 200)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && rows[0]) { e.preventDefault(); take(rows[0]); } if (e.key === 'Escape') { setQ(''); setRows([]); } }}
+          className="min-w-[220px] flex-1" />
         <label className="flex items-center gap-1 text-xs text-ms-muted">
           <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Include past one-off items
         </label>
@@ -849,6 +974,23 @@ function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds }:
           </Select>
         )}
       </div>
+      {rows.length > 0 && quickText(quick) && <p className="mt-1 text-[11px] text-ms-muted">Enter adds <b>{rows[0].name}</b> {quickText(quick)}</p>}
+      {packHits.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {packHits.map((x) => <button key={x.id} onClick={() => { onPack(x.id); setQ(''); }} className="rounded-full border border-ms-accent bg-ms-accent-soft px-3 py-1 text-xs font-semibold text-ms-accent">
+            Room pack: {x.name} · {x.items} items{x.bundle_price ? ` · ${money(x.bundle_price)}` : ''}</button>)}
+        </div>
+      )}
+      {!q && (focus || packs.length > 0) && (usual.length > 0 || packs.length > 0) && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {usual.length > 0 && <span className="text-[11px] font-semibold text-ms-muted">Your usual:</span>}
+          {usual.map((p) => <button key={p.id} onMouseDown={(e) => e.preventDefault()} onClick={() => take(p)}
+            className="flex items-center gap-1.5 rounded-full border border-ms-line px-2 py-0.5 text-xs hover:border-ms-ink">
+            {p.image_path && urls[p.image_path] && <img src={urls[p.image_path]} alt="" className="h-5 w-5 rounded-full object-cover" />}{p.name}</button>)}
+          {packs.length > 0 && <span className="ml-2 text-[11px] font-semibold text-ms-muted">Room packs:</span>}
+          {packs.slice(0, 6).map((x) => <button key={x.id} onClick={() => onPack(x.id)} className="rounded-full border border-ms-line px-2 py-0.5 text-xs hover:border-ms-ink">{x.name} · {x.items}</button>)}
+        </div>
+      )}
       {!isSelection && rows.length === 0 && (
         <Hints quoteId={quoteId} productIds={productIds} onTake={async (hint) => {
           const { data } = await supabase.from('products').select(PRODUCT_COLS).eq('id', hint.id).maybeSingle();
@@ -863,17 +1005,13 @@ function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds }:
           {rows.map((p) => (
             <li key={p.id}>
               <button className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-ms-surface-2"
-                onClick={async () => {
-                  await onProducts([p.id]);
-                  onAdd({ product: p, description: p.name, unit_mrp: p.mrp != null ? String(p.mrp) : '', option_group: isSelection ? (groups[groups.length - 1] || 'Option A') : '' });
-                  setQ(''); setRows([]);
-                }}>
+                onClick={() => take(p)}>
                 <span className="h-10 w-10 shrink-0 overflow-hidden rounded-ms border border-ms-line bg-ms-surface-2">
                   {p.image_path && urls[p.image_path] && <img src={urls[p.image_path]} alt="" className="h-full w-full object-cover" />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{p.name}</span>
-                  <span className="block text-xs text-ms-muted">{p.code || p.legacy_code || '—'}</span>
+                  <span className="block text-xs text-ms-muted">{p.code || p.legacy_code || '—'}{rank.has(p.id) ? ' · you quote this often' : ''}</span>
                 </span>
                 <span className="text-sm">{money(p.mrp)}</span>
               </button>
