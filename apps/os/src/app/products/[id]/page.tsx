@@ -113,7 +113,7 @@ export default function ProductPage() {
       {tab === 'photos' && <Photos p={p} initial={photos} canEdit={canEdit} run={run} />}
       {tab === 'price' && <Price p={p} canEdit={canEdit || access.can('costing', 'edit')} top={top} run={run} />}
       {tab === 'materials' && <Materials p={p} canEdit={canEdit} run={run} />}
-      {tab === 'making' && <Making p={p} showCost={access.can('costing', 'view')} />}
+      {tab === 'making' && <Making p={p} showCost={access.can('product_cost', 'view')} openSheets={access.can('costing', 'view')} />}
       {tab === 'history' && <History p={p} />}
     </>
   );
@@ -430,7 +430,7 @@ interface Sheet { id: string; name: string; version: number; status: string; uni
 interface Route { template: string; steps: { name: string; mode: string; days: number }[] }
 interface Pack { boxes: { label: string; l: number; w: number; h: number; kg: number }[] | null; note: string | null }
 const MODE: Record<string, string> = { in_house: 'In our factory', job_work: 'Job work', bought: 'Bought in' };
-function Making({ p, showCost }: { p: ProductRow; showCost: boolean }) {
+function Making({ p, showCost, openSheets }: { p: ProductRow; showCost: boolean; openSheets: boolean }) {
   const [sheets, setSheets] = useState<Sheet[]>([]);
   const [route, setRoute] = useState<Route | null>(null);
   const [pack, setPack] = useState<Pack | null>(null);
@@ -442,7 +442,7 @@ function Making({ p, showCost }: { p: ProductRow; showCost: boolean }) {
       ]);
       setRoute((r.data as Route) || null); setPack((k.data as Pack) || null);
       if (showCost) {
-        const { data } = await supabase.from('cost_sheet_list').select('id, name, version, status, unit_cost, suggested_mrp, margin_at_mrp, approved_at')
+        const { data } = await supabase.from('product_cost_list').select('id, name, version, status, unit_cost, suggested_mrp, margin_at_mrp, approved_at')
           .eq('product_id', p.id).neq('status', 'superseded').order('version', { ascending: false });
         setSheets((data as Sheet[]) || []);
       }
@@ -451,17 +451,18 @@ function Making({ p, showCost }: { p: ProductRow; showCost: boolean }) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       {showCost && (
-        <Card title="Cost" subtitle="Only Costing and the GM see this.">
-          {sheets.length ? sheets.map((s) => (
-            <Link key={s.id} href={`/costing/sheets/${s.id}`} className="mb-2 flex items-center justify-between rounded-[10px] border border-ms-line p-3 hover:bg-ms-surface-2">
+        <Card title="Cost" subtitle="Only people with Product cost switched on see this.">
+          {sheets.length ? sheets.map((s) => {
+            const body = (<>
               <div><div className="text-sm font-semibold text-ms-ink">{s.name} · v{s.version}</div>
                 <div className="text-xs text-ms-muted">{s.status === 'approved' ? `Approved ${fmtDate(s.approved_at)}` : s.status}</div></div>
               <div className="text-right text-sm">
                 <div className="font-semibold">{rupees(s.unit_cost)} cost</div>
                 <div className="text-xs text-ms-muted">suggests {rupees(s.suggested_mrp)}{s.margin_at_mrp != null ? ` · ${Math.round(s.margin_at_mrp)}% margin at MRP` : ''}</div>
-              </div>
-            </Link>
-          )) : <p className="text-sm text-ms-muted">No cost sheet linked to this product yet. <Link className="font-semibold underline" href="/costing/sheets">Cost sheets</Link></p>}
+              </div></>);
+            const cls = 'mb-2 flex items-center justify-between rounded-[10px] border border-ms-line p-3';
+            return openSheets ? <Link key={s.id} href={`/costing/sheets/${s.id}`} className={`${cls} hover:bg-ms-surface-2`}>{body}</Link> : <div key={s.id} className={cls}>{body}</div>;
+          }) : <p className="text-sm text-ms-muted">No cost sheet linked to this product yet.{openSheets && <> <Link className="font-semibold underline" href="/costing/sheets">Cost sheets</Link></>}</p>}
         </Card>
       )}
       <Card title="Making steps" subtitle={route?.template ? `From the “${route.template}” route` : 'Worked out from the category and name'}>
