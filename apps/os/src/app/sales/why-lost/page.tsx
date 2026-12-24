@@ -18,6 +18,8 @@ interface Note {
   lapsed: { n: number; value: number; opened: number; list: { id: string; number: string; customer: string; amount: number; salesperson: string; views: number | null }[] };
   won: { n: number; value: number };
   discount: { won_mid: number | null; lost_mid: number | null; won_n: number; lost_n: number };
+  products?: { product_id: string; name: string; lost: number; won: number; lost_value: number; lost_disc: number | null; won_disc: number | null }[];
+  bands?: { band: string; won: number; lost: number }[];
 }
 const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
@@ -101,6 +103,41 @@ function WhyLost() {
             ) : <p className="text-sm text-ms-muted">Not enough won and lost quotes yet to compare.</p>}
             <p className="mt-3 text-sm text-ms-muted">Won in the same week: {v.won.n} orders · {money(v.won.value)}</p>
           </Card>
+          {v.products && (
+            <Card title="Products we lose most often" subtitle="Last 90 days: on quotes of lost enquiries, against quotes that became orders">
+              {v.products.length ? (
+                <table className="w-full text-sm">
+                  <thead><tr className="text-left text-xs text-ms-muted"><th className="pb-1">Product</th><th className="pb-1 text-right">Lost</th><th className="pb-1 text-right">Won</th><th className="pb-1 text-right">Discount lost / won</th></tr></thead>
+                  <tbody className="divide-y divide-ms-line">
+                    {v.products.map((p) => (
+                      <tr key={p.product_id}>
+                        <td className="py-1.5"><Link href={`/products/${p.product_id}`} className="hover:underline">{p.name}</Link>
+                          <span className="block text-xs text-ms-muted">{money(p.lost_value)} lost</span></td>
+                        <td className="py-1.5 text-right font-semibold text-ms-bad">{p.lost}</td>
+                        <td className="py-1.5 text-right text-ms-ok">{p.won}</td>
+                        <td className="py-1.5 text-right text-xs">{p.lost_disc ?? '—'}% / {p.won_disc ?? '—'}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : <p className="text-sm text-ms-muted">Not enough lost quotes in the last 90 days to show a pattern.</p>}
+            </Card>
+          )}
+          {v.bands && v.bands.length > 0 && (
+            <Card title="By quote size" subtitle="Last 90 days: how often we win at each quote value">
+              <ul className="space-y-2">
+                {v.bands.map((b) => {
+                  const n = b.won + b.lost; const rate = n ? Math.round((b.won / n) * 100) : 0;
+                  return (
+                    <li key={b.band} className="text-sm">
+                      <div className="flex justify-between gap-2"><span>{b.band}</span><span className="text-ms-muted">won {b.won} of {n} · {rate}%</span></div>
+                      <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-ms-bad-soft"><div className="h-2 bg-ms-ok" style={{ width: `${rate}%` }} /></div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
         </div>
       )}
     </>

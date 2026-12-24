@@ -287,6 +287,21 @@ export default function QuotePage() {
     setDirty(true);
     setTimeout(() => setInfo(n ? `Same finishes put on ${n} other item${n === 1 ? '' : 's'}. Save to keep them.` : 'No other item has these materials.'), 0);
   };
+  /** Fit to budget: put a lower-priced version of the same piece on this line (quantity and discount stay; finishes it also has stay) */
+  const swapProduct = async (key: string, pid: string) => {
+    const { data } = await supabase.from('products').select(PRODUCT_COLS).eq('id', pid).maybeSingle();
+    if (!data) return;
+    const p = data as Product;
+    const { data: sl } = await supabase.from('product_material_slots').select('slot_key').eq('product_id', pid);
+    const allowed = ((sl as { slot_key: string }[]) || []).map((r) => r.slot_key);
+    setProductSlots((m) => ({ ...m, [pid]: allowed }));
+    setLines((ls) => ls.map((l) => (l.key !== key ? l : {
+      ...l, product: p, description: p.name, unit_mrp: p.mrp != null ? String(p.mrp) : l.unit_mrp, dims: startDims(p), cost_sheet_id: null,
+      sets: l.sets.map((st) => ({ ...st, choices: Object.fromEntries(Object.entries(st.choices).filter(([k2]) => !allowed.length || allowed.includes(k2))) })),
+    })));
+    setDirty(true);
+    setInfo(`Swapped to ${p.name}. Check the finishes and save.`);
+  };
   const addPack = async (bundleId: string) => {
     if (dirty && !(await save(true))) return;
     if (await rpc('os_quote_add_lines', { p_quote: id, p: { bundle_id: bundleId } }, 'Room pack added.')) await load();
@@ -508,9 +523,8 @@ export default function QuotePage() {
               mine={memory?.mine || []} onPack={addPack} />}
           </Card>
 
-          {quote.lead_id && (
-            <Attachments entityType="quote" entityId={quote.id} canAdd={access.can('sales.quotes', 'edit')} canRemove={access.can('sales.quotes', 'delete')} title="Files on this quote" />
-          )}
+          {/* every quote's files, also quotes brought over from Odoo without an enquiry */}
+          <Attachments entityType="quote" entityId={quote.id} canAdd={access.can('sales.quotes', 'edit')} canRemove={access.can('sales.quotes', 'delete')} title="Files on this quote" />
           {quote.legacy_number && <OdooNotes quoteId={quote.id} />}
           {quote.state !== 'cancelled' && quote.state !== 'confirmed' && <AskHelp quoteId={quote.id} compact />}
           {(quote.state === 'draft' || quote.state === 'sent') && quote.number ? (
@@ -528,8 +542,10 @@ export default function QuotePage() {
           {editable && productLines.length > 0 && (
             <FitBudget totalMrp={productLines.reduce((a, l) => a + (num(l.qty) || 0) * (num(l.unit_mrp) || 0), 0)}
               total={productLines.reduce((a, l) => a + lineAmount(l), 0)} limit={limit}
-              lines={productLines.map((l) => ({ key: l.key, name: l.product?.name || l.description.split('\n')[0] || 'Custom item', amount: (num(l.qty) || 0) * (num(l.unit_mrp) || 0) }))}
-              onApply={(pct) => { setLines((ls) => ls.map((l) => (l.line_kind === 'product' ? { ...l, discount_pct: String(pct) } : l))); setDirty(true); }} />
+              lines={productLines.map((l) => ({ key: l.key, name: l.product?.name || l.description.split('\n')[0] || 'Custom item', amount: (num(l.qty) || 0) * (num(l.unit_mrp) || 0),
+                product_id: l.product?.id || null, qty: num(l.qty) || 1, mrp: num(l.unit_mrp) || 0 }))}
+              onApply={(pct) => { setLines((ls) => ls.map((l) => (l.line_kind === 'product' ? { ...l, discount_pct: String(pct) } : l))); setDirty(true); }}
+              onSwap={swapProduct} />
           )}
           {(quote.state === 'draft' || quote.state === 'sent') && productLines.length > 0 && (
             <WinDiscount quoteId={quote.id} limit={limit}

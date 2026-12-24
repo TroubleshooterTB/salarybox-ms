@@ -18,7 +18,7 @@ import { TeamAsksCard } from '@/components/sales/HelpList';
 import CollaboratorsDue from '@/components/sales/CollaboratorsDue';
 import NudgesCard from '@/components/sales/NudgesCard';
 import { QuoteRequestsCard } from '@/components/sales/BriefList';
-import { LapsingCard } from '@/components/sales/QuoteSend';
+import { LapsingCard, QuietCard } from '@/components/sales/QuoteSend';
 import { CalendarClock } from 'lucide-react';
 import GateChips from '@/components/orders/GateChips';
 import { DelaysToSend } from '@/components/production/PlanCards';
@@ -131,6 +131,7 @@ export default function MyDay() {
         <div className="space-y-5">
           <QuoteRequestsCard />
           <LapsingCard />
+          <QuietCard />
           {me && <DelaysToSend me={me} />}
           <CashToClose href="/sales/cash" />
           <MyTickets />

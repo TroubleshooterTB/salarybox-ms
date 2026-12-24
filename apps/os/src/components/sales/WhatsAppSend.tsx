@@ -11,6 +11,9 @@ import useStore from '@/store';
 import { waHref } from '@/lib/sales';
 import { type WaTemplate, fillTemplate } from '@/lib/collab';
 
+type Lang = 'en' | 'hi' | 'mr';
+const LANGS: [Lang, string][] = [['en', 'English'], ['hi', 'हिंदी'], ['mr', 'मराठी']];
+
 let cache: WaTemplate[] | null = null;
 export function useWaTemplates() {
   const [t, setT] = useState<WaTemplate[]>(cache || []);
@@ -33,13 +36,30 @@ export default function WhatsAppSend({ phone, name, leadId, collaboratorId, quot
   const me = (userProfile?.full_name as string | undefined)?.split(' ')[0] || '';
   const [open, setOpen] = useState(!!startOpen);
   const [text, setText] = useState(preset || '');
+  // the customer's language (remembered on the customer); ready messages come in English, Hindi and Marathi
+  const [lang, setLang] = useState<Lang | null>(leadId ? null : 'en');
+  const [cur, setCur] = useState(prefer || '');
   const first = (name || '').replace(/^(Mr\.|Mrs\.|Ms\.|Dr\.|Ar\.|ID)\s+/i, '').split(' ')[0];
-  const fill = (t: WaTemplate) => setText(fillTemplate(t.text, { name: first, me, quote: quote || '', link: link || '' }));
+  const inLang = (l: Lang) => templates.filter((t) => (t.lang || 'en') === l);
+  const fill = (t: WaTemplate) => { setCur(t.name); setText(fillTemplate(t.text, { name: first, me, quote: quote || '', link: link || '' })); };
   useEffect(() => {
-    if (!open || text || !templates.length) return;
-    fill(templates.find((t) => t.name === prefer) || templates[0]);
+    if (!leadId) return;
+    supabase.rpc('os_lead_language', { p_lead: leadId }).then(({ data }) => setLang(((data as Lang) || 'en')));
+  }, [leadId]);
+  useEffect(() => {
+    if (!open || text || !templates.length || !lang) return;
+    const list = inLang(lang).length ? inLang(lang) : inLang('en');
+    const t = list.find((x) => x.name === prefer) || list[0];
+    if (t) fill(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, templates]);
+  }, [open, templates, lang]);
+  const switchLang = (l: Lang) => {
+    setLang(l);
+    if (leadId) void supabase.rpc('os_lead_language_set', { p_lead: leadId, p_lang: l });
+    const t = inLang(l).find((x) => x.name === cur) || inLang(l)[0];
+    if (t) fill(t);
+  };
+  const shown = lang && inLang(lang).length ? inLang(lang) : inLang('en');
 
   if (!phone) return null;
   const log = async () => {
@@ -50,8 +70,17 @@ export default function WhatsAppSend({ phone, name, leadId, collaboratorId, quot
   if (!open) return <Button className="w-full" variant="ghost" onClick={() => setOpen(true)}><MessageCircle className="mr-1.5 h-4 w-4" />WhatsApp</Button>;
   return (
     <div className="w-full space-y-2 rounded-[12px] border border-ms-line bg-ms-surface-2 p-3">
+      {templates.some((t) => t.lang && t.lang !== 'en') && (
+        <div className="flex items-center gap-1 text-xs">
+          <span className="text-ms-muted">Customer&apos;s language:</span>
+          {LANGS.map(([code, label]) => (
+            <button key={code} type="button" onClick={() => switchLang(code)}
+              className={`rounded-full px-2.5 py-0.5 font-semibold ${lang === code ? 'bg-ms-ink text-ms-surface' : 'border border-ms-line text-ms-muted hover:text-ms-ink'}`}>{label}</button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
-        {templates.map((t) => (
+        {shown.map((t) => (
           <button key={t.name} type="button" onClick={() => fill(t)}
             className="rounded-full border border-ms-line bg-ms-surface px-2.5 py-1 text-xs font-semibold text-ms-muted hover:text-ms-ink">{t.name}</button>
         ))}

@@ -35,7 +35,7 @@ export function daysTo(d: string | null | undefined): number | null {
   return Math.round((t - today.getTime()) / 86400000);
 }
 
-export interface WaTemplate { name: string; text: string }
+export interface WaTemplate { name: string; text: string; lang?: 'en' | 'hi' | 'mr' }
 export function fillTemplate(t: string, v: Record<string, string | null | undefined>) {
   return t.replace(/\{(\w+)\}/g, (_, k) => (v[k] ?? '').toString()).replace(/\s+([,.])/g, '$1').trim();
 }

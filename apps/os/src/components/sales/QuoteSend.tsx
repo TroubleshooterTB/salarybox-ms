@@ -34,6 +34,7 @@ export function QuoteSend({ quoteId, leadId, number, state, status, onSend, onRe
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [copied, setCopied] = useState(false);
+  const [follow, setFollow] = useState<{ at: string; set: boolean } | null>(null);
   useEffect(() => {
     if (!leadId) return;
     supabase.from('sales_lead_list').select('contact_phone, phone_visible, contact_name').eq('id', leadId).maybeSingle().then(({ data }) => setLead(data as LeadPhone));
@@ -46,6 +47,9 @@ export function QuoteSend({ quoteId, leadId, number, state, status, onSend, onRe
     setBusy(false);
     if (error) return setErr(rpcError(error));
     setLink(`${window.location.origin}/s/${data as string}`);
+    // the next follow-up is set by itself (in a couple of days), unless one is already set sooner
+    const f = await supabase.rpc('os_quote_followup_after_send', { p_quote: quoteId });
+    if (!f.error && f.data && (f.data as { at?: string }).at) setFollow(f.data as { at: string; set: boolean });
     onReload();
   };
   const phone = lead?.phone_visible ? lead.contact_phone : null;
@@ -66,6 +70,11 @@ export function QuoteSend({ quoteId, leadId, number, state, status, onSend, onRe
           {phone ? <WhatsAppSend phone={phone} name={lead?.contact_name} leadId={leadId || undefined} quote={number} link={link} prefer="Quotation" startOpen onSent={onReload} />
             : <p className="text-xs text-ms-muted">No mobile number you can see on the enquiry. Copy the link and send it.</p>}
           <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard?.writeText(link); setCopied(true); }}>{copied ? 'Copied' : 'Copy the link'}</Button>
+          {follow && (
+            <p className="text-xs text-ms-muted">{follow.set ? 'Next follow-up set for ' : 'Next follow-up stays on '}
+              <b className="text-ms-ink">{new Date(follow.at).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</b>.
+              {leadId && <> <Link href={`/sales/leads/${leadId}`} className="underline">Change it on the enquiry</Link></>}</p>
+          )}
         </div>
       )}
     </Card>
@@ -121,11 +130,27 @@ export function LapseRescue({ quoteId, number, validUntil, state, status, leadId
 }
 
 /** Fit to a budget: the discount needed on every item to reach the customer's figure, against my limit */
-export function FitBudget({ totalMrp, total, limit, lines, onApply }: {
-  totalMrp: number; total: number; limit: number | null; lines: { key: string; name: string; amount: number }[]; onApply: (pct: number) => void;
+interface Swap { key: string; name: string; qty: number; options: { product_id: string; name: string; mrp: number; saving: number; why: string; series: string | null }[] }
+export function FitBudget({ totalMrp, total, limit, lines, onApply, onSwap }: {
+  totalMrp: number; total: number; limit: number | null;
+  lines: { key: string; name: string; amount: number; product_id?: string | null; qty?: number; mrp?: number }[];
+  onApply: (pct: number) => void; onSwap?: (key: string, productId: string) => void;
 }) {
   const [b, setB] = useState('');
+  const [swaps, setSwaps] = useState<Swap[]>([]);
   const budget = Number(b.replace(/[^\d]/g, '')) || 0;
+  const sig = lines.map((l) => `${l.key}:${l.product_id || ''}:${l.qty || 0}:${l.mrp || 0}`).join(',');
+  // cheaper versions of the same pieces, asked only when the quote is above the budget
+  useEffect(() => {
+    if (!onSwap || !budget || budget >= total) { setSwaps([]); return; }
+    const t = setTimeout(() => {
+      const p = lines.filter((l) => l.product_id && l.mrp).map((l) => ({ key: l.key, product_id: l.product_id, qty: l.qty || 1, mrp: l.mrp }));
+      if (!p.length) return setSwaps([]);
+      supabase.rpc('os_cheaper_options', { p }).then(({ data }) => setSwaps((data as Swap[]) || []));
+    }, 500);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [budget, total, sig, !!onSwap]);
   if (totalMrp <= 0) return null;
   const pct = budget ? Math.max(0, Math.ceil((1 - budget / totalMrp) * 200) / 2) : 0;
   const within = limit == null || pct <= limit;
@@ -142,9 +167,45 @@ export function FitBudget({ totalMrp, total, limit, lines, onApply }: {
               {within ? <span className="text-ms-ok">Within your limit.</span> : <span className="text-ms-warn">Above your limit of {limit}%: it will need approval.</span>}</p>
             {pct <= 100 && <Button size="sm" variant={within ? 'primary' : 'ghost'} onClick={() => onApply(pct)}>Put {pct}% on every item</Button>}
             {drop && <p className="text-xs text-ms-muted">Or remove <b>{drop.name}</b> and give {limit}% to fit the budget.</p>}
+            {swaps.length > 0 && (
+              <div className="border-t border-ms-line pt-2">
+                <p className="mb-1 text-xs font-semibold text-ms-muted">Or a lower-priced version of the same piece (before discount):</p>
+                <ul className="space-y-1.5">
+                  {swaps.flatMap((s) => s.options.slice(0, 2).map((o) => (
+                    <li key={s.key + o.product_id} className="flex items-center gap-2 text-xs">
+                      <span className="min-w-0 flex-1"><b>{s.name}</b> → {o.name}{o.series ? ` (${o.series})` : ''}
+                        <span className="block text-ms-muted">{o.why} · {money(o.mrp)} each · saves {money(o.saving)}</span></span>
+                      <Button size="sm" variant="ghost" onClick={() => onSwap?.(s.key, o.product_id)}>Swap</Button>
+                    </li>
+                  )))}
+                </ul>
+              </div>
+            )}
           </div>
         )
       )}
+    </Card>
+  );
+}
+
+/** Sales day: my sent quotes with no answer and no activity for some days */
+export function QuietCard() {
+  const [rows, setRows] = useState<{ id: string; number: string | null; customer: string | null; amount_total: number | null; quiet_days: number; views: number | null; last_seen_at: string | null; lead_id: string }[]>([]);
+  useEffect(() => { supabase.rpc('os_quotes_quiet').then(({ data }) => setRows((data as typeof rows) || [])); }, []);
+  if (!rows.length) return null;
+  return (
+    <Card title="Quotes gone quiet" subtitle="Sent, no answer and nothing logged for some days. Opened ones first: they are still thinking about it.">
+      <ul className="divide-y divide-ms-line">
+        {rows.slice(0, 8).map((r) => (
+          <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
+            <Link href={`/sales/quotes/${r.id}`} className="min-w-0 flex-1 hover:underline">
+              <b>{r.customer || r.number}</b> <span className="text-ms-muted">{r.number} · {money(r.amount_total)}</span>
+              <span className={`block text-xs ${r.views ? 'text-ms-ok' : 'text-ms-warn'}`}>Quiet for {r.quiet_days} days{r.views ? ` · opened ${r.views}× · last ${ago(r.last_seen_at)}` : ' · not opened'}</span>
+            </Link>
+            <Link href={`/sales/leads/${r.lead_id}`}><Button size="sm" variant="ghost">Call or message</Button></Link>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }
