@@ -298,7 +298,7 @@ export default function QuotePage() {
                   selectable={pickPrimary} onSelect={(on) => setPickPrimary((s) => { const n = new Set(s); if (on) n.add(l.key); else n.delete(l.key); return n; })} />
               ))}
             </div>
-            {editable && <AddBar onAdd={add} isSelection={isSelection} groups={groups} onProducts={loadProductSlots} />}
+            {editable && <AddBar onAdd={add} isSelection={isSelection} groups={groups} onProducts={loadProductSlots} quoteId={id} productIds={productLines.map((l) => l.product?.id).filter(Boolean) as string[]} />}
           </Card>
 
           {quote.lead_id && (
@@ -625,8 +625,9 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
   );
 }
 
-function AddBar({ onAdd, isSelection, groups, onProducts }: {
+function AddBar({ onAdd, isSelection, groups, onProducts, quoteId, productIds }: {
   onAdd: (l: Partial<Line>) => void; isSelection: boolean; groups: string[]; onProducts: (ids: string[]) => Promise<void>;
+  quoteId: string; productIds: string[];
 }) {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<Product[]>([]);
@@ -671,6 +672,13 @@ function AddBar({ onAdd, isSelection, groups, onProducts }: {
           </Select>
         )}
       </div>
+      {!isSelection && rows.length === 0 && (
+        <Hints quoteId={quoteId} productIds={productIds} onTake={async (p) => {
+          await onProducts([p.id]);
+          onAdd({ product: p, description: p.name, unit_mrp: p.mrp != null ? String(p.mrp) : '' });
+          supabase.rpc('os_quote_hint_taken', { p_quote: quoteId, p_product: p.id }).then(() => null);
+        }} />
+      )}
       {rows.length > 0 && (
         <ul className="mt-2 max-h-80 divide-y divide-ms-line overflow-y-auto rounded-ms border border-ms-line">
           {rows.map((p) => (
@@ -694,6 +702,45 @@ function AddBar({ onAdd, isSelection, groups, onProducts }: {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+interface Hint { id: string; name: string; code: string | null; mrp: number | null; image_path: string | null; with_name: string | null; orders: number; quotes: number; set_name: string | null }
+
+/** "Customers also took": products often ordered together with what is already on this quote. */
+function Hints({ quoteId, productIds, onTake }: { quoteId: string; productIds: string[]; onTake: (p: Product) => Promise<void> }) {
+  const [hints, setHints] = useState<Hint[]>([]);
+  const key = [...productIds].sort().join(',');
+  useEffect(() => {
+    if (!key) { setHints([]); return; }
+    const t = setTimeout(() => {
+      supabase.rpc('os_quote_hints', { p_quote: quoteId, p_products: key.split(','), p_limit: 5 })
+        .then(({ data }) => setHints((data as Hint[]) || []));
+    }, 600);
+    return () => clearTimeout(t);
+  }, [quoteId, key]);
+  const urls = useSignedUrls('os-catalogue', hints.map((h) => h.image_path));
+  if (hints.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <p className="mb-1.5 text-xs font-semibold text-ms-muted">Customers also took</p>
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {hints.map((h) => (
+          <button key={h.id} title={h.set_name ? `Part of the set "${h.set_name}"` : `Taken with ${h.with_name} in ${h.orders} order(s)`}
+            onClick={() => { setHints((x) => x.filter((y) => y.id !== h.id)); onTake({ id: h.id, name: h.name, code: h.code, legacy_code: null, mrp: h.mrp, image_path: h.image_path, brand_id: null }); }}
+            className="flex w-56 shrink-0 items-center gap-2 rounded-ms border border-ms-line bg-ms-surface p-2 text-left hover:border-ms-accent">
+            <span className="h-11 w-11 shrink-0 overflow-hidden rounded-[8px] bg-ms-surface-2">
+              {h.image_path && urls[h.image_path] && <img src={urls[h.image_path]} alt="" className="h-full w-full object-cover" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{h.name}</span>
+              <span className="block truncate text-[11px] text-ms-muted">{h.set_name ? `In the set ${h.set_name}` : `With ${h.with_name} · ${h.orders} orders`}</span>
+              <span className="block text-xs font-semibold">+ {money(h.mrp)}</span>
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -78,6 +78,7 @@ export const AREAS: MenuArea[] = [
   { key: 'purchase', label: 'Purchase', feature: 'module_purchase', home: '/purchase', module: 'purchase', pages: [
     { href: '/purchase', label: 'Purchase day', module: 'purchase', exact: true },
     { href: '/purchase/requests', label: 'Items to buy', module: 'purchase' },
+    { href: '/purchase/forecast', label: 'Material forecast', module: 'purchase' },
     { href: '/purchase/orders', label: 'Purchase orders', module: 'purchase' },
     { href: '/purchase/outside', label: 'Job work', module: 'purchase' },
     { href: '/purchase/quotes', label: 'Quote requests', module: 'purchase', more: true },
