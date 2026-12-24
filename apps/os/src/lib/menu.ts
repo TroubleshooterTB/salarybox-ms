@@ -36,6 +36,7 @@ export const AREAS: MenuArea[] = [
     { href: '/sales/present', label: 'Show the customer', module: 'sales.leads', more: true },
     { href: '/sales/offers', label: 'Offers', module: 'sales.quotes', more: true },
     { href: '/sales/commission', label: 'Sales incentives', module: 'sales.leads', more: true },
+    { href: '/sales/hints', label: 'Quote hints: are they used?', module: 'sales.leads', action: 'approve', more: true },
   ] },
   { key: 'orders', label: 'Orders', feature: 'module_sales', home: '/orders/all', module: 'sales.orders', pages: [
     { href: '/orders/all', label: 'All orders', module: 'sales.orders' },
