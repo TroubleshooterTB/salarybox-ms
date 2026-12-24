@@ -7,7 +7,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 
 export const AREA_ICON: Record<string, LucideIcon> = {
-  sales: Briefcase, orders: ClipboardList, design: PenTool, costing: Calculator, factory: Factory, purchase: ShoppingCart,
+  sales: Briefcase, orders: ClipboardList, products: Package, design: PenTool, costing: Calculator, factory: Factory, purchase: ShoppingCart,
   stores: Warehouse, dispatch: Truck, accounts: Landmark, service: Headphones, marketing: Megaphone, partners: Handshake,
   hr: Users, office: FileText, reports: BarChart3, admin: Settings, tasks: CalendarCheck,
 };

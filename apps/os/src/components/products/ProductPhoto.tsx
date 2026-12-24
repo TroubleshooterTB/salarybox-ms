@@ -64,7 +64,7 @@ export function photoForName(name: string): Promise<string | null> {
   return byName.get(k)!;
 }
 
-const SIZES = { xs: 'h-8 w-8', sm: 'h-12 w-12', md: 'h-16 w-16', lg: 'h-24 w-24', xl: 'h-32 w-32' } as const;
+const SIZES = { xs: 'h-8 w-8', sm: 'h-12 w-12', md: 'h-16 w-16', lg: 'h-24 w-24', xl: 'h-32 w-32', fill: 'aspect-square w-full' } as const;
 
 export default function ProductPhoto({ own, catalogue: catPath, name, size = 'md', className = '', rounded = 'rounded-[10px]' }: {
   own?: string | null; catalogue?: string | null; name?: string | null; size?: keyof typeof SIZES; className?: string; rounded?: string;

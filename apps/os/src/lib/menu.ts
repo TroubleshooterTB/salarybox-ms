@@ -41,6 +41,12 @@ export const AREAS: MenuArea[] = [
     { href: '/orders/payments', label: 'Payments to verify', module: 'accounts', action: 'approve' },
     { href: '/orders/documents', label: 'Documents to verify', module: 'accounts', action: 'create' },
   ] },
+  { key: 'products', label: 'Products', feature: 'module_products', home: '/products', module: 'catalogue', pages: [
+    { href: '/products', label: 'All products', module: 'catalogue', exact: true },
+    { href: '/products/new', label: 'New product', module: 'catalogue', action: 'edit' },
+    { href: '/products/approvals', label: 'To approve', module: 'catalogue', action: 'approve' },
+    { href: '/products/collections', label: 'Collections and categories', module: 'catalogue', more: true },
+  ] },
   { key: 'design', label: 'Design', feature: 'module_design', home: '/design', module: 'design', pages: [
     { href: '/design', label: 'Design jobs', module: 'design', exact: true },
     { href: '/design/team', label: 'Team board', module: 'design', action: 'approve' },
