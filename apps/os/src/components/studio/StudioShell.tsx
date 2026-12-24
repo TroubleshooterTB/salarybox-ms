@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import AppSidebar from '@/components/os/AppSidebar';
+import NavBar from '@/components/os/NavBar';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
 import useStore from '@/store';
@@ -77,11 +78,8 @@ export default function StudioShell({ children }: { children: React.ReactNode })
             <AppSidebar access={access} theme={theme} toggleTheme={toggleTheme} onClose={() => setMenuOpen(false)} />
           </aside>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between border-b border-ms-line px-4 py-3 md:hidden">
-              <button onClick={() => setMenuOpen(true)} className="flex items-center gap-1.5 rounded-full border border-ms-line bg-ms-surface px-3 py-1.5 text-sm font-semibold shadow-ms">☰ Menu</button>
-              <span className="text-sm font-extrabold">Admin Studio</span>
-            </div>
-            <main className="mx-auto max-w-6xl px-4 pb-20 pt-6 md:px-8 md:pb-20 md:pt-8">{body}</main>
+            <NavBar title="Admin Studio" onMenu={() => setMenuOpen(true)} />
+            <main className="mx-auto max-w-6xl px-4 pb-20 pt-6 md:px-8 md:pb-20 md:pt-6">{body}</main>
             {session && access.available && <HelpBar />}
           </div>
         </div>

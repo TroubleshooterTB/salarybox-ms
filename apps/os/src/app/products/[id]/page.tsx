@@ -13,6 +13,7 @@ import { useSignedUrls } from '@/lib/files';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import ProductPhoto from '@/components/products/ProductPhoto';
 import ProductForm, { draftToJson, type ProductDraft } from '@/components/products/ProductForm';
+import TidyCard, { tidyMissing } from '@/components/products/TidyCard';
 import {
   DIM_LABEL, STATUS_LABEL, STATUS_TONE, TYPE_LABEL, dimsText, loadMasters, rupees, uploadProductPhoto,
   type Masters, type ProductRow,
@@ -33,7 +34,9 @@ const EVENT_LABEL: Record<string, string> = {
 
 export default function ProductPage() {
   const { id } = useParams<{ id: string }>();
-  const added = useSearchParams().get('added') === '1';
+  const sp = useSearchParams();
+  const added = sp.get('added') === '1';
+  const tidying = sp.get('tidy') === '1';
   const access = useWorkspaceAccess();
   const canEdit = access.can('catalogue', 'edit');
   const [p, setP] = useState<ProductRow | null>(null);
@@ -69,7 +72,7 @@ export default function ProductPage() {
 
   return (
     <>
-      <Link href="/products" className="mb-3 inline-flex items-center gap-1 text-sm text-ms-muted hover:text-ms-ink"><ChevronLeft className="h-4 w-4" />All products</Link>
+      <Link href={tidying ? '/products?tab=tidy' : '/products'} className="mb-3 inline-flex items-center gap-1 text-sm text-ms-muted hover:text-ms-ink"><ChevronLeft className="h-4 w-4" />{tidying ? 'Back to needs tidying' : 'All products'}</Link>
       <div className="mb-4 flex flex-wrap items-start gap-4">
         <ProductPhoto catalogue={p.image_path} name={p.name} size="lg" />
         <div className="min-w-0 flex-1">
@@ -91,6 +94,11 @@ export default function ProductPage() {
       {p.status !== 'retired' && p.status !== 'active' && <div className="mb-4"><Steps steps={['Basics', 'Photos and finishes', 'GM approves', 'In the catalogue']} current={step} /></div>}
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
 
+      {p.status === 'active' && (tidyMissing(p).length > 0 || tidying) && (canEdit
+        ? <div className="mb-4"><TidyCard p={p} m={m} photos={photos}
+            onSaved={async (t) => { setMsg({ tone: 'ok', text: t }); await load(); }} onError={(t) => setMsg({ tone: 'bad', text: t })}
+            goToSize={() => setTab('details')} tidying={tidying} /></div>
+        : tidyMissing(p).some((k) => k !== 'size') && <div className="mb-4"><Notice tone="warn">Still missing: {tidyMissing(p).filter((k) => k !== 'size').join(', ')}. Design or Marketing can fill these in.</Notice></div>)}
       <div className="mb-4 flex gap-1 overflow-x-auto border-b border-ms-line">
         {TABS.map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)}

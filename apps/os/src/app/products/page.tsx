@@ -26,6 +26,7 @@ export default function ProductsPage() {
   const access = useWorkspaceAccess();
   const canEdit = access.can('catalogue', 'edit');
   const [tab, setTab] = useState<Tab>('active');
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t && TABS.some((x) => x.key === t)) setTab(t as Tab); }, []);
   const [q, setQ] = useState('');
   const [brand, setBrand] = useState('');
   const [category, setCategory] = useState('');
@@ -132,7 +133,7 @@ export default function ProductsPage() {
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         {rows.map((p) => (
-          <Link key={p.id} href={`/products/${p.id}`}
+          <Link key={p.id} href={`/products/${p.id}${tab === 'tidy' ? '?tidy=1' : ''}`}
             className="group overflow-hidden rounded-[14px] border border-ms-line bg-ms-surface transition hover:-translate-y-0.5 hover:shadow-md">
             <div className="relative">
               <ProductPhoto catalogue={p.image_path} name={p.name} size="fill" rounded="rounded-none" className="border-0 border-b" />
@@ -142,6 +143,12 @@ export default function ProductsPage() {
               )}
             </div>
             <div className="space-y-0.5 p-2.5">
+              {tab === 'tidy' && (
+                <div className="mb-1 flex flex-wrap gap-1">
+                  {[!p.code && 'No code', !p.category_name && 'No category', !p.collection_name && 'No collection', !p.image_path && 'No photo', !p.brand_code && 'No brand']
+                    .filter(Boolean).map((t) => <span key={t as string} className="rounded-full bg-ms-bad-soft px-1.5 py-0.5 text-[10px] font-bold text-ms-bad">{t}</span>)}
+                </div>
+              )}
               <div className="line-clamp-2 text-sm font-semibold leading-snug text-ms-ink group-hover:text-ms-primary">{p.name}</div>
               <div className="truncate text-[11px] text-ms-muted">
                 {[p.brand_code, p.collection_name, p.category_name].filter(Boolean).join(' · ') || 'Not sorted yet'}

@@ -3,6 +3,7 @@
 // Shell for every Minimal Stroke OS screen: the one app sidebar (all areas a person may open), theme switch and the
 // feature-switch gate. `nav` is kept for older callers; the menu itself comes from lib/menu.ts.
 
+import NavBar from '@/components/os/NavBar';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState } from 'react';
@@ -71,11 +72,8 @@ export default function WorkspaceShell({ title, feature, nav, children }:
             <AppSidebar access={access} theme={theme} toggleTheme={toggleTheme} onClose={() => setMenuOpen(false)} />
           </aside>
           <div className="min-w-0 flex-1">
-            <div className="sticky top-0 z-30 flex items-center justify-between border-b border-ms-line bg-ms-bg/90 px-4 py-3 backdrop-blur md:hidden print:hidden">
-              <button onClick={() => setMenuOpen(true)} className="flex items-center gap-1.5 rounded-full border border-ms-line bg-ms-surface px-3 py-1.5 text-sm font-semibold shadow-ms">☰ Menu</button>
-              <span className="text-sm font-extrabold">{title}</span>
-            </div>
-            <main className="mx-auto max-w-7xl px-4 pb-20 pt-5 md:px-8 md:pb-20 md:pt-8 print:max-w-none print:p-0">{body}</main>
+            <NavBar title={title} onMenu={() => setMenuOpen(true)} />
+            <main className="mx-auto max-w-7xl px-4 pb-20 pt-5 md:px-8 md:pb-20 md:pt-6 print:max-w-none print:p-0">{body}</main>
             {session && access.available && device === 'ok' && <HelpBar />}
             <ToastHost />
           </div>
