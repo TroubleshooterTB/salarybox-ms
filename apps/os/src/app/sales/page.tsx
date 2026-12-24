@@ -124,7 +124,7 @@ export default function MyDay() {
   return (
     <>
       <PageHeader title={hello} subtitle="Who to call, and which quotes and orders need you today."
-        actions={<div className="flex gap-2">{access.can('sales.leads', 'approve') && <Link href="/sales/quote-requests/new"><Button variant="ghost">Ask for a quote</Button></Link>}<Link href="/sales/tomorrow"><Button variant="ghost"><CalendarClock className="h-4 w-4" /> Tomorrow&apos;s plan</Button></Link>
+        actions={<div className="flex gap-2">{access.can('sales.quotes', 'create') && <Link href="/sales/quote-requests/new"><Button variant="ghost">{access.can('sales.leads', 'approve') ? 'Ask for a quote' : 'Note a request from the MD'}</Button></Link>}<Link href="/sales/tomorrow"><Button variant="ghost"><CalendarClock className="h-4 w-4" /> Tomorrow&apos;s plan</Button></Link>
           {access.can('sales.leads', 'create') && <Link href="/sales/leads/new"><Button variant="accent">+ New enquiry</Button></Link>}</div>} />
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
       {!d ? <p className="text-sm text-ms-muted">Loading…</p> : (

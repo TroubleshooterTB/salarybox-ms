@@ -63,7 +63,7 @@ function RequestPage() {
   return (
     <>
       <PageHeader title={`Quote for ${b.customer_name || 'a customer'}`}
-        subtitle={`Asked by ${b.asked_by_name || '—'} for ${b.assigned_to_name || '—'} · ${ago(b.created_at)}`}
+        subtitle={`Asked by ${b.asked_by_name || '—'}${b.recorded_by_name ? ` (noted by ${b.recorded_by_name})` : ''} for ${b.assigned_to_name || '—'} · ${ago(b.created_at)}`}
         actions={<div className="flex flex-wrap items-center gap-2">
           {b.urgent && <Badge tone="bad">Urgent</Badge>}
           <Badge tone={st.tone}>{st.label}</Badge>
@@ -79,7 +79,7 @@ function RequestPage() {
           </div>
 
           {b.has_voice && (
-            <Card title="Voice note" subtitle={`From ${b.asked_by_name}. Listen to the end; it is the full instruction.`} icon={<Headphones />}>
+            <Card title="Voice note" subtitle={b.recorded_by_name ? `${b.recorded_by_name} noting what ${b.asked_by_name} asked. Listen to the end.` : `From ${b.asked_by_name}. Listen to the end; it is the full instruction.`} icon={<Headphones />}>
               {voiceUrl ? <audio controls src={voiceUrl} className="w-full" onEnded={() => setHeard(true)} /> : <p className="text-sm text-ms-muted">Loading the voice note…</p>}
               {b.transcript && (
                 <details className="mt-2 text-sm"><summary className="cursor-pointer text-ms-accent">Words of the voice note</summary>

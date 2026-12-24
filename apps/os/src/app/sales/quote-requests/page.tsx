@@ -26,7 +26,7 @@ export default function QuoteRequests() {
   return (
     <>
       <PageHeader title="Quote requests" subtitle="Quotes your manager asked you to make, with every detail in one place. Confirm you understood, then make the quote in one tap."
-        actions={canAsk ? <Link href="/sales/quote-requests/new"><Button variant="accent"><Mic className="h-4 w-4" /> Ask for a quote</Button></Link> : undefined} />
+        actions={<Link href="/sales/quote-requests/new"><Button variant="accent"><Mic className="h-4 w-4" /> {canAsk ? 'Ask for a quote' : 'Note a request from the MD'}</Button></Link>} />
       <label className="mb-3 flex items-center gap-2 text-sm text-ms-muted"><input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} /> Show finished ones too</label>
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="For me to make">

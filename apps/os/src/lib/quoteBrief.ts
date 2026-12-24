@@ -14,7 +14,7 @@ export interface Brief {
   payment_schedule: string | null; delivery_by: string | null; due_at: string | null; urgent: boolean; instructions: string | null; transcript: string | null;
   voice_seconds: number | null; status: 'sent' | 'question' | 'understood' | 'quote_made' | 'done' | 'cancelled'; understood_at: string | null;
   quote_id: string | null; created_at: string; updated_at: string;
-  has_voice: boolean; asked_by_name: string | null; assigned_to_name: string | null; brand_name: string | null; schedule_text: string | null;
+  has_voice: boolean; asked_by_name: string | null; recorded_by_name?: string | null; assigned_to_name: string | null; brand_name: string | null; schedule_text: string | null;
   quote_number: string | null; is_asker: boolean; is_maker: boolean; events: BriefEvent[];
 }
 

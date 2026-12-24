@@ -55,19 +55,29 @@ function NewRequest() {
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad' | 'warn'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [allowed, setAllowed] = useState<boolean | null>(null);
+  // Recording a request the MD, GM or Sales Head gave in person: who asked, and anyone in sales can make it
+  const [opts, setOpts] = useState<{ can_ask: boolean; can_record: boolean; askers: Person[]; makers: Person[] } | null>(null);
+  const [forWho, setForWho] = useState('');
+  const [me, setMe] = useState('');
 
   useEffect(() => {
     (async () => {
-      const [p, s, ok] = await Promise.all([
+      const [p, s, ok, u] = await Promise.all([
         supabase.rpc('os_sales_people', { p_module: 'sales.quotes' }),
         supabase.from('payment_schedules').select('code, name').eq('active', true).order('sort'),
-        supabase.rpc('os_brief_can_ask'),
+        supabase.rpc('os_brief_record_options'),
+        supabase.auth.getUser(),
       ]);
-      setPeople((p.data as Person[]) || []); setSchedules((s.data as Schedule[]) || []); setAllowed(!!ok.data);
+      const o = ok.data as typeof opts;
+      const uid = u.data.user?.id || '';
+      setPeople((p.data as Person[]) || []); setSchedules((s.data as Schedule[]) || []); setOpts(o); setMe(uid);
+      setAllowed(!!o && (o.can_ask || o.can_record));
+      if (o && !o.can_ask && !editId) { setTo(uid); if (o.askers.length === 1) setForWho(o.askers[0].id); }
       if (editId) {
         const { data } = await supabase.rpc('os_quote_brief_get', { p_id: editId });
         const b = data as Brief | null;
         if (!b) return;
+        if (b.recorded_by_name && b.asked_by) setForWho(b.asked_by);
         setTo(b.assigned_to); setCust({ name: b.customer_name || '', phone: b.customer_phone || '', city: b.city || '' });
         setBrand(b.brand_id || ''); setSegment(b.segment_code || ''); setBudget(b.budget ? String(b.budget) : '');
         setDisc(b.max_discount_pct != null ? String(b.max_discount_pct) : ''); setSched(b.payment_schedule || '');
@@ -137,7 +147,7 @@ function NewRequest() {
       dims: Object.fromEntries(Object.entries(r.size).filter(([, v]) => v && v.trim())),
     }));
     const { data, error } = await supabase.rpc('os_quote_brief_save', { p_id: editId, p: {
-      assigned_to: to, lead_id: lead?.id || null, customer_name: lead ? null : cust.name, customer_phone: lead ? null : cust.phone, city: lead ? lead.city : cust.city,
+      on_behalf_of: forWho || null, assigned_to: to, lead_id: lead?.id || null, customer_name: lead ? null : cust.name, customer_phone: lead ? null : cust.phone, city: lead ? lead.city : cust.city,
       brand_id: brand || null, segment_code: segment || null, items, budget: budget || null, max_discount_pct: disc === '' ? null : disc,
       payment_schedule: sched || null, delivery_by: delivery || null, due_at: due ? new Date(due).toISOString() : null, urgent,
       instructions: notes, transcript: words || null } });
@@ -152,16 +162,29 @@ function NewRequest() {
     router.push(`/sales/quote-requests/${id}?sent=1`);
   };
 
-  if (allowed === false) return <><PageHeader title="Ask for a quote" /><Notice tone="warn">Only the GM, MD and Sales Head can ask the team for quotes here.</Notice></>;
-  const toName = people.find((p) => p.id === to)?.full_name;
+  if (allowed === false) return <><PageHeader title="Ask for a quote" /><Notice tone="warn">Only the sales team, GM, MD and Sales Head can record quote requests.</Notice></>;
+  const recording = !!forWho || (!!opts && !opts.can_ask);
+  const makers = recording ? (opts?.makers || []) : people;
+  const toName = makers.find((p) => p.id === to)?.full_name;
+  const forName = opts?.askers.find((p) => p.id === forWho)?.full_name;
 
   return (
     <>
-      <PageHeader title={editId ? 'Change the quote request' : 'Ask for a quote'}
-        subtitle="Say it once, fully. The salesperson hears your voice note, ticks every point to show they understood, and the quote starts with all of it filled in." />
+      <PageHeader title={editId ? 'Change the quote request' : recording ? 'Note a quote request' : 'Ask for a quote'}
+        subtitle={recording
+          ? 'The MD, GM or Sales Head asked you in person? Note it here while it is fresh: say it back in a voice note and fill the form. They are told, so they can check it is right.'
+          : 'Say it once, fully. The salesperson hears your voice note, ticks every point to show they understood, and the quote starts with all of it filled in.'} />
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
+          {opts?.can_record && (
+            <Card title="Who asked for this quote?" subtitle={opts.can_ask ? 'Leave it as you, or note it for the MD, GM or Sales Head who asked in person.' : 'The person who asked you in person. They are told and can check it.'}>
+              <Select value={forWho} onChange={(e) => { setForWho(e.target.value); if (e.target.value && !to) setTo(me); }}>
+                {opts.can_ask ? <option value="">Me</option> : <option value="">Choose who asked…</option>}
+                {opts.askers.map((p) => <option key={p.id} value={p.id}>{p.full_name}{p.job_title ? ` · ${p.job_title}` : ''}</option>)}
+              </Select>
+            </Card>
+          )}
           <Card title="1. Say it" subtitle="Customer, items, sizes, finishes, discount, payment, when you need it. Any language.">
             <VoiceNote value={rec} onChange={(r) => { setRec(r); if (r?.words) setWords(r.words); }} />
             <div className="mt-3" /><Field label="What you said (correct it if needed)">
@@ -221,7 +244,7 @@ function NewRequest() {
           <Card title="4. Who makes it">
             <Select value={to} onChange={(e) => setTo(e.target.value)}>
               <option value="">Choose the salesperson…</option>
-              {people.map((p) => <option key={p.id} value={p.id}>{p.full_name}{p.job_title ? ` · ${p.job_title}` : ''}</option>)}
+              {makers.map((p) => <option key={p.id} value={p.id}>{p.id === me ? 'Me' : p.full_name}{p.job_title ? ` · ${p.job_title}` : ''}</option>)}
             </Select>
             <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-ms-muted">Quote needed by</p>
             <div className="mt-1 flex flex-wrap gap-1.5">
