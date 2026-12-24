@@ -7,6 +7,7 @@
 // glass / stone top rule); the catalogue text is locked; notes are checked for sizes, terms and spelling;
 // payment terms come from set schedules; the customer approves changed sizes before the order is booked.
 
+import BriefCard, { briefIssues, useBrief } from '@/components/sales/BriefCard';
 import QuoteOffersPanel from '@/components/sales/QuoteOffersPanel';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -136,6 +137,7 @@ export default function QuotePage() {
     loadGuard();
   }, [id]);
 
+  const brief = useBrief(id);
   const loadGuard = useCallback(async () => {
     const { data } = await supabase.rpc('os_quote_guard', { p_quote: id });
     if (!data) return;
@@ -234,12 +236,13 @@ export default function QuotePage() {
       else if (guard.terms_status === 'rejected') stop('terms_rejected', null, 'The payment terms were declined. Pick other terms.');
       if (!dirty) for (const c of guard.checks) if (!out.some((o) => o.code === c.code && o.item === c.item)) out.push(c);
     }
+    out.push(...briefIssues(brief, lines, guard?.payment_schedule));
     if (opts.valid_until) {
       const days = Math.round((+new Date(opts.valid_until) - +new Date(quote.quote_date || new Date())) / 864e5);
       if (days > usualDays) check('validity', null, `The quote is valid for ${days} days. The usual for ${settings.segmentName(quote.segment_code)} is ${usualDays} days.`);
     }
     return out;
-  }, [quote, lines, opts.notes, opts.valid_until, guard, dirty, vocab, tol, productSlots, usualDays, settings]);
+  }, [quote, lines, opts.notes, opts.valid_until, guard, dirty, vocab, tol, productSlots, usualDays, settings, brief]);
   const stopCount = issues.filter((i) => i.level === 'stop').length;
   let itemNo = 0;
 
@@ -422,6 +425,7 @@ export default function QuotePage() {
         </div>
 
         <div className="space-y-4">
+          {brief && quote.state === 'draft' && <BriefCard b={brief} />}
           {quote.state === 'draft' && quote.number && (
             <CheckPanel issues={issues} ack={ack} dirty={dirty} hasItems={productLines.length > 0} onGo={goTo}
               onAck={(k, on) => setAck((a) => { const x = new Set(a); if (on) x.add(k); else x.delete(k); return x; })} />
