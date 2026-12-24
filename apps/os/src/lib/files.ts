@@ -33,6 +33,19 @@ export async function signedUrls(bucket: string, paths: string[], seconds = 3600
       }
     }
   }
+  // Catalogue photos the browser could not get links for: ask the OS server, which checks catalogue access itself
+  const left = bucket === 'os-catalogue' ? missing.filter((p) => !out[p]) : [];
+  if (left.length) {
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      for (let i = 0; token && i < left.length; i += 200) {
+        const r = await fetch('/api/photos/sign', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ paths: left.slice(i, i + 200) }) });
+        if (!r.ok) { problems?.push(`photo links: ${r.status}`); break; }
+        const j = await r.json() as { urls: Record<string, string> };
+        for (const [p, u] of Object.entries(j.urls || {})) { out[p] = u; cache.set(key(bucket, p), { url: u, until: now + (seconds - 120) * 1000 }); }
+      }
+    } catch { /* offline: placeholders stay */ }
+  }
   return out;
 }
 

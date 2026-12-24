@@ -5,6 +5,13 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
+// The same id the app keeps for device approval (see HelpBar), made here if this browser has none yet
+function deviceId() {
+  let id = localStorage.getItem('ms-os-device');
+  if (!id) { id = crypto.randomUUID() + crypto.randomUUID().slice(0, 8); localStorage.setItem('ms-os-device', id); }
+  return id;
+}
+
 export default function Handoff() {
   const [error, setError] = useState('');
   useEffect(() => {
@@ -12,7 +19,7 @@ export default function Handoff() {
     window.history.replaceState(null, '', '/handoff');
     (async () => {
       if (!code) { setError('This link is not complete. Open it again from SalaryBox.'); return; }
-      const r = await fetch('/api/handoff/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+      const r = await fetch('/api/handoff/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, device: deviceId() }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.token_hash) { setError(j.error || 'Could not sign you in.'); return; }
       await supabase.auth.signOut({ scope: 'local' }).catch(() => {});

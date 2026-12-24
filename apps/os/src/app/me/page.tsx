@@ -75,6 +75,10 @@ export default function MyPage() {
       <PageHeader title={me?.name ? `Hello, ${me.name.split(' ')[0]}` : 'My page'} subtitle="Your payslips, leave, claims and letters, things HR needs from you and the company items you hold."
         actions={<Link href="/office/cover" className="text-sm font-semibold text-ms-accent hover:underline">Going away? Set who approves for you</Link>} />
       {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+      <Link href="/me/role" className="mb-4 flex items-center justify-between rounded-ms border border-ms-line/70 bg-ms-surface px-5 py-4 shadow-ms hover:bg-ms-surface-2">
+        <span><span className="block font-bold text-ms-ink">My role</span><span className="block text-sm text-ms-muted">Your job, your KRAs and KPIs, and your steps in the order journey</span></span>
+        <span className="text-sm font-semibold text-ms-accent">Open</span>
+      </Link>
       <MySalaryCard />
       <GoogleCalendarCard />
 

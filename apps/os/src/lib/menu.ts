@@ -13,6 +13,7 @@ export const MY_PAGES: MenuPage[] = [
   { href: '/approvals', label: 'Approvals' },
   { href: '/team', label: 'My team' },
   { href: '/me', label: 'My page', exact: true },
+  { href: '/me/role', label: 'My role' },
   { href: '/me/team', label: 'Thanks and celebrations' },
   { href: '/ideas', label: 'Ideas' },
 ];
