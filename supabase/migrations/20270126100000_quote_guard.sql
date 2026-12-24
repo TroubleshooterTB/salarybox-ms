@@ -777,4 +777,71 @@ grant execute on function public.os_quote_check(uuid), public.os_quote_guard(uui
   to authenticated;
 revoke all on function public.os_share_view(text), public.os_approval_answer(text, jsonb) from public, anon, authenticated;
 
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+-- 8. Changes stay on the quote. Sizes, notes, pictures and prices from Costing belong to the quote line only;
+--    nothing here ever changes the product. Revisions and copies of a quote carry them over in full,
+--    including the link to the Costing price (catalogue items with a changed size too).
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+create or replace function public.os_quote_lines_keep_cost()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- A revision (os_quote_derive) copies lines without the Costing link: take it from the line it copied
+  if new.cost_sheet_id is null and new.line_kind = 'product' and new.unit_mrp is not null then
+    select l.cost_sheet_id, l.costing_request_id into new.cost_sheet_id, new.costing_request_id
+    from public.quote_lines l
+    join public.quotes q on q.id = new.quote_id and l.quote_id = q.parent_quote_id
+    where l.cost_sheet_id is not null and l.product_id is not distinct from new.product_id
+      and l.description is not distinct from new.description and l.unit_mrp = new.unit_mrp and l.dims = new.dims
+    order by l.sort limit 1;
+  end if;
+  return new;
+end;
+$$;
+
+-- Copy a past quote to another enquiry: keep the Costing link as well
+create or replace function public.os_quote_copy_to(p_quote uuid, p_lead uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  q public.quotes;
+  v_id uuid;
+  ln public.quote_lines;
+  v_line uuid;
+  st public.quote_line_material_sets;
+  v_set uuid;
+begin
+  select * into q from public.quotes where id = p_quote;
+  if not found or not public.os_can_see_owned('sales.quotes', q.salesperson_id, q.brand_id) then
+    raise exception 'Quote not found';
+  end if;
+  v_id := public.os_quote_create(p_lead, case when q.quote_type in ('selection', 'primary') then q.quote_type else 'primary' end, q.brand_id);
+  update public.quotes set show_gst = q.show_gst, show_unit_discounted = q.show_unit_discounted,
+         show_discount_total = q.show_discount_total, notes = q.notes
+   where id = v_id;
+  for ln in select * from public.quote_lines where quote_id = p_quote order by sort loop
+    insert into public.quote_lines (quote_id, sort, line_kind, product_id, brand_id, description, qty, unit_mrp,
+                                    discount_pct, amount, dims, placement, customisation_required, customisation_note,
+                                    option_group, mrp_overridden, gst_rate, image_path, cost_sheet_id, costing_request_id)
+    values (v_id, ln.sort, ln.line_kind, ln.product_id, ln.brand_id, ln.description, ln.qty,
+            case when ln.product_id is not null and not coalesce(ln.mrp_overridden, false)
+                 then coalesce((select p.mrp from public.products p where p.id = ln.product_id and not p.archived), ln.unit_mrp)
+                 else ln.unit_mrp end,
+            ln.discount_pct, ln.amount, ln.dims, ln.placement, ln.customisation_required, ln.customisation_note,
+            ln.option_group, ln.mrp_overridden, ln.gst_rate, ln.image_path, ln.cost_sheet_id, ln.costing_request_id)
+    returning id into v_line;
+    for st in select * from public.quote_line_material_sets where line_id = ln.id order by sort loop
+      insert into public.quote_line_material_sets (line_id, qty, sort, note) values (v_line, st.qty, st.sort, st.note)
+      returning id into v_set;
+      insert into public.quote_material_choices (set_id, slot_key, finish_option_id)
+      select v_set, slot_key, finish_option_id from public.quote_material_choices where set_id = st.id;
+    end loop;
+  end loop;
+  perform public.os_quote_recalc(v_id);
+  insert into public.lead_activities (lead_id, kind, body, meta, created_by)
+  values (p_lead, 'note', 'Quote copied from ' || coalesce(q.number, 'an earlier quote'), jsonb_build_object('quote_id', v_id, 'from', p_quote), auth.uid());
+  return v_id;
+end;
+$$;
+revoke all on function public.os_quote_copy_to(uuid, uuid) from public, anon;
+grant execute on function public.os_quote_copy_to(uuid, uuid) to authenticated;
+
 commit;

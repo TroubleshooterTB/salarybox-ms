@@ -659,7 +659,7 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
                 {l.costing_request_id && <Link href={`/sales/costing/${l.costing_request_id}`} className="ml-2 font-semibold text-ms-ok hover:underline">Costed by Costing</Link>}</div>
               {p ? (
                 <>
-                  <div className="px-1 py-0.5 text-sm font-semibold" title="The catalogue text cannot be changed on a quote. Put customer changes in the size boxes or the customisation note.">{p.name}</div>
+                  <div className="px-1 py-0.5 text-sm font-semibold" title="The catalogue text cannot be changed on a quote. Put customer changes in the size boxes or the customisation note: they stay on this quote and its copies, never on the product.">{p.name}</div>
                   {spec && <p className="line-clamp-2 whitespace-pre-line px-1 text-[11px] text-ms-muted" title={spec}>{spec}</p>}
                 </>
               ) : (
@@ -721,7 +721,7 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
           {(l.open || l.customisation_note) && (
             <div className="grid gap-2 sm:grid-cols-2">
               <input value={l.customisation_note} disabled={!editable} spellCheck onChange={(e) => onChange({ customisation_note: e.target.value })}
-                placeholder="Customisation note (extra pillows, no armrest…). Sizes go in the size boxes."
+                placeholder="Customisation for this quote only (extra pillows, no armrest…). Sizes go in the size boxes."
                 className={`h-8 rounded-ms border bg-ms-surface px-2 text-xs ${hasSize(l.customisation_note) || hasTerms(l.customisation_note) ? 'border-ms-bad' : 'border-ms-line'}`} />
               <input value={l.placement} disabled={!editable} onChange={(e) => onChange({ placement: e.target.value })}
                 placeholder="Placement (balcony, lobby…)" className="h-8 rounded-ms border border-ms-line bg-ms-surface px-2 text-xs" />
