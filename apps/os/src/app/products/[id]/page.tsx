@@ -2,6 +2,8 @@
 
 // One product, everything about it: photos, basics and size, price and its history, finish choices, how it is made
 // and packed, where it has been used, and what changed. Design and Marketing edit; the GM approves.
+import TopRuleCard from '@/components/products/TopRuleCard';
+import { hasSize } from '@/lib/quoteGuard';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -109,7 +111,10 @@ export default function ProductPage() {
       </div>
 
       {tab === 'overview' && <Overview p={p} photos={photos} canEdit={canEdit} top={top} run={run} goTo={setTab} />}
-      {tab === 'details' && m && <Details p={p} m={m} canEdit={canEdit} onSaved={async (t) => { setMsg({ tone: 'ok', text: t }); await load(); }} onError={(t) => setMsg({ tone: 'bad', text: t })} />}
+      {tab === 'details' && m && <div className="space-y-4">
+        <Details p={p} m={m} canEdit={canEdit} onSaved={async (t) => { setMsg({ tone: 'ok', text: t }); await load(); }} onError={(t) => setMsg({ tone: 'bad', text: t })} />
+        <TopRuleCard productId={p.id} canEdit={canEdit} />
+      </div>}
       {tab === 'photos' && <Photos p={p} initial={photos} canEdit={canEdit} run={run} />}
       {tab === 'price' && <Price p={p} canEdit={canEdit || access.can('costing', 'edit')} top={top} run={run} />}
       {tab === 'materials' && <Materials p={p} canEdit={canEdit} run={run} />}
@@ -163,6 +168,9 @@ function Overview({ p, photos, canEdit, top, run, goTo }: {
           {p.spec_text && <><h4 className="mt-4 text-xs font-bold uppercase tracking-wide text-ms-muted">Printed on quotes</h4>
             <p className="mt-1 whitespace-pre-line text-sm text-ms-ink">{p.spec_text}</p></>}
           {p.description && <p className="mt-3 text-sm text-ms-muted">{p.description}</p>}
+          {(hasSize(p.spec_text) || hasSize(p.description)) && (
+            <p className="mt-2 rounded-[10px] bg-ms-warn-soft p-2 text-xs">This text has a size typed in. Quotes leave that line out and print the size from the size boxes, so keep the size in the Size fields of Details.</p>
+          )}
         </Card>
       </div>
     </div>

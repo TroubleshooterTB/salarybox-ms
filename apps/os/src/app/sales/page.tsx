@@ -54,7 +54,10 @@ export default function MyDay() {
           .in('approval_status', ['needed', 'rejected', 'approved', 'pending']).order('updated_at', { ascending: false }).limit(20),
         supabase.from('sales_quote_list').select('*').eq('salesperson_id', me).eq('state', 'sent')
           .lte('valid_until', in3.toISOString().slice(0, 10)).order('valid_until').limit(20),
-        access.can('sales.quotes', 'approve') ? supabase.rpc('os_my_quote_approvals') : Promise.resolve({ data: [], error: null }),
+        access.can('sales.quotes', 'approve')
+          ? Promise.all([supabase.rpc('os_my_quote_approvals'), supabase.rpc('os_my_terms_approvals')])
+              .then(([a, t]) => ({ data: [...((a.data as unknown[]) || []), ...((t.data as unknown[]) || [])], error: a.error }))
+          : Promise.resolve({ data: [], error: null }),
         supabase.from('sales_lead_list').select('expected_value').eq('owner_id', me).in('stage_code', open)
           .is('deleted_at', null).eq('archived', false),
         supabase.from('sales_lead_list').select('expected_value').eq('owner_id', me).eq('stage_code', 'won')
@@ -148,7 +151,7 @@ export default function MyDay() {
             <Stat icon={<Users />} label="Open enquiries" value={d.openCount} note={moneyShort(d.openValue) + ' expected'} />
             <Stat icon={<Trophy />} tone="ok" label="Won this month" value={moneyShort(d.wonMonth)} />
             {access.can('sales.quotes', 'approve')
-              ? <Stat icon={<BadgeCheck />} tone={d.approvals ? 'warn' : 'neutral'} label="Discounts for you to approve"
+              ? <Stat icon={<BadgeCheck />} tone={d.approvals ? 'warn' : 'neutral'} label="Discounts and terms to approve"
                   value={<Link href="/sales/approvals" className="hover:underline">{d.approvals}</Link>} />
               : <Stat icon={<FileText />} tone={quoteCount ? 'warn' : 'neutral'} label="Quotes and orders to act on" value={quoteCount} />}
           </div>

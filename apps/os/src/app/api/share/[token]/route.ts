@@ -1,9 +1,9 @@
 // Links our staff send to customers, opened with no login (/s/<token>): a designed catalogue, one product, a visiting
-// card, or the approval page for an order's materials and drawings.
+// card, the approval page for an order's materials and drawings, or a quote's final sizes to approve.
 //
 //   GET  /api/share/<token>                                       what the link shows (pictures as short-lived links)
 //   POST /api/share/<token>  { action: 'seen', page?, seconds? }  records a view (the salesperson is told)
-//                            { action: 'answer', what: 'materials' | 'drawing', id?, approve, name, note? }
+//                            { action: 'answer', what: 'materials' | 'drawing' | 'quote', id?, approve, name, note? }
 //
 // The token is checked in the database against its stored hash. Server settings: SUPABASE_SERVICE_ROLE_KEY.
 import { NextRequest, NextResponse } from 'next/server';
@@ -68,6 +68,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
     const drawings = (d.drawings as { file_path: string | null }[]) || [];
     const dr = await sign('os-files', drawings.map((x) => x.file_path || ''));
     d.drawings = drawings.map((x) => ({ ...x, url: x.file_path ? dr[x.file_path] || null : null }));
+  } else if (v.kind === 'quote') {
+    type It = { image_path: string | null; own_image_path: string | null; sets: { choices: { image_path: string | null }[] }[] };
+    const items = (d.items as It[]) || [];
+    const cat = await sign('os-catalogue', [...items.map((i) => i.image_path || ''), ...items.flatMap((i) => i.sets.flatMap((s) => s.choices.map((c) => c.image_path || '')))]);
+    const own = await sign('os-files', items.map((i) => i.own_image_path || ''));
+    d.items = items.map(({ own_image_path, ...i }) => ({
+      ...i, url: (own_image_path && own[own_image_path]) || (i.image_path ? cat[i.image_path] : null) || null,
+      sets: i.sets.map((s) => ({ ...s, choices: s.choices.map((c) => ({ ...c, url: c.image_path ? cat[c.image_path] || null : null })) })),
+    }));
   }
   return NextResponse.json({ kind: v.kind, by: v.by, data: d }, { headers: NO_STORE });
 }

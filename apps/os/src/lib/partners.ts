@@ -118,7 +118,10 @@ export function dimsText(d: Record<string, unknown> | null | undefined): string 
   if (!d) return '';
   const pick = (...k: string[]) => { for (const x of k) { const v = d[x]; if (v !== undefined && v !== null && v !== '') return String(v); } return null; };
   const dia = pick('dia', 'diameter');
-  const l = pick('l', 'length', 'w', 'width'); const w = pick('d', 'depth', 'b'); const h = pick('h', 'height');
+  // Catalogue sizes are kept as l (length), w (depth), h; older ones as w (width), d (depth), h
+  const hasL = pick('l', 'length') !== null;
+  const l = hasL ? pick('l', 'length') : pick('w', 'width');
+  const w = hasL ? pick('w', 'd', 'depth', 'b') : pick('d', 'depth', 'b'); const h = pick('h', 'height');
   const parts = dia ? [`Ø ${dia}`, h].filter(Boolean) : [l, w, h].filter(Boolean);
   // Sizes are kept in millimetres (a bar chair is 560 × 1050); only small numbers are centimetres.
   const big = parts.some((x) => Number(String(x).replace(/[^0-9.]/g, '')) >= 300);

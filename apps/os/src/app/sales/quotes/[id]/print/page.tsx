@@ -3,6 +3,8 @@
 // Printable quote (A4; use the browser's "Save as PDF"), design A "classic" chosen by the GM for retail quotes.
 // Prints only what the quote's display ticks allow.
 // Material-selection pages: one page per material set, with swatches, only for slots that were chosen.
+// Each item prints one size only: the size boxes of the line (else the catalogue size). Size lines inside the
+// catalogue text are left out, and the payment line comes from the payment terms chosen on the quote.
 
 import { useParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -10,6 +12,7 @@ import { Button } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
 import { useSignedUrlsChecked } from '@/lib/files';
 import { type QuoteRow, QUOTE_TYPE, money, useSalesSettings } from '@/lib/sales';
+import { type Dims, type TopRule, fillTerms, hasSize, sizeText, stripSizes, topText } from '@/lib/quoteGuard';
 
 type Q = QuoteRow & {
   salesperson_phone: string | null; salesperson_title: string | null; contact_gstin: string | null;
@@ -19,8 +22,9 @@ type Q = QuoteRow & {
 interface Line {
   id: string; line_kind: string; description: string | null; qty: number; unit_mrp: number | null; discount_pct: number;
   amount: number | null; option_group: string | null; customisation_note: string | null; placement: string | null; gst_rate: number;
-  image_path: string | null;
-  product: { name: string; code: string | null; legacy_code: string | null; image_path: string | null; brand: { name: string } | null } | null;
+  image_path: string | null; dims: Dims | null;
+  product: { name: string; code: string | null; legacy_code: string | null; image_path: string | null; brand: { name: string } | null;
+    dims: Dims | null; top_rule: TopRule | null; spec_text: string | null; description: string | null } | null;
   brand: { name: string } | null;
 }
 interface MSet { id: string; line_id: string; qty: number; sort: number; note: string | null; choices: { slot_key: string; finish: Finish | null }[] }
@@ -39,15 +43,17 @@ export default function PrintQuote() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [ps, setPs] = useState<PrintSettings | null>(null);
   const [error, setError] = useState('');
+  const [payment, setPayment] = useState('');
 
   useEffect(() => {
     (async () => {
       const [qq, ln, sl, st] = await Promise.all([
         supabase.from('sales_quote_list').select('*').eq('id', id).maybeSingle(),
-        supabase.from('quote_lines').select('*, brand:brands(name), product:products(name, code, legacy_code, image_path, brand:brands(name))').eq('quote_id', id).order('sort'),
+        supabase.from('quote_lines').select('*, brand:brands(name), product:products(name, code, legacy_code, image_path, dims, top_rule, spec_text, description, brand:brands(name))').eq('quote_id', id).order('sort'),
         supabase.from('material_slots').select('key, name, sort').order('sort'),
         supabase.rpc('os_quote_print_settings'),
       ]);
+      supabase.rpc('os_quote_guard', { p_quote: id }).then(({ data }) => setPayment(((data as { terms_text: string | null } | null)?.terms_text) || ''));
       if (!qq.data) { setError('This quote doesn’t exist or you can’t see it.'); return; }
       setQ(qq.data as Q);
       const ls = (ln.data as Line[]) || [];
@@ -89,12 +95,17 @@ export default function PrintQuote() {
   const discountTotal = products.reduce((a, l) => a + Number(l.qty) * Number(l.unit_mrp || 0) - Number(l.amount || 0), 0);
   const gst = Number(q.amount_total || 0) - Number(q.amount_untaxed || 0);
   const company = ps?.company || {};
-  const fill = (t: string) => t
-    .replaceAll('{valid_until}', fmtDate(q.valid_until))
-    .replaceAll('{advance_pct}', String(Number(q.advance_pct ?? 50)))
-    .replaceAll('{gst_mode}', q.price_includes_gst ? 'include GST' : 'exclude GST (added at the applicable rate)')
-    .replaceAll('{brand}', q.brand_name || 'Minimal Stroke')
-    .replaceAll('{validity_days}', q.valid_until && q.quote_date ? String(Math.round((+new Date(q.valid_until) - +new Date(q.quote_date)) / 864e5)) : '15');
+  const filledTerms = fillTerms(ps?.terms || [], {
+    validUntil: fmtDate(q.valid_until), advancePct: Number(q.advance_pct ?? 50), gstIncl: q.price_includes_gst,
+    brand: q.brand_name || 'Minimal Stroke', payment,
+    validityDays: q.valid_until && q.quote_date ? String(Math.round((+new Date(q.valid_until) - +new Date(q.quote_date)) / 864e5)) : '15',
+  });
+  // One size per item: the line's own size boxes, else the catalogue size (unless old text already carries a size)
+  const hasOwn = (l: Line) => !!l.dims && Object.keys(l.dims).some((k) => k !== 'why' && l.dims![k] !== '' && l.dims![k] != null);
+  const sizeOf = (l: Line) => (hasOwn(l) ? sizeText(l.dims) : hasSize(l.description) ? '' : sizeText(l.product?.dims));
+  const topOf = (l: Line) => (l.product?.top_rule && hasOwn(l) ? topText(l.dims, l.product.top_rule.material) : '');
+  const nameOf = (l: Line) => (l.product && hasOwn(l) ? l.product.name : l.description || l.product?.name);
+  const specOf = (l: Line) => (l.product && (hasOwn(l) || (l.description || '').trim() === l.product.name.trim()) ? stripSizes(l.product.spec_text || l.product.description) : '');
   const setsFor = (lineId: string) => sets.filter((s) => s.line_id === lineId && s.choices.length > 0);
   const materialPages = products.flatMap((l) => setsFor(l.id).map((s, i, arr) => ({ line: l, set: s, n: i + 1, of: arr.length })));
   const showUnitDisc = q.show_unit_discounted && products.some((l) => Number(l.discount_pct) > 0);
@@ -228,8 +239,11 @@ export default function PrintQuote() {
                     </td>
                     <td className="py-2 pr-2">
                       <div className="whitespace-pre-wrap font-semibold">
-                        {lineBrand && lineBrand !== q.brand_name ? `[${lineBrand}] ` : ''}{l.description || l.product?.name}
+                        {lineBrand && lineBrand !== q.brand_name ? `[${lineBrand}] ` : ''}{nameOf(l)}
                       </div>
+                      {specOf(l) && <div className="whitespace-pre-line text-[10px] text-neutral-600">{specOf(l)}</div>}
+                      {sizeOf(l) && <div className="font-semibold text-neutral-800">Size: {sizeOf(l)}</div>}
+                      {topOf(l) && <div className="font-semibold text-neutral-800">{topOf(l)}</div>}
                       {l.customisation_note && <div className="text-neutral-600">Customisation: {l.customisation_note}</div>}
                       {l.placement && <div className="text-neutral-600">Placement: {l.placement}</div>}
                       {lsets.length > 0 && (
@@ -288,7 +302,7 @@ export default function PrintQuote() {
           <div className="mt-6 break-inside-avoid">
             <div className="mb-1 text-[10px] font-bold uppercase tracking-wider">Terms</div>
             <ol className="list-decimal space-y-0.5 pl-4 text-[10px] text-neutral-700">
-              {(ps?.terms || []).map((t, i) => <li key={i}>{fill(t)}</li>)}
+              {filledTerms.map((t, i) => <li key={i}>{t}</li>)}
             </ol>
           </div>
         )}
@@ -299,9 +313,10 @@ export default function PrintQuote() {
         <div key={set.id} className="sheet page-break">
           <SmallHeader line={line} />
           <div className="mt-4 text-lg font-bold">
-            {line.description || line.product?.name}
+            {nameOf(line)}
             <span className="ml-1.5 text-[11px] font-normal text-neutral-500">· {of > 1 ? `finish choice ${n}, ` : ''}{Number(set.qty)} piece{Number(set.qty) === 1 ? '' : 's'}</span>
           </div>
+          {(sizeOf(line) || topOf(line)) && <div className="text-[11px] font-semibold text-neutral-700">{[sizeOf(line) && `Size: ${sizeOf(line)}`, topOf(line)].filter(Boolean).join(' · ')}</div>}
           {pic(line) ? (
             <div className="mt-3 flex h-[110mm] items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-white">
               <img src={pic(line)!} alt="" onError={onBroken(line.description || line.product?.name || 'line')} className="h-full w-full object-contain" />

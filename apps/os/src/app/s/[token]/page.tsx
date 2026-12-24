@@ -7,6 +7,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card, Notice } from '@ms/ui/components';
 import { Qr } from '@/components/os/Qr';
+import { type Dims, sizeText, stripSizes, topText } from '@/lib/quoteGuard';
 
 interface By { name: string; phone: string | null; title: string | null }
 interface Page { page_no: number; url: string | null; products: { name: string; mrp: number }[] }
@@ -17,11 +18,17 @@ interface Approval {
   materials: { line: string; qty: number; sets: { qty: number; choices: Choice[] }[] }[];
   drawings: Drawing[];
 }
+interface SpecItem {
+  name: string; description: string | null; spec: string | null; qty: number; dims: Dims | null; top_material: string | null;
+  note: string | null; placement: string | null; url: string | null; sets: { qty: number; choices: { slot: string | null; name: string | null; code: string | null; url: string | null }[] }[];
+}
+interface QuoteSpec { quote: { number: string | null; customer: string | null; brand: string | null; approved: boolean }; items: SpecItem[] }
 type View =
   | { kind: 'book'; by: By | null; data: { title: string; edition: string | null; brand: string | null; pdf_url: string | null; pages: Page[] } }
   | { kind: 'product'; by: By | null; data: { name: string; code: string | null; mrp: number; brand: string | null; url: string | null; dims: Record<string, unknown> | null } }
   | { kind: 'card'; by: By | null; data: { company: string; website: string | null; address: string | null } }
-  | { kind: 'approval'; by: By | null; data: Approval };
+  | { kind: 'approval'; by: By | null; data: Approval }
+  | { kind: 'quote'; by: By | null; data: QuoteSpec };
 
 const rs = (n: number) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
 const wa = (p: string | null | undefined, text?: string) => {
@@ -57,6 +64,7 @@ export default function SharePage() {
       {v.kind === 'product' && <Product v={v.data} />}
       {v.kind === 'card' && <VisitingCard by={v.by} v={v.data} />}
       {v.kind === 'approval' && <ApprovalPage token={token} v={v.data} onDone={load} />}
+      {v.kind === 'quote' && <QuoteSpecPage token={token} v={v.data} onDone={load} />}
       {v.by && v.kind !== 'card' && (
         <Card className="mt-6">
           <div className="flex items-center justify-between gap-3">
@@ -223,6 +231,85 @@ function ApprovalPage({ token, v, onDone }: { token: string; v: Approval; onDone
             <textarea className="mt-1 w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
           <p className="mt-2 text-xs text-ms-muted">Fill in your name, then press Approve or Ask for changes above. Your answer is kept with your order.</p>
+        </Card>
+      )}
+    </>
+  );
+}
+
+/** The customer checks what we will make: each item with its picture, its one final size and its finishes (no prices) */
+function QuoteSpecPage({ token, v, onDone }: { token: string; v: QuoteSpec; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [ask, setAsk] = useState(false);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const answer = async (approve: boolean) => {
+    setBusy(true); setMsg(null);
+    const r = await post(token, { action: 'answer', what: 'quote', approve, name, note });
+    setBusy(false);
+    if (r.error) { setMsg({ tone: 'bad', text: r.error }); return; }
+    setMsg({ tone: 'ok', text: r.result === 'already' ? 'This was already approved. Thank you.' : approve ? 'Thank you. Your approval is recorded. We will make exactly this.' : 'Thank you. We will make the changes and send it to you again.' });
+    onDone();
+  };
+  return (
+    <>
+      <header className="mb-4">
+        <p className="text-xs uppercase tracking-wide text-ms-muted">{v.quote.brand}</p>
+        <h1 className="text-xl font-bold">Please check the final sizes and details</h1>
+        <p className="text-sm text-ms-muted">Quotation {v.quote.number}{v.quote.customer ? ` · ${v.quote.customer}` : ''}</p>
+        <p className="mt-1 text-sm">This is exactly what we will make for you. Please check each size carefully.</p>
+      </header>
+      {msg && <div className="mb-3"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
+      <div className="space-y-3">
+        {v.items.map((it, i) => {
+          const size = sizeText(it.dims); const top = topText(it.dims, it.top_material); const spec = stripSizes(it.spec);
+          return (
+            <Card key={i}>
+              <div className="flex gap-3">
+                {it.url ? <img src={it.url} alt="" className="h-24 w-24 shrink-0 rounded-ms object-contain bg-ms-surface-2" /> : <div className="h-24 w-24 shrink-0 rounded-ms bg-ms-surface-2" />}
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{it.name} <span className="font-normal text-ms-muted">× {Number(it.qty)}</span></p>
+                  {spec && <p className="mt-0.5 whitespace-pre-line text-xs text-ms-muted">{spec}</p>}
+                  {size && <p className="mt-1.5 rounded-[8px] bg-ms-accent-soft px-2 py-1 text-sm font-bold">Size: {size}</p>}
+                  {top && <p className="mt-1 text-sm font-semibold">{top}</p>}
+                  {it.note && <p className="mt-1 text-sm">Your changes: {it.note}</p>}
+                  {it.placement && <p className="text-xs text-ms-muted">For: {it.placement}</p>}
+                </div>
+              </div>
+              {it.sets.map((s, k) => s.choices.length > 0 && (
+                <div key={k} className="mt-2">
+                  {it.sets.length > 1 && <p className="text-xs text-ms-muted">Finish choice {k + 1}: {Number(s.qty)} piece{Number(s.qty) === 1 ? '' : 's'}</p>}
+                  <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {s.choices.map((c, j) => (
+                      <div key={j} className="flex items-center gap-2 rounded-ms border border-ms-line p-2">
+                        {c.url ? <img src={c.url} alt="" className="h-9 w-9 rounded-full object-cover" /> : <span className="h-9 w-9 rounded-full bg-ms-surface-2" />}
+                        <div className="text-xs"><p className="text-ms-muted">{c.slot}</p><p className="font-medium">{c.name || '—'}{c.code ? ` (${c.code})` : ''}</p></div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </Card>
+          );
+        })}
+      </div>
+      {v.quote.approved ? <div className="mt-4"><Notice tone="ok">You approved these sizes and details. Thank you.</Notice></div> : (
+        <Card className="mt-4">
+          <label className="mb-2 block text-sm">Your name (as a signature)
+            <input className="mt-1 w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          {ask && (
+            <label className="mb-2 block text-sm">What should we change?
+              <textarea className="mt-1 w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {!ask && <Button disabled={busy || !name.trim()} onClick={() => answer(true)}>I approve these sizes and details</Button>}
+            {ask ? <Button disabled={busy || !name.trim() || !note.trim()} onClick={() => answer(false)}>Send my changes</Button>
+              : <Button variant="ghost" disabled={busy} onClick={() => setAsk(true)}>Something is not right</Button>}
+          </div>
+          <p className="mt-2 text-xs text-ms-muted">Your answer is kept with your order. Prices are in the quotation we sent.</p>
         </Card>
       )}
     </>
