@@ -35,7 +35,7 @@ interface Product {
   id: string; name: string; code: string | null; legacy_code: string | null; mrp: number | null; image_path: string | null; brand_id: string | null;
   dims?: Dims | null; top_rule?: TopRule | null; spec_text?: string | null; description?: string | null;
 }
-const PRODUCT_COLS = 'id, name, code, legacy_code, mrp, image_path, brand_id, dims, top_rule, spec_text, description';
+const PRODUCT_COLS = 'id, name, code, legacy_code, mrp, image_path, brand_id, dims, top_rule, spec_text, description, category:product_categories(name)';
 interface Slot { key: string; family_code: string; name: string; sort: number }
 interface MSet { qty: string; note: string; choices: Record<string, string> }
 interface Line {
@@ -221,6 +221,7 @@ export default function QuotePage() {
       out.push(...lineIssues({
         item: n, name, isCatalogue: !!l.product, description: l.description, catName: l.product?.name, cat: l.product?.dims,
         dims: l.dims, rule: l.product?.top_rule, note: l.customisation_note, unitMrp: num(l.unit_mrp) || 0, hasCost: !!l.cost_sheet_id,
+        isService: (l.product as { category?: { name?: string } | null } | null)?.category?.name === 'Services and charges',
         qty: num(l.qty) || 0, setQty: l.sets.reduce((a, s) => a + (num(s.qty) || 0), 0), sets: l.sets.length,
         slotsShown: (l.product && productSlots[l.product.id]?.length) || 0,
         slotsChosen: l.sets.reduce((a, s) => a + Object.keys(s.choices).length, 0),

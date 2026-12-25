@@ -127,7 +127,7 @@ export function unitHint(v: number | null, cat: number | null): { text: string; 
 
 export interface GuardLine {
   item: number; name: string; isCatalogue: boolean; description: string; catName?: string | null;
-  cat?: Dims | null; dims: Dims; rule?: TopRule | null; note: string; unitMrp: number; hasCost: boolean;
+  cat?: Dims | null; dims: Dims; rule?: TopRule | null; note: string; unitMrp: number; hasCost: boolean; isService?: boolean;
   qty: number; setQty: number; sets: number; slotsShown: number; slotsChosen: number;
 }
 
@@ -151,6 +151,7 @@ export function lineIssues(l: GuardLine, tol: number): Issue[] {
   else if (hasWeakSize(l.note)) add('check', 'size_maybe', 'the customisation note has a measurement. Make sure it is not the product size (that goes in the size boxes).');
   if (hasTerms(l.note)) add('stop', 'terms_in_note', 'the customisation note has payment, discount or other terms in it. Use the discount box and the payment terms instead.');
   if (!l.isCatalogue && l.unitMrp <= 0) add('stop', 'no_price', 'a custom item has no price. Ask Costing for one.');
+  if (l.isCatalogue && !l.isService && l.unitMrp <= 1) add('stop', 'token_price', `the price is only ₹${l.unitMrp}. This product has no real price yet. Ask Costing for the price, then type it in.`);
   if (l.isCatalogue && l.catName && l.description.trim() && l.description.trim() !== l.catName.trim() && !hasSize(l.description)) {
     add('check', 'desc_changed', 'the description is not the catalogue text. Use the catalogue text unless the customer asked for a change.');
   }
