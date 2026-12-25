@@ -24,9 +24,9 @@ export interface Guard {
 const box = 'mt-0.5 h-8 w-full rounded-ms border bg-ms-surface px-2 text-sm text-ms-ink disabled:opacity-70';
 
 /** Size boxes for one quote line, each with the catalogue size under it */
-export function SizeBoxes({ cat, dims, rule, tol, editable, isCatalogue, onChange, costingHref }: {
+export function SizeBoxes({ cat, dims, rule, tol, editable, isCatalogue, onChange, costingHref, hideFar }: {
   cat?: Dims | null; dims: Record<string, string>; rule?: TopRule | null; tol: number; editable: boolean; isCatalogue: boolean;
-  onChange: (d: Record<string, string>) => void; costingHref: string;
+  onChange: (d: Record<string, string>) => void; costingHref: string; hideFar?: boolean;
 }) {
   const round = usesDia(cat, dims);
   const keys = isCatalogue ? sizeKeys(cat, dims) : round ? ['dia', 'h'] : ['l', 'w', 'h'];
@@ -77,7 +77,7 @@ export function SizeBoxes({ cat, dims, rule, tol, editable, isCatalogue, onChang
             placeholder="Fits the customer's balcony, matches their sofa…" className={`${box} ${dims.why?.trim() ? 'border-ms-line' : 'border-ms-warn'}`} />
         </label>
       )}
-      {far && (
+      {far && !hideFar && (
         <p className="mt-1.5 text-xs text-ms-bad">More than {tol}% away from the catalogue: this is a new size, so Costing prices it first.{' '}
           <a href={costingHref} className="font-semibold underline">Ask Costing</a></p>
       )}

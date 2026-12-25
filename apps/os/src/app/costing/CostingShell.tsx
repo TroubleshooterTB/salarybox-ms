@@ -6,6 +6,7 @@ const NAV: NavItem[] = [
   { href: '/costing', label: 'Costing queue', module: 'costing', exact: true },
   { href: '/costing/calculator', label: 'Cost a new product', module: 'costing' },
   { href: '/costing/sheets', label: 'Cost sheets', module: 'costing' },
+  { href: '/costing/sizes', label: 'Size pricing', module: 'costing' },
   { href: '/costing/rates', label: 'Rates', module: 'costing' },
   { href: '/costing/prices', label: 'MRP changes', module: 'costing' },
   { href: '/costing/settings', label: 'Costing settings', module: 'costing' },

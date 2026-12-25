@@ -29,6 +29,7 @@ import QuotePromise from '@/components/sales/QuotePromise';
 import OdooNotes from '@/components/os/OdooNotes';
 import { type QuoteRow, APPROVAL, QUOTE_STATE, QUOTE_TYPE, money, rpcError, useSalesSettings, when } from '@/lib/sales';
 import { type Dims, type Issue, type TopRule, hasSize, hasTerms, hasWeakSize, lineIssues, num as gnum, parseSize, sizeText, spellIssues, stripSizes, topSuggest } from '@/lib/quoteGuard';
+import { SizePrice } from '@/components/sales/SizePrice';
 import { type Guard, CheckPanel, PrintsAs, SizeBoxes, SpecApproval, TermsCard, issueKey } from '@/components/sales/QuoteGuard';
 
 interface Product {
@@ -226,7 +227,7 @@ export default function QuotePage() {
         slotsShown: (l.product && productSlots[l.product.id]?.length) || 0,
         slotsChosen: l.sets.reduce((a, s) => a + Object.keys(s.choices).length, 0),
       }, tol));
-      if (l.product?.mrp != null && num(l.unit_mrp) !== Number(l.product.mrp)) check('mrp', n, `Item ${n} (${name}): the MRP is ${money(num(l.unit_mrp))}, the catalogue MRP is ${money(l.product.mrp)}.`);
+      if (l.product?.mrp != null && !l.cost_sheet_id && num(l.unit_mrp) !== Number(l.product.mrp)) check('mrp', n, `Item ${n} (${name}): the MRP is ${money(num(l.unit_mrp))}, the catalogue MRP is ${money(l.product.mrp)}.`);
       spell(l.customisation_note, n, `Item ${n} note`);
       spell(l.dims.why, n, `Item ${n} reason`);
       spell(l.placement, n, `Item ${n} placement`);
@@ -814,7 +815,9 @@ function LineEditor({ line: l, index, count, editable, matEditable, isSelection,
             </div>
           )}
           <SizeBoxes cat={p?.dims} dims={l.dims} rule={p?.top_rule} tol={tol} editable={editable} isCatalogue={!!p}
-            onChange={(d) => onChange({ dims: d })} costingHref={costingHref} />
+            onChange={(d) => onChange({ dims: d })} costingHref={costingHref} hideFar={!!p} />
+          {p && <SizePrice productId={p.id} dims={l.dims} unitMrp={l.unit_mrp} costSheetId={l.cost_sheet_id} editable={editable}
+            costingHref={costingHref} onUse={(v) => onChange(v)} />}
           {editable && p && (
             <SizeMemory productId={p.id} current={l.dims} onUse={(d, c) => {
               const changed = !!p.dims && Object.entries(d).some(([key, v]) => gnum(p.dims?.[key]) !== null && gnum(p.dims?.[key]) !== gnum(v));

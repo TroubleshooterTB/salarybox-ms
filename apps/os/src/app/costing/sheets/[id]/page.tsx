@@ -76,7 +76,7 @@ export default function CostSheetPage() {
           <Badge tone={SHEET_TONE[sheet.status]}>{SHEET_STATUS[sheet.status]}</Badge>
           {sheet.version > 1 && <Badge>v{sheet.version}</Badge>}
           {sheet.kind === 'custom' && <Badge tone="accent">Custom item</Badge>}
-          {sheet.source === 'excel' && <Badge>From Excel</Badge>}</span>}
+          {sheet.source === 'excel' && <Badge>From Excel</Badge>}{sheet.source === 'size' && <Badge>New size, priced automatically</Badge>}</span>}
         subtitle={[sheet.type_label, sheet.size_label, sheet.brand_code, sheet.category_name].filter(Boolean).join(' · ')}
         actions={<>
           {sheet.can_submit && <Button variant="accent" disabled={busy || dirty} onClick={() => run('os_cost_sheet_submit', { p_sheet: id }, 'Sent to the GM / MD for approval.')}>Submit for approval</Button>}

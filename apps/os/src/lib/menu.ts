@@ -63,6 +63,7 @@ export const AREAS: MenuArea[] = [
   { key: 'costing', label: 'Costing', feature: 'module_costing', home: '/costing', module: 'costing', pages: [
     { href: '/costing', label: 'Costing queue', module: 'costing', exact: true },
     { href: '/costing/sheets', label: 'Cost sheets', module: 'costing' },
+    { href: '/costing/sizes', label: 'Size pricing', module: 'costing' },
     { href: '/costing/rates', label: 'Rates', module: 'costing' },
     { href: '/costing/prices', label: 'MRP changes', module: 'costing' },
     { href: '/costing/settings', label: 'Costing settings', module: 'costing' },

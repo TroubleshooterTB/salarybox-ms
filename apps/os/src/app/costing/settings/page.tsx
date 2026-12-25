@@ -23,6 +23,10 @@ const NUMBERS: [string, string, string][] = [
   ['costing.sla_hours', 'Costing target (hours)', 'normal requests'], ['costing.sla_urgent_hours', 'Urgent target (hours)', ''],
   ['costing.escalate_after_hours', 'Escalate to MD after (hours late)', ''],
   ['costing.approval_value', 'GM / MD approval from ₹', 'request total'], ['costing.price_change_days', 'MRP change notice (days)', ''],
+  ['costing.size_max_change_pct', 'New sizes priced automatically up to (%)', 'away from the catalogue size; further ones go to Costing'],
+  ['costing.size_premium_pct', 'Extra for a custom size (%)', 'on sizes beyond the size tolerance'],
+  ['costing.size_min_price_pct', 'Smaller size never below (% of MRP)', ''],
+  ['costing.size_reuse_days', 'Same size reuses its price for (days)', ''],
 ];
 
 export default function CostingSettings() {
