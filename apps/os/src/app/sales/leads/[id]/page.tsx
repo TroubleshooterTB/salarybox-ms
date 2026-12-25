@@ -22,6 +22,7 @@ import { ContactExtrasCard, LeadSiteCard } from '@/components/sales/ContactExtra
 import { COLLAB_LABEL } from '@/lib/collab';
 import VoiceButton from '@/components/os/VoiceButton';
 import CopyQuote from '@/components/sales/CopyQuote';
+import LeadPresentations from '@/components/presentation/LeadPresentations';
 import ForgetCustomer from '@/components/privacy/ForgetCustomer';
 import {
   type LeadRow, type QuoteRow, QUOTE_STATE, QUOTE_TYPE, TEMP_TONE, ago, inDays, isOverdue, money, rpcError,
@@ -414,6 +415,8 @@ export default function LeadPage() {
               </div>
             )}
           </Card>
+
+          <LeadPresentations leadId={lead.id} canAdd={canEdit && open} />
 
           {open && <LeadKitPanel leadId={lead.id} phone={phone} name={lead.contact_name || null} />}
 

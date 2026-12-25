@@ -9,6 +9,7 @@ const NAV: NavItem[] = [
   { href: '/sales/leads/new', label: 'New enquiry', module: 'sales.leads', action: 'create' },
   { href: '/sales/quotes', label: 'Quotations', module: 'sales.quotes' },
   { href: '/sales/quote-requests', label: 'Quote requests', module: 'sales.quotes' },
+  { href: '/sales/presentations', label: 'Project presentations', module: 'sales.leads' },
   { href: '/sales/costing', label: 'Costing requests', module: 'sales.quotes' },
   { href: '/sales/approvals', label: 'Approvals', module: 'sales.quotes', action: 'approve' },
   { href: '/sales/visits', label: 'Visits', module: 'sales.leads' },
