@@ -17,7 +17,8 @@ interface OrderRow { order: string; date: string; net: number; counted: number; 
 interface Row {
   id: string; user_id: string; full_name: string; month: string; target: number; collected: number; net_sales: number | null;
   achievement_pct: number; per_amount: number | null; amount: number; base_amount: number; above_amount: number; minimum_amount: number;
-  catch_up_amount: number; team_bonus: number; released_amount: number; status: string;
+  catch_up_amount: number; team_bonus: number; released_amount: number; status: string; win_back_bonus: number | null;
+  win_back_detail: { order_ref: string | null; customer: string | null; order_value: number; bonus: number }[] | null;
   team_detail: { team?: { pct: number; counted: number; target: number } | null; catch_up?: { quarter_pct?: number } } | null;
   detail: OrderRow[];
 }
@@ -123,7 +124,7 @@ export default function CommissionPage() {
       {team && (
         <Card title={monthLabel(month)} subtitle="Tap a person to see the orders counted.">
           {rows.length === 0 ? <p className="text-sm text-ms-muted">Nothing worked out for this month yet.</p> : (
-            <Table head={['Person', 'Target', 'Net sales', 'Achieved', `Per ${perLabel(per)}`, 'Earned', 'Catch-up', 'Team bonus', 'Total', 'Payable now', '']}>
+            <Table head={['Person', 'Target', 'Net sales', 'Achieved', `Per ${perLabel(per)}`, 'Earned', 'Catch-up', 'Team bonus', 'Win-back', 'Total', 'Payable now', '']}>
               {rows.map((r) => (
                 <Fragment key={r.id}>
                   <tr onClick={() => setOpen(open === r.id ? null : r.id)} className="cursor-pointer">
@@ -132,16 +133,18 @@ export default function CommissionPage() {
                     <td>{money(Number(r.base_amount) + Number(r.above_amount) + Number(r.minimum_amount))}</td>
                     <td>{Number(r.catch_up_amount) ? money(r.catch_up_amount) : '—'}</td>
                     <td>{Number(r.team_bonus) ? money(r.team_bonus) : '—'}</td>
+                    <td>{Number(r.win_back_bonus) ? money(r.win_back_bonus) : '—'}</td>
                     <td className="font-semibold">{money(r.amount)}</td><td>{money(r.released_amount)}</td>
                     <td><Badge tone={COMMISSION_STATUS[r.status]?.tone || 'neutral'}>{COMMISSION_STATUS[r.status]?.label || r.status}</Badge></td>
                   </tr>
                   {open === r.id && (
-                    <tr><td colSpan={11} className="bg-ms-surface-2 text-sm">
+                    <tr><td colSpan={12} className="bg-ms-surface-2 text-sm">
                       {r.detail.length === 0 ? 'No orders booked this month.' : r.detail.map((d, k) => (
                         <div key={k}>{d.date} · {d.order} · net {money(d.net)}{d.below_floor ? ` · below the price floor, counts ${money(d.counted)}` : ''} · customer paid {d.paid_pct}%</div>
                       ))}
                       {Number(r.above_amount) > 0 && <div className="mt-1">Above target: {money(r.above_amount)}</div>}
                       {r.team_detail?.catch_up?.quarter_pct != null && <div className="mt-1">Quarter: {r.team_detail.catch_up.quarter_pct}% of target{Number(r.catch_up_amount) ? ` · catch-up ${money(r.catch_up_amount)}` : ''}</div>}
+                      {(r.win_back_detail || []).map((w, k) => <div key={'w' + k} className="mt-1">Win-back: {w.customer || 'customer'}{w.order_ref ? ` · ${w.order_ref}` : ''} · {money(w.order_value)} → {money(w.bonus)}</div>)}
                       {r.team_detail?.team && <div className="mt-1">Team: {moneyShort(r.team_detail.team.counted)} of {moneyShort(r.team_detail.team.target)} ({r.team_detail.team.pct}%)</div>}
                     </td></tr>
                   )}

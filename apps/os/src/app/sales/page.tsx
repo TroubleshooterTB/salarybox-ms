@@ -16,6 +16,7 @@ import ContactButtons from '@/components/sales/ContactButtons';
 import IncentiveCard from '@/components/sales/IncentiveCard';
 import { TeamAsksCard } from '@/components/sales/HelpList';
 import CollaboratorsDue from '@/components/sales/CollaboratorsDue';
+import ReconnectCard from '@/components/sales/Reconnect';
 import NudgesCard from '@/components/sales/NudgesCard';
 import { QuoteRequestsCard } from '@/components/sales/BriefList';
 import { LapsingCard, QuietCard } from '@/components/sales/QuoteSend';
@@ -189,6 +190,7 @@ export default function MyDay() {
 
             <div className="space-y-5">
               <TeamAsksCard />
+              <ReconnectCard />
               <IncentiveCard />
               <Card title="Quotes and orders" subtitle="Only what needs you" icon={<FileText />}>
                 {quoteCount === 0 ? <EmptyState icon={<CheckCircle2 />} title="Nothing waiting">No quotes or orders need you right now.</EmptyState> : (

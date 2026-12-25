@@ -12,6 +12,7 @@ import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
 import LeadPartnerPanel from '@/components/network/LeadPartnerPanel';
 import LeadKitPanel from '@/components/sales/LeadKitPanel';
+import ClosingGuide, { NEXT_STEPS } from '@/components/sales/ClosingGuide';
 import LeadMarketingPanel from '@/components/sales/LeadMarketingPanel';
 import LeadForecast from '@/components/sales/LeadForecast';
 import CollaboratorLink from '@/components/sales/CollaboratorLink';
@@ -61,6 +62,7 @@ export default function LeadPage() {
   const [body, setBody] = useState('');
   const [next, setNext] = useState(toLocalInput(inDays(3)));
   const [saving, setSaving] = useState(false);
+  const [step, setStep] = useState('');
   // dialogs
   const [lostOpen, setLostOpen] = useState(false);
   const [lost, setLost] = useState({ reason: '', note: '' });
@@ -108,12 +110,17 @@ export default function LeadPage() {
   };
 
   const logActivity = async () => {
+    if (open && kind !== 'note' && !step) { setError('Pick the next step you agreed with the customer (or "No next step agreed").'); return; }
     setSaving(true);
-    const ok = await run(() => supabase.rpc('os_lead_log', {
-      p_lead: lead.id, p_kind: kind, p_body: body, p_next_followup: open && next ? new Date(next).toISOString() : null,
-    }));
+    const ok = await run(async () => {
+      const r = await supabase.rpc('os_lead_log', {
+        p_lead: lead.id, p_kind: kind, p_body: body, p_next_followup: open && next ? new Date(next).toISOString() : null,
+      });
+      if (r.error || !step || kind === 'note') return r;
+      return supabase.rpc('os_lead_activity_next_step', { p_activity: r.data as string, p_step: step });
+    });
     setSaving(false);
-    if (ok) { setBody(''); setNext(toLocalInput(inDays(3))); }
+    if (ok) { setBody(''); setStep(''); setNext(toLocalInput(inDays(3))); }
   };
 
   const setStage = (code: string, extra: { reason?: string; note?: string } = {}) =>
@@ -283,6 +290,8 @@ export default function LeadPage() {
             </Card>
           )}
 
+          {open && <ClosingGuide leadId={lead.id} />}
+
           {canEdit && (
             <Card title="Log what happened">
               <div className="mb-3 flex flex-wrap gap-1.5">
@@ -294,7 +303,7 @@ export default function LeadPage() {
                 ))}
               </div>
               <div className="mb-1.5"><VoiceButton onText={(t) => setBody((x) => (x ? `${x} ${t}` : t))} /></div>
-              <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="What was discussed? Next step?"
+              <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="What was discussed? What did they agree to?"
                 className="w-full rounded-ms border border-ms-line bg-ms-surface px-3 py-2 text-sm outline-none focus:border-ms-ink" />
               <div className="mt-3 flex flex-wrap items-end gap-3">
                 {open && (
@@ -308,6 +317,14 @@ export default function LeadPage() {
                       <Button key={n} size="sm" variant="ghost" onClick={() => setNext(toLocalInput(inDays(n)))}>+{n}d</Button>
                     ))}
                   </div>
+                )}
+                {open && kind !== 'note' && (
+                  <Field label="Next step agreed *">
+                    <Select value={step} onChange={(e) => setStep(e.target.value)} className="w-auto">
+                      <option value="">Choose…</option>
+                      {NEXT_STEPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                    </Select>
+                  </Field>
                 )}
                 <Button onClick={logActivity} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
               </div>
@@ -331,6 +348,7 @@ export default function LeadPage() {
                         {' · '}{a.author_name || (a.meta?.author ? String(a.meta.author) : 'System')} · {ago(a.created_at)}
                         {a.meta?.source === 'odoo' && <span className="ml-1 rounded-ms bg-ms-surface-2 px-1">from Odoo</span>}
                         {a.meta?.planned ? <span className="ml-1 rounded-ms bg-ms-surface-2 px-1">planned</span> : null}
+                        {a.meta?.next_step ? <span className="ml-1 rounded-ms bg-ms-surface-2 px-1">next: {(NEXT_STEPS.find(([k]) => k === a.meta.next_step)?.[1] || String(a.meta.next_step)).toLowerCase()}</span> : null}
                       </div>
                       {a.body && <p className="mt-0.5 whitespace-pre-wrap text-sm">{a.body}</p>}
                     </div>

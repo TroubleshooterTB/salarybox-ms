@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { type ReconnectRow, isCollaborator, reconnectName } from '@/lib/reconnect';
 import { Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
@@ -52,6 +53,23 @@ export default function NewLead() {
   const [error, setError] = useState('');
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
   const [paste, setPaste] = useState('');
+  // Opened from Reconnect (?reconnect=<id>): fill in the contact, mark the source, and link the enquiry after saving
+  const [reconnect, setReconnect] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('reconnect');
+    if (!id) return;
+    supabase.rpc('os_reconnect_rows', { p_today_only: false }).then(({ data }) => {
+      const r = ((data as { rows?: ReconnectRow[] } | null)?.rows || []).find((x) => x.id === id);
+      if (!r) return;
+      setReconnect({ id, name: reconnectName(r) });
+      const collabKind = isCollaborator(r.kind);
+      if (collabKind) setCollab({ id: r.contact_id, name: r.name, salutation: r.salutation });
+      setF((x) => ({
+        ...x, source_code: 'reconnect',
+        ...(collabKind ? {} : { name: r.name, phone: r.phone && !r.phone.includes('•') ? r.phone : '', email: r.email && !r.email.includes('•') ? r.email : '', city: r.city || '' }),
+      }));
+    });
+  }, []);
   const [filled, setFilled] = useState('');
 
   // "Paste a message": pick the name, number, city and requirement out of a forwarded chat or email
@@ -170,6 +188,7 @@ export default function NewLead() {
     }
     if (later.length) { setSaving(false); setError(`The enquiry is saved, but: ${later.join('; ')}. Fix it on the enquiry page.`); setTimeout(() => router.push(`/sales/leads/${data}`), 3000); return; }
     if (conf != null || month) await supabase.rpc('os_lead_forecast', { p_lead: data, p_confidence: conf, p_close_month: month || null });
+    if (reconnect) await supabase.rpc('os_reconnect_link_lead', { p_target: reconnect.id, p_lead: data });
     setSaving(false);
     router.push(`/sales/leads/${data}`);
   };
@@ -177,6 +196,11 @@ export default function NewLead() {
   return (
     <>
       <PageHeader title="New enquiry" subtitle="A few quick fields. The rest is optional and can be added later." />
+      {reconnect && (
+        <div className="mb-4"><Notice tone="ok">
+          From Reconnect: {reconnect.name}. {collab ? 'They are set as the architect / designer on this enquiry; enter their client below.' : 'Their details are filled in.'} When this becomes an order, it counts as a win-back.
+        </Notice></div>
+      )}
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <Card>
           <div className="mb-4 flex flex-wrap items-center gap-2">

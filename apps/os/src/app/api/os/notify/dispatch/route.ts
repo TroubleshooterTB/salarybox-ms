@@ -86,6 +86,8 @@ async function handle(req: NextRequest) {
   const quiet = await db.rpc('os_quote_quiet_sweep');
   // Sales incentives become payable as customers pay those orders.
   const incentiveRelease = await db.rpc('os_incentive_release_sweep');
+  // Reconnect: quiet architects, designers, builders and past buyers put on the sales team's daily list.
+  const reconnect = await db.rpc('os_reconnect_refresh');
   // Outside services: carrier tracking, calendar invites, mailboxes. Each stays idle until its keys are saved.
   const connections = await runConnections(db).catch((e: Error) => ({ error: e.message }));
   const raised = {
@@ -94,6 +96,7 @@ async function handle(req: NextRequest) {
     whyLost: whyLost.error ? { error: whyLost.error.message } : whyLost.data,
     quietQuotes: quiet.error ? { error: quiet.error.message } : quiet.data,
     incentiveRelease: incentiveRelease.error ? { error: incentiveRelease.error.message } : incentiveRelease.data,
+    reconnect: reconnect.error ? { error: reconnect.error.message } : reconnect.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
     kickoff: kickoff.error ? { error: kickoff.error.message } : kickoff.data,
     costing: costing.error ? { error: costing.error.message } : costing.data,
