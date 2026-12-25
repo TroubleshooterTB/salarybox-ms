@@ -6,6 +6,7 @@ const NAV: NavItem[] = [
   { href: '/hr', label: 'People', module: 'hr.recruitment', exact: true },
   { href: '/hr/hiring', label: 'Hiring' },
   { href: '/hr/reviews', label: 'Reviews' },
+  { href: '/hr/promotions', label: 'Promotions', module: 'hr.recruitment' },
   { href: '/hr/jd', label: 'Job descriptions' },
   { href: '/hr/letters', label: 'Letters', module: 'hr.recruitment' },
   { href: '/hr/assets', label: 'Company items' },

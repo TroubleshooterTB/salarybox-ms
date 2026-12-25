@@ -12,6 +12,7 @@ import { monthLabel } from '@/lib/salesTools';
 import { ASSET_KIND, LETTER, STEP, inr } from '@/lib/hr';
 import GoogleCalendarCard from '@/components/me/GoogleCalendarCard';
 import MySalaryCard from '@/components/os/MySalaryCard';
+import { MyPromotionCard } from '@/components/hr/PromotionChecks';
 
 interface Ann { id: string; title: string; body: string; needs_agree: boolean; created_at: string; posted_by: string | null; my_read: { agreed: boolean } | null }
 interface Sign { jd_id: string; title: string; version: string; body: string | null; profile_id: string; person: string; next_sig: string | null; next_step: string | null; complete: boolean; my_turn: boolean }
@@ -177,6 +178,8 @@ export default function MyPage() {
             </div>
           ))}
         </Card>
+
+        <MyPromotionCard />
 
         <Card title="My job description, reviews and incentives">
           {myJd.map((s) => <p key={s.jd_id} className="py-1 text-sm">{s.title} v{s.version} — {s.complete ? <span className="text-ms-ok">fully signed</span> : `waiting for ${STEP[s.next_step || ''] || '—'}`}</p>)}
