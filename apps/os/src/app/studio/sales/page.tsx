@@ -39,7 +39,7 @@ export default function SalesSettingsPage() {
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       {tab === 'company' && <CompanyTab canEdit={canEdit} report={report} />}
       {tab === 'terms' && <TermsTab canEdit={canEdit} report={report} />}
-      {tab === 'discounts' && <DiscountTab canEdit={canEdit} report={report} />}
+      {tab === 'discounts' && <><DiscountTab canEdit={canEdit} report={report} /><div className="mt-4"><BrandDiscountTab canEdit={canEdit} report={report} /></div></>}
       {tab === 'segments' && (
         <ListTab table="sales_segments" canEdit={canEdit} report={report} addLabel="Add segment"
           note="Every lead and quote has a segment. It sets the quote's validity, the default booking advance and whether the cover page is ticked."
@@ -303,6 +303,54 @@ function DiscountTab({ canEdit, report }: { canEdit: boolean; report: Report }) 
           <Select className="w-64" value={add} onChange={(e) => setAdd(e.target.value)}>
             <option value="">Give another role a limit…</option>
             {free.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+          </Select>
+          <Button size="sm" variant="ghost" disabled={!add} onClick={() => { save(add, 0); setAdd(''); }}>Add</Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+// Discount anyone in sales may give on one brand's products without approval (for example Urban Jula 40%).
+interface BrandLimit { brand_id: string; max_pct: number }
+function BrandDiscountTab({ canEdit, report }: { canEdit: boolean; report: Report }) {
+  const [rows, setRows] = useState<BrandLimit[]>([]);
+  const [brands, setBrands] = useState<{ id: string; name: string }[]>([]);
+  const [add, setAdd] = useState('');
+  const load = useCallback(async () => {
+    const [l, b] = await Promise.all([
+      supabase.from('sales_brand_discount_limits').select('brand_id, max_pct'),
+      supabase.from('brands').select('id, name').order('name'),
+    ]);
+    if (l.error) report(l.error);
+    setRows((l.data as BrandLimit[]) || []); setBrands(b.data || []);
+  }, [report]);
+  useEffect(() => { load(); }, [load]);
+  const name = (id: string) => brands.find((b) => b.id === id)?.name || id;
+  const free = brands.filter((b) => !rows.some((x) => x.brand_id === b.id));
+  const save = async (brand: string, pct: number) => {
+    const { data: u } = await supabase.auth.getUser();
+    const { error } = await supabase.from('sales_brand_discount_limits')
+      .upsert({ brand_id: brand, max_pct: pct, updated_at: new Date().toISOString(), updated_by: u.user?.id ?? null });
+    report(error); if (!error) load();
+  };
+  const remove = async (brand: string) => {
+    if (!confirm(`Remove the ${name(brand)} discount? Each person's own limit applies again.`)) return;
+    const { error } = await supabase.from('sales_brand_discount_limits').delete().eq('brand_id', brand);
+    report(error, 'Removed.'); if (!error) load();
+  };
+  return (
+    <Card title="Discount by brand, for everyone in sales">
+      <p className="mb-3 text-xs text-ms-muted">
+        On this brand&apos;s products anyone in sales can give up to this discount to end customers without approval. If their own limit is higher, theirs applies.
+      </p>
+      <Table head={['Brand', 'Up to', '', '']}>
+        {rows.map((r) => <LimitRow key={r.brand_id} name={name(r.brand_id)} r={{ role_code: r.brand_id, max_pct: r.max_pct }} canEdit={canEdit} onSave={(p) => save(r.brand_id, p)} onRemove={() => remove(r.brand_id)} />)}
+      </Table>
+      {canEdit && free.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Select className="w-64" value={add} onChange={(e) => setAdd(e.target.value)}>
+            <option value="">Give a brand a discount…</option>
+            {free.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </Select>
           <Button size="sm" variant="ghost" disabled={!add} onClick={() => { save(add, 0); setAdd(''); }}>Add</Button>
         </div>
