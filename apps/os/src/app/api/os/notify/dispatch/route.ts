@@ -93,6 +93,7 @@ async function handle(req: NextRequest) {
   const loyalty = await db.rpc('os_loyalty_sweep');
   const cash = await db.rpc('os_cash_sweep');
   const usage = await db.rpc('os_usage_sweep');
+  const times = await db.rpc('os_learned_time_sweep');
   // Outside services: carrier tracking, calendar invites, mailboxes. Each stays idle until its keys are saved.
   const connections = await runConnections(db).catch((e: Error) => ({ error: e.message }));
   const raised = {
@@ -106,6 +107,7 @@ async function handle(req: NextRequest) {
     loyalty: loyalty.error ? { error: loyalty.error.message } : loyalty.data,
     cash: cash.error ? { error: cash.error.message } : cash.data,
     usage: usage.error ? { error: usage.error.message } : usage.data,
+    times: times.error ? { error: times.error.message } : times.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
     kickoff: kickoff.error ? { error: kickoff.error.message } : kickoff.data,
     costing: costing.error ? { error: costing.error.message } : costing.data,
