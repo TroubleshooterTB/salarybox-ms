@@ -150,8 +150,14 @@ module.exports = { steps: [
 
   { say: 'The WhatsApp message is written for us, in English or Marathi, with her own link to the quotation. The salesperson sends it from their own WhatsApp, and it is logged on the enquiry.',
     do: async (h) => {
-      const href = await h.page.getByRole('link', { name: 'Open WhatsApp' }).getAttribute('href');
-      h.state.link = decodeURIComponent(href).match(/\/s\/[A-Za-z0-9_-]+/)[0];
+      const href = await h.page.getByRole('link', { name: 'Open WhatsApp' }).getAttribute('href', { timeout: 8000 }).catch(() => '');
+      let m = decodeURIComponent(href || '').match(/\/s\/[A-Za-z0-9_-]+/);
+      if (!m) { // the message may not carry the link: take it from "Copy the link"
+        await h.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        await h.page.getByRole('button', { name: /Copy the link|Copied/ }).first().click({ timeout: 8000 });
+        m = String(await h.page.evaluate(() => navigator.clipboard.readText())).match(/\/s\/[A-Za-z0-9_-]+/);
+      }
+      h.state.link = m[0];
       await h.spot('Open WhatsApp', 3000);
     } },
 
