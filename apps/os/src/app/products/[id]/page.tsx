@@ -16,6 +16,7 @@ import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import ProductPhoto from '@/components/products/ProductPhoto';
 import ProductForm, { draftToJson, type ProductDraft } from '@/components/products/ProductForm';
 import TidyCard, { tidyMissing } from '@/components/products/TidyCard';
+import AdminDelete from '@/components/os/AdminDelete';
 import {
   DIM_LABEL, STATUS_LABEL, STATUS_TONE, TYPE_LABEL, dimsText, loadMasters, rupees, uploadProductPhoto,
   type Masters, type ProductRow,
@@ -81,6 +82,7 @@ export default function ProductPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold text-ms-ink">{p.name}</h1>
             <Badge tone={STATUS_TONE[p.status]}>{STATUS_LABEL[p.status]}</Badge>
+            <span className="ml-auto"><AdminDelete kind="product" id={id} after="/products" /></span>
           </div>
           <div className="mt-1 text-sm text-ms-muted">
             {[p.code || p.legacy_code, p.brand_name, p.series_name, p.collection_name, p.category_name].filter(Boolean).join(' · ') || 'Not sorted yet'}

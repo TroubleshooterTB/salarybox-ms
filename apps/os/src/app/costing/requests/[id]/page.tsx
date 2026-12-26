@@ -16,6 +16,7 @@ import { EVENT_LABEL, MATERIAL_FIELDS, REQ_STATUS, REQ_TONE, type EventRow, type
   isOpenReq, pct, rupees, slaLabel } from '@/lib/costing';
 import { rpcError, when } from '@/lib/sales';
 import { CostingLinkCard } from '@/components/sales/ContactExtras';
+import AdminDelete from '@/components/os/AdminDelete';
 
 interface Person { id: string; full_name: string; role_code: string; role_name: string; open_requests: number }
 
@@ -101,6 +102,7 @@ export default function CostingRequestPage() {
           {openReq && <Badge tone={sla.tone === 'ok' ? 'neutral' : sla.tone}>{sla.text}</Badge>}</span>}
         subtitle={[req.title, `× ${Number(req.qty)}`, req.brand_code, req.requested_by_name && `from ${req.requested_by_name}`,
           req.assigned_name && `with ${req.assigned_name}`].filter(Boolean).join(' · ')}
+        actions={<AdminDelete kind="costing_request" id={id} after="/costing" />}
       />
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       {info && <div className="mb-3"><Notice tone="ok">{info}</Notice></div>}

@@ -12,6 +12,7 @@ import { useSignedUrls } from '@/lib/files';
 import SheetEditor, { useSheet } from '@/components/costing/SheetEditor';
 import { SHEET_STATUS, SHEET_TONE, rupees } from '@/lib/costing';
 import { rpcError, when } from '@/lib/sales';
+import AdminDelete from '@/components/os/AdminDelete';
 
 interface ProductLite { id: string; name: string; code: string | null; legacy_code: string | null; mrp: number | null }
 const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -79,6 +80,7 @@ export default function CostSheetPage() {
           {sheet.source === 'excel' && <Badge>From Excel</Badge>}{sheet.source === 'size' && <Badge>New size, priced automatically</Badge>}</span>}
         subtitle={[sheet.type_label, sheet.size_label, sheet.brand_code, sheet.category_name].filter(Boolean).join(' · ')}
         actions={<>
+          <AdminDelete kind="cost_sheet" id={id} after="/costing/sheets" />
           {sheet.can_submit && <Button variant="accent" disabled={busy || dirty} onClick={() => run('os_cost_sheet_submit', { p_sheet: id }, 'Sent to the GM / MD for approval.')}>Submit for approval</Button>}
           {sheet.can_new_version && <Button variant="ghost" disabled={busy}
             onClick={async () => { const v = await run('os_cost_sheet_new_version', { p_sheet: id }, ''); if (typeof v === 'string') router.push(`/costing/sheets/${v}`); }}>New version</Button>}

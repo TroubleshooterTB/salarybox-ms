@@ -24,6 +24,7 @@ import AskHelp from '@/components/sales/AskHelp';
 import { QuoteWhatsApp } from '@/components/sales/WhatsAppSend';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import Attachments from '@/components/os/Attachments';
+import AdminDelete from '@/components/os/AdminDelete';
 import FinishPicker, { type FinishLite } from '@/components/sales/FinishPicker';
 import QuotePromise from '@/components/sales/QuotePromise';
 import OdooNotes from '@/components/os/OdooNotes';
@@ -86,6 +87,7 @@ export default function QuotePage() {
   const [picker, setPicker] = useState<{ line: number; set: number; slot: Slot } | null>(null);
   const [approvalNote, setApprovalNote] = useState('');
   const [pickPrimary, setPickPrimary] = useState<Set<string> | null>(null);
+  const [presBusy, setPresBusy] = useState(false);
   const [guard, setGuard] = useState<Guard | null>(null);
   const [terms, setTerms] = useState<string[]>([]);
   const [ack, setAck] = useState<Set<string>>(new Set());
@@ -434,10 +436,19 @@ export default function QuotePage() {
           quote.salesperson_name, `Valid till ${when(quote.valid_until, false)}`].filter(Boolean).join(' · ')}
         actions={<>
           <Link href={`/sales/quotes/${id}/print`} target="_blank"><Button variant="ghost">Print / PDF</Button></Link>
+          {quote.lead_id && productLines.length > 0 && <Button variant="ghost" disabled={busy || presBusy} onClick={async () => {
+            if (dirty) await save();
+            setPresBusy(true);
+            const { data, error } = await supabase.rpc('os_pres_from_quote', { p_quote: id });
+            setPresBusy(false);
+            if (error) return setError(rpcError(error));
+            router.push(`/sales/presentations/${data}?step=share`);
+          }}>{presBusy ? 'Making…' : 'Make a presentation'}</Button>}
           {editable && <Link href={`/sales/costing/new?quote=${id}`}><Button variant="ghost">Request costing</Button></Link>}
           {editable && <Button variant="ghost" onClick={() => save()} disabled={busy || !dirty}>{dirty ? 'Save' : 'Saved'}</Button>}
           {matEditable && <Button variant="ghost" onClick={saveMaterials} disabled={busy || !dirty}>{dirty ? 'Save materials' : 'Materials saved'}</Button>}
           {orderId && <Link href={`/orders/${orderId}`}><Button variant="accent">Order {String(quote.order_ref || '')}</Button></Link>}
+          <AdminDelete kind="quote" id={id} after="/sales/quotes" />
           {canBook && <Button variant="accent" onClick={book} disabled={busy || (!!guard?.spec_needed && !guard.spec_ok)}
             title={guard?.spec_needed && !guard.spec_ok ? 'The customer approves the final sizes first' : undefined}>Book order</Button>}
           {quote.state === 'draft' && !!quote.number && access.can('sales.quotes', 'edit') && ['not_needed', 'approved'].includes(quote.approval_status) && (

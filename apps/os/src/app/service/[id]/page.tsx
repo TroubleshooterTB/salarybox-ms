@@ -14,6 +14,7 @@ import { money, rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { SLOT, type Slot } from '@/lib/install';
 import Attachments from '@/components/os/Attachments';
+import AdminDelete from '@/components/os/AdminDelete';
 import {
   CHARGE, COVER, EVENT, KIND, PAY_MODES, SOURCE, SPARE, STATUS, nextStep,
   type Cover, type ServiceRate, type SpareStatus, type TicketDetail,
@@ -65,7 +66,7 @@ export default function TicketPage() {
     <>
       <PageHeader title={<>{t.number} <span className="font-normal text-ms-muted">· {t.contact_name}</span></>}
         subtitle={<>{t.title} · <Link className="underline" href={`/orders/${t.order_id}`}>{t.order_number}</Link>{t.site_city ? ` · ${t.site_city}` : ''}</>}
-        actions={<Link className="text-sm underline" href="/service">← Service tickets</Link>} />
+        actions={<><AdminDelete kind="service_ticket" id={id} after="/service" /><Link className="text-sm underline" href="/service">← Service tickets</Link></>} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Badge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Badge>
         {t.priority === 'urgent' && <Badge tone="bad">Urgent</Badge>}

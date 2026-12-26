@@ -24,6 +24,7 @@ import {
 import { ProductPicker, type PickedProduct } from '@/components/sales/Pickers';
 import FinishPicker, { type FinishLite } from '@/components/sales/FinishPicker';
 import { SlideCanvas, SlideView } from '@/components/presentation/Slides';
+import AdminDelete from '@/components/os/AdminDelete';
 
 type Tab = 'plan' | 'furniture' | 'look' | 'share';
 interface Slot { key: string; family_code: string; name: string; sort: number }
@@ -38,7 +39,8 @@ export default function PresentationEditor() {
   const [form, setForm] = useState<Form | null>(null);
   const [areas, setAreas] = useState<DeckArea[]>([]);
   const [sheets, setSheets] = useState<Sheet[]>([]);
-  const [tab, setTab] = useState<Tab>('plan');
+  // ?step=share when it was just made from a quotation (one click: straight to Show and send)
+  const [tab, setTab] = useState<Tab>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('step') === 'share' ? 'share' : 'plan'));
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
@@ -138,6 +140,7 @@ export default function PresentationEditor() {
           <div className="flex items-center gap-2">
             <span className="text-xs text-ms-muted">{saving ? 'Saving…' : dirty ? 'Changes not saved yet' : 'All changes saved'}</span>
             <Button variant="dark" onClick={async () => { if (dirty) await save(); window.open(`/show/${id}`, '_blank'); }}><MonitorPlay size={16} className="mr-1 inline" />Show on TV</Button>
+            <AdminDelete kind="presentation" id={id} after="/sales/presentations" />
           </div>
         )} />
       <div className="flex flex-wrap gap-1 rounded-ms border border-ms-line bg-ms-surface p-1">

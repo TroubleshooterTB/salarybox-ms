@@ -158,6 +158,10 @@ module.exports = { steps: [
       if (await name.count()) { await h.type(name, 'Ananya Kulkarni'); await h.click('I approve these sizes and details', 2500); }
     } },
 
+  { pre: (h) => h.go(h.state.quote, 2500),
+    say: 'And for a big project, one more click. Make a presentation. The quote becomes a full-screen presentation for the TV, with every item, its photo and its finishes, area by area, and options side by side. Ready to show the customer, or send her a link.',
+    do: async (h) => { await h.click('Make a presentation', 4500); await h.banner('One click: a presentation', 'From the quotation, ready for the TV'); await h.scroll(500, 3000); } },
+
   // ---------- the order ----------
   { pre: (h) => h.go(h.state.quote, 2500),
     say: 'She says yes, and pays the advance. Back on the quote, we press Book order.',

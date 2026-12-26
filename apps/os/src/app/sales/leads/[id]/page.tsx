@@ -25,6 +25,7 @@ import VoiceButton from '@/components/os/VoiceButton';
 import CopyQuote from '@/components/sales/CopyQuote';
 import LeadPresentations from '@/components/presentation/LeadPresentations';
 import ForgetCustomer from '@/components/privacy/ForgetCustomer';
+import AdminDelete from '@/components/os/AdminDelete';
 import {
   type LeadRow, type QuoteRow, QUOTE_STATE, QUOTE_TYPE, TEMP_TONE, ago, inDays, isOverdue, money, rpcError,
   telHref, toLocalInput, useSalesSettings, when,
@@ -176,7 +177,7 @@ export default function LeadPage() {
           {tags.map((t) => <Badge key={t}>{t}</Badge>)}</span>}
         subtitle={[lead.product_interest || lead.title, lead.brand_code, settings.segmentName(lead.segment_code),
           settings.sourceName(lead.source_code), lead.owner_name ? 'Owner: ' + lead.owner_name : 'Unassigned'].filter(Boolean).join(' · ')}
-        actions={canEdit && !editing && <Button variant="ghost" onClick={startEdit}>Edit details</Button>}
+        actions={<>{canEdit && !editing && <Button variant="ghost" onClick={startEdit}>Edit details</Button>}<AdminDelete kind="lead" id={id} after="/sales/pipeline" /></>}
       />
       {error && <div className="mb-4"><Notice tone="bad">{error}</Notice></div>}
 

@@ -15,6 +15,7 @@ import AdvanceCard from '@/components/factory/AdvanceCard';
 import MoForOrders from '@/components/factory/MoForOrders';
 import type { LinkEvent } from '@/lib/outside';
 import { dueText, PO_STATUS, PO_TONE, qty, rate, shadeText, shortDate, type PoLine, type PoRow, type ReceiptLine, type StockItem } from '@/lib/purchase';
+import AdminDelete from '@/components/os/AdminDelete';
 
 interface EditLine { id?: string; item_id: string | null; description: string; qty: string; unit: string; rate: string; due_date: string; vendor_code: string; label: string }
 
@@ -78,6 +79,7 @@ export default function PurchaseOrderPage() {
           po.due_date ? 'due ' + shortDate(po.due_date) + (po.late ? ' (' + dueText(po.due_date) + ')' : '') : null].filter(Boolean).join(' · ')}
         actions={
           <div className="flex flex-wrap gap-2">
+            <AdminDelete kind="purchase_order" id={id} after="/purchase/orders" />
             {po.number && <Link href={`/purchase/orders/${po.id}/print`} target="_blank"><Button variant="ghost">Print or save as PDF</Button></Link>}
             {po.can_receive && ['approved', 'sent', 'partial'].includes(po.status) && <Link href={`/stores/receive/${po.id}`}><Button variant="ghost">Receive a delivery</Button></Link>}
             {po.can_edit && draft && !editing && <Button variant="ghost" onClick={() => setEditing(true)}>Edit</Button>}

@@ -13,6 +13,7 @@ import { type CollaboratorRow, COLLAB_KINDS, COLLAB_LABEL, TOUCH_KINDS, TOUCH_LA
 import WhatsAppSend from '@/components/sales/WhatsAppSend';
 import { ContactExtrasCard, ProjectsCard, ReferClientCard } from '@/components/sales/ContactExtras';
 import { LoyaltyCard } from '@/components/sales/Loyalty';
+import AdminDelete from '@/components/os/AdminDelete';
 
 interface Touch { id: string; kind: string; note: string | null; by_name: string | null; created_at: string }
 interface Lead { id: string; contact_name: string | null; title: string; stage_code: string | null; expected_value: number | null; owner_name: string | null; created_at: string }
@@ -65,8 +66,8 @@ export default function CollaboratorPage() {
       <div className="mb-2 text-xs text-ms-muted"><Link href="/sales/collaborators" className="hover:underline">Collaborators</Link> / {c.name}</div>
       <PageHeader title={<span className="flex flex-wrap items-center gap-2">{collabName(c)} <Badge tone="accent">{COLLAB_LABEL[c.kind]}</Badge></span>}
         subtitle={[c.city, c.collaborator_name && `Works with ${c.collaborator_name}`, c.owner_name && `Looked after by ${c.owner_name}`].filter(Boolean).join(' · ')}
-        actions={!edit && <Button variant="ghost" onClick={() => setEdit({ kind: c.kind, salutation: c.salutation || '', name: c.name, city: c.city || '', notes: c.notes || '',
-          owner_id: c.owner_id || '', meet_every_days: String(c.meet_every_days || 30), ...(c.phone_visible ? { phone: c.phone || '', email: c.email || '' } : {}) })}>Edit</Button>} />
+        actions={<>{!edit && <Button variant="ghost" onClick={() => setEdit({ kind: c.kind, salutation: c.salutation || '', name: c.name, city: c.city || '', notes: c.notes || '',
+          owner_id: c.owner_id || '', meet_every_days: String(c.meet_every_days || 30), ...(c.phone_visible ? { phone: c.phone || '', email: c.email || '' } : {}) })}>Edit</Button>}<AdminDelete kind="contact" id={id} after="/sales/collaborators" /></>} />
       {err && <div className="mb-3"><Notice tone="bad">{err}</Notice></div>}
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
