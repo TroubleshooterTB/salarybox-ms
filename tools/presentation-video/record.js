@@ -76,8 +76,10 @@ const overlay = () => {
 };
 
 (async () => {
-  const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, recordVideo: { dir: path.join(OUT, 'raw'), size: { width: W, height: H } }, serviceWorkers: 'block' });
+  const browser = await chromium.launch(LIVE ? { args: ['--disable-blink-features=AutomationControlled'] } : {});
+  const liveUA = LIVE ? { userAgent: `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36`, locale: 'en-IN' } : {};
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, recordVideo: { dir: path.join(OUT, 'raw'), size: { width: W, height: H } }, serviceWorkers: 'block', ...liveUA });
+  if (LIVE) await ctx.addInitScript(() => { Object.defineProperty(navigator, 'webdriver', { get: () => undefined }); });
   await ctx.addInitScript(overlay);
   await ctx.addInitScript(() => {
     try { localStorage.setItem('ms-os-theme', 'light'); } catch {}
