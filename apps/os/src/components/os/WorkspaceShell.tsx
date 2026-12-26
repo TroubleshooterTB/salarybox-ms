@@ -13,6 +13,7 @@ import HelpBar, { TrainingBanner, useDeviceCheck } from '@/components/os/HelpBar
 import GuidedTour from '@/components/os/GuidedTour';
 import ToastHost from '@/components/os/Toast';
 import AppSidebar from '@/components/os/AppSidebar';
+import { supabase } from '@/lib/supabase';
 
 export interface NavItem { href: string; label: string; module?: string | null; action?: Action; exact?: boolean }
 
@@ -42,6 +43,16 @@ export default function WorkspaceShell({ title, feature, nav, children }:
   }, []);
   useEffect(() => { if (!session) router.push('/login'); }, [session, router]);
   useEffect(() => setMenuOpen(false), [pathname]);
+  // Usage view: count this screen once per 10 minutes per browser tab (screen name only, nothing typed).
+  useEffect(() => {
+    if (!session || !access.available || !pathname) return;
+    try {
+      const k = 'ms-os-seen:' + pathname; const t = Number(sessionStorage.getItem(k) || 0);
+      if (Date.now() - t < 600000) return;
+      sessionStorage.setItem(k, String(Date.now()));
+    } catch { /* private mode */ }
+    supabase.rpc('os_usage_ping', { p_path: pathname }).then(() => undefined, () => undefined);
+  }, [session, access.available, pathname]);
 
   const toggleTheme = () => {
     const next = theme === 'light' ? 'dark' : 'light';
