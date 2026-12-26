@@ -11,6 +11,7 @@ const NAV: NavItem[] = [
   { href: '/accounts/bills', label: 'Vendor bills', module: 'accounts' },
   { href: '/accounts/payables', label: 'Payments to make', module: 'accounts' },
   { href: '/accounts/cash-forecast', label: 'Cash forecast', module: 'accounts' },
+  { href: '/accounts/gst-match', label: 'GST purchase match', module: 'accounts' },
   { href: '/accounts/vendors', label: 'Vendors', module: 'accounts' },
   { href: '/accounts/credit-notes', label: 'Credit and debit notes', module: 'accounts' },
   { href: '/accounts/bank', label: 'Bank matching', module: 'accounts' },
