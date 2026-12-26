@@ -130,6 +130,7 @@ export const AREAS: MenuArea[] = [
     { href: '/accounts/bank', label: 'Bank matching', module: 'accounts' },
     { href: '/accounts/bills', label: 'Vendor bills', module: 'accounts' },
     { href: '/accounts/payables', label: 'Payments to make', module: 'accounts' },
+    { href: '/accounts/cash-forecast', label: 'Cash forecast (13 weeks)', module: 'accounts' },
     { href: '/accounts/vendors', label: 'Vendors', module: 'accounts', more: true },
     { href: '/accounts/credit-notes', label: 'Credit and debit notes', module: 'accounts', more: true },
     { href: '/accounts/cash', label: 'Cash closing', module: 'accounts' },

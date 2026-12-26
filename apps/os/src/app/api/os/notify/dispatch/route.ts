@@ -91,6 +91,7 @@ async function handle(req: NextRequest) {
   // Who now meets the promotion rule (HR and the GM are told once).
   const promotion = await db.rpc('os_promotion_sweep');
   const loyalty = await db.rpc('os_loyalty_sweep');
+  const cash = await db.rpc('os_cash_sweep');
   // Outside services: carrier tracking, calendar invites, mailboxes. Each stays idle until its keys are saved.
   const connections = await runConnections(db).catch((e: Error) => ({ error: e.message }));
   const raised = {
@@ -102,6 +103,7 @@ async function handle(req: NextRequest) {
     reconnect: reconnect.error ? { error: reconnect.error.message } : reconnect.data,
     promotion: promotion.error ? { error: promotion.error.message } : promotion.data,
     loyalty: loyalty.error ? { error: loyalty.error.message } : loyalty.data,
+    cash: cash.error ? { error: cash.error.message } : cash.data,
     inbox: inbox.error ? { error: inbox.error.message } : inbox.data,
     kickoff: kickoff.error ? { error: kickoff.error.message } : kickoff.data,
     costing: costing.error ? { error: costing.error.message } : costing.data,
