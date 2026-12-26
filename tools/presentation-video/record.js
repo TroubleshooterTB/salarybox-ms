@@ -180,7 +180,7 @@ function helpers(page, log) {
       await page.evaluate(({ x, y, w, hh, ms }) => { const d = document.createElement('div'); d.className = '__spot'; Object.assign(d.style, { left: x - 8 + 'px', top: y - 8 + 'px', width: w + 16 + 'px', height: hh + 16 + 'px' }); document.documentElement.appendChild(d); setTimeout(() => d.remove(), ms); }, { x: b.x, y: b.y, w: b.width, hh: b.height, ms });
       await sleep(Math.min(ms, 1200));
     },
-    async scroll(px, ms = 1400) { const n = 14; for (let i = 0; i < n; i++) { await page.mouse.wheel(0, px / n); await sleep(ms / n); } },
+    async scroll(px, ms = 1400) { await page.mouse.move(1050, 520, { steps: 10 }); const n = 14; for (let i = 0; i < n; i++) { await page.mouse.wheel(0, px / n); await sleep(ms / n); } },
     async top() { await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' })); await sleep(600); },
     async banner(title, sub = '', ms = 5000) { await page.evaluate(({ title, sub, ms }) => { document.querySelectorAll('.__banner').forEach((x) => x.remove()); const d = document.createElement('div'); d.className = '__banner'; d.innerHTML = title + (sub ? '<small>' + sub + '</small>' : ''); document.documentElement.appendChild(d); setTimeout(() => d.remove(), ms); }, { title, sub, ms }); },
     async card(title, sub = '', kicker = '') { // full-screen title card

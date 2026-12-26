@@ -1,6 +1,6 @@
 // Chapter 4 · Orders: the order page, its tabs, and the start-up and verification screens.
 const { tour, card } = require('./_tour');
-const tab = (name, say, extra) => ({ say, do: async (h) => { await h.click(h.page.getByRole('button', { name, exact: true }).first(), 1500).catch(() => {}); await h.scroll(400, 2500); if (extra) await extra(h); } });
+const tab = (name, say, extra) => ({ say, do: async (h) => { await h.click(h.page.getByRole('button', { name: new RegExp('^' + name + '( \\d+)?$') }).first(), 1500).catch(() => {}); await h.scroll(400, 2500); if (extra) await extra(h); } });
 
 module.exports = { steps: [
   card('Orders', 'One order record, from booking to handover. Every department sees the same truth.', 'Chapter 4',
