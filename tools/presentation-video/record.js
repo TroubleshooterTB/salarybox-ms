@@ -169,7 +169,15 @@ function helpers(page, log) {
   };
   const h = {
     page, sleep,
-    async go(p, wait = 2500) { await page.goto(BASE + p, { waitUntil: 'domcontentloaded' }); await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {}); await sleep(wait); await h.skipTour(); },
+    async go(p, wait = 2500) {
+      // the live app can hang on its sign-in loading screen: reload until the page is really there
+      for (let i = 0; i < 4; i++) {
+        await page.goto(BASE + p, { waitUntil: 'domcontentloaded' }); await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {});
+        const stuck = page.getByText(/Synching Minimal Stroke identity/i);
+        let ok = false; for (let t = 0; t < 20; t++) { if (!(await stuck.count().catch(() => 0))) { ok = true; break; } await sleep(500); }
+        if (ok) break; log('RELOAD (stuck loading)', p);
+      }
+      await sleep(wait); await h.skipTour(); },
     async skipTour() { for (const t of ['Skip the tour', 'Got it']) { const b = page.getByText(t, { exact: true }); if (await b.count().catch(() => 0)) await b.first().click({ timeout: 2000 }).catch(() => {}); } },
     async click(t, after = 900) { const l = typeof t === 'string' ? page.getByRole('button', { name: t }).or(page.getByRole('link', { name: t })).first() : t; await moveTo(l); await sleep(250); await l.click({ timeout: 8000 }); await sleep(after); },
     async clickText(t, after = 900) { const l = await loc(t); await moveTo(l); await sleep(250); await l.click({ timeout: 8000 }); await sleep(after); },
