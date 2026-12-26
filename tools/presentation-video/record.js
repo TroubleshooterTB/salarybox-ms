@@ -191,6 +191,18 @@ function helpers(page, log) {
         <div style="position:absolute;bottom:60px;left:140px;font-size:20px;opacity:.5">Minimal Stroke OS · Minimal Stroke Studio Pvt. Ltd.</div></body></html>`);
     },
     log,
+    // remember demo ids between chapters (one live session records them one after another)
+    state: (() => { const f = path.join(OUT, 'state.json'); const st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}; return new Proxy(st, { set(t, k, v) { t[k] = v; fs.writeFileSync(f, JSON.stringify(t, null, 1)); return true; } }); })(),
+    // pick a finish in the swatch library: search, then the first swatch shown
+    async swatch(slot, search, setNo = 0) {
+      const sel = page.locator('select:has(option:text("+ Another material…"))').nth(setNo);
+      await moveTo(sel); await sel.selectOption(slot); await sleep(1200);
+      const q = page.locator('input[placeholder="Search name, code or maker…"]');
+      if (search) { await q.pressSequentially(search, { delay: 60 }); await sleep(1500); }
+      let tiles = q.locator('xpath=ancestor::div[2]').locator('button').filter({ hasNotText: /^(Clear|Close)$/ });
+      if (search && !(await tiles.count())) { await q.fill(''); await sleep(1200); tiles = q.locator('xpath=ancestor::div[2]').locator('button').filter({ hasNotText: /^(Clear|Close)$/ }); }
+      const t = tiles.first(); await moveTo(t); await sleep(300); await t.click(); await sleep(1000);
+    },
   };
   return h;
 }
@@ -208,7 +220,7 @@ async function localAuth(ctx, uid) {
     const req = route.request(); const url = new URL(req.url());
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': 'content-range' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    if (!url.pathname.startsWith('/rest/v1/')) return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: url.pathname.startsWith('/storage/') ? '{}' : JSON.stringify({ id: uid, aud: 'authenticated', role: 'authenticated' }) });
+    if (!url.pathname.startsWith('/rest/v1/')) return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: url.pathname.startsWith('/storage/') ? '[]' : JSON.stringify({ id: uid, aud: 'authenticated', role: 'authenticated' }) });
     const headers = { 'content-type': req.headers()['content-type'] || 'application/json', accept: req.headers()['accept'] || '*/*', prefer: req.headers()['prefer'] || '', range: req.headers()['range'] || '', authorization: 'Bearer ' + token };
     const r = await fetch('http://localhost:3002' + url.pathname.slice(8) + url.search, { method: req.method(), headers, body: ['GET', 'HEAD'].includes(req.method()) ? undefined : req.postData() });
     const out = { ...cors }; for (const k of ['content-type', 'content-range']) { const v = r.headers.get(k); if (v) out[k] = v; }

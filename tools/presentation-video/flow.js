@@ -11,7 +11,7 @@ const token = `${hd}.${pl}.${crypto.createHmac('sha256', SECRET).update(`${hd}.$
     const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return typeof k === 'string' && k.startsWith('ms-tour-') ? 'seen' : get.call(this, k); }; }, [uid, token]);
   await ctx.route('https://example.supabase.co/**', async (route) => { const req = route.request(); const url = new URL(req.url()); const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': 'content-range' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    if (!url.pathname.startsWith('/rest/v1/')) return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{}' });
+    if (!url.pathname.startsWith('/rest/v1/')) return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' });
     const r = await fetch('http://localhost:3002' + url.pathname.slice(8) + url.search, { method: req.method(), headers: { 'content-type': req.headers()['content-type'] || 'application/json', accept: req.headers()['accept'] || '*/*', prefer: req.headers()['prefer'] || '', range: req.headers()['range'] || '', authorization: 'Bearer ' + token }, body: ['GET', 'HEAD'].includes(req.method()) ? undefined : req.postData() });
     if (r.status >= 400) console.log('API', r.status, url.pathname, (await r.clone().text()).slice(0, 200));
     const out = { ...cors }; for (const k of ['content-type', 'content-range']) { const v = r.headers.get(k); if (v) out[k] = v; } return route.fulfill({ status: r.status, headers: out, body: Buffer.from(await r.arrayBuffer()) }); });
