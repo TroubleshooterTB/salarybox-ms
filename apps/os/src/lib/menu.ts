@@ -26,6 +26,7 @@ export const AREAS: MenuArea[] = [
     { href: '/sales/inbox', label: 'Lead inbox', module: 'sales.inbox' },
     { href: '/sales/collaborators', label: 'Collaborators', module: 'sales.leads' },
     { href: '/sales/projects', label: 'Projects to follow', module: 'sales.leads' },
+    { href: '/sales/project-enquiries', label: 'Project enquiries (BOQ)', module: 'sales.quotes' },
     { href: '/sales/loyalty', label: 'Loyalty and rewards', module: 'sales.leads' },
     { href: '/sales/reconnect', label: 'Reconnect', module: 'sales.leads' },
     { href: '/sales/closing-guide', label: 'Closing guide', module: 'sales.leads' },
