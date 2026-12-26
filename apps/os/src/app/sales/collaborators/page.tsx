@@ -10,12 +10,18 @@ import { CalendarClock, Handshake, Plus, Trophy, Users } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import useStore from '@/store';
 import { money, moneyShort, rpcError, when } from '@/lib/sales';
+import { TierBadge } from '@/components/sales/Loyalty';
 import { type CollaboratorRow, COLLAB_KINDS, COLLAB_LABEL, SALUTATIONS, collabName, daysTo, meetText } from '@/lib/collab';
 
 export default function Collaborators() {
   const { session } = useStore();
   const me = session?.user?.id;
   const [rows, setRows] = useState<CollaboratorRow[] | null>(null);
+  const [tiers, setTiers] = useState<Record<string, { tier_code: string | null; tier_name: string | null; points: number }>>({});
+  useEffect(() => { supabase.from('collaborator_loyalty_list').select('id, tier_code, tier_name, points').then(({ data }) => {
+    const m: Record<string, { tier_code: string | null; tier_name: string | null; points: number }> = {};
+    for (const r of (data as { id: string; tier_code: string | null; tier_name: string | null; points: number }[]) || []) m[r.id] = r;
+    setTiers(m); }); }, []);
   const [who, setWho] = useState<'mine' | 'all'>('mine');
   const [kind, setKind] = useState('');
   const [show, setShow] = useState<'due' | 'all' | 'top'>('due');
@@ -94,12 +100,13 @@ export default function Collaborators() {
         <Card><EmptyState icon={<Handshake />} title={show === 'due' ? 'Nobody to meet this week' : 'No collaborators yet'}>
           {show === 'due' ? 'All your collaborators are met on time. See "All" for the full list.' : 'Add the architects and designers you work with, or link one on an enquiry.'}</EmptyState></Card>
       ) : (
-        <Table head={['Name', 'Type', 'Owner', 'Next meeting', 'Enquiries', 'Orders', 'Last met']}>
+        <Table head={['Name', 'Type', 'Tier', 'Owner', 'Next meeting', 'Enquiries', 'Orders', 'Last met']}>
           {list.map((r) => { const m = meetText(r); return (
             <tr key={r.id}>
               <td><Link href={`/sales/collaborators/${r.id}`} className="font-semibold hover:underline">{collabName(r)}</Link>
                 <div className="text-xs text-ms-muted">{[r.city, r.collaborator_name].filter(Boolean).join(' · ')}</div></td>
               <td><Badge>{COLLAB_LABEL[r.kind]}</Badge></td>
+              <td className="whitespace-nowrap"><TierBadge code={tiers[r.id]?.tier_code} name={tiers[r.id]?.tier_name} />{tiers[r.id]?.points ? <span className="ml-1 text-[11px] text-ms-muted">{tiers[r.id].points} pts</span> : null}</td>
               <td className="text-xs">{r.owner_name || '—'}</td>
               <td className={`whitespace-nowrap text-xs ${m.tone}`}>{m.text}</td>
               <td className="text-xs">{r.enquiries}{r.open_enquiries ? <span className="text-ms-muted"> ({r.open_enquiries} open)</span> : ''}</td>

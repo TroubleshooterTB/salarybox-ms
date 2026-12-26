@@ -70,6 +70,17 @@ export default function NewLead() {
       }));
     });
   }, []);
+  // Opened from Projects to follow (?project=<id>): the collaborator and the project are filled in
+  useEffect(() => {
+    const pid = new URLSearchParams(window.location.search).get('project');
+    if (!pid) return;
+    supabase.from('client_project_list').select('id, name, contact_id, contact_name, contact_salutation, contact_kind').eq('id', pid).maybeSingle().then(({ data }) => {
+      const r = data as { id: string; name: string; contact_id: string; contact_name: string; contact_salutation: string | null; contact_kind: string } | null;
+      if (!r) return;
+      if (isCollaborator(r.contact_kind)) setCollab({ id: r.contact_id, name: r.contact_name, salutation: r.contact_salutation });
+      setProject({ id: r.id, newName: '' });
+    });
+  }, []);
   const [filled, setFilled] = useState('');
 
   // "Paste a message": pick the name, number, city and requirement out of a forwarded chat or email
