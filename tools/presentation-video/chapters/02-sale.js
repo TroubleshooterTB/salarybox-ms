@@ -2,7 +2,13 @@
 // final quote, the customer's link, the order, the advance and the release. Every record it makes is a demo record:
 // on live it runs only while presentation mode is on, and the clean-up removes it all.
 const qb = (h) => h.page.locator('input[placeholder^="Type to add"]');
-const add = async (h, text) => { await h.type(qb(h), text, 700); await qb(h).press('Enter'); await h.sleep(2000); };
+// on live the product search takes a moment: wait for it, and press Enter again until the item is really added
+const itemCount = async (h) => Number(((await h.page.getByText(/^Items \(\d+\)/).first().textContent().catch(() => '')) || '').match(/\d+/)?.[0] || 0);
+const add = async (h, text) => {
+  const before = await itemCount(h);
+  await h.type(qb(h), text, 700); await h.sleep(2500);
+  for (let i = 0; i < 6; i++) { await qb(h).press('Enter'); await h.sleep(2000); if ((await itemCount(h)) > before) return; }
+};
 const rel = (u) => u.replace(/^https?:\/\/[^/]+/, '');
 
 module.exports = { steps: [
@@ -145,7 +151,7 @@ module.exports = { steps: [
   { say: 'The WhatsApp message is written for us, in English or Marathi, with her own link to the quotation. The salesperson sends it from their own WhatsApp, and it is logged on the enquiry.',
     do: async (h) => {
       const href = await h.page.getByRole('link', { name: 'Open WhatsApp' }).getAttribute('href');
-      h.state.link = decodeURIComponent(href).match(/\/s\/[a-z0-9]+/)[0];
+      h.state.link = decodeURIComponent(href).match(/\/s\/[A-Za-z0-9_-]+/)[0];
       await h.spot('Open WhatsApp', 3000);
     } },
 
