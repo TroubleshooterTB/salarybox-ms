@@ -35,6 +35,15 @@ export function parsePages(pages: string | null | undefined): { file: string | n
   return { file: m ? m[1] : null, page: n ? Number(n[0]) : null };
 }
 
+/** The item's own spec file and page (the drawing the reader used), or null when there is no PDF. */
+export function pickSource(files: Attachment[], pages: string | null | undefined): { att: Attachment; page: number | null } | null {
+  const pdfs = files.filter((f) => /\.pdf$/i.test(f.filename) && f.label !== 'working');
+  const want = parsePages(pages);
+  const byName = want.file ? pdfs.find((f) => f.filename === want.file) : null;
+  const spec = byName || pdfs.find((f) => !/finish|material|swatch|palette/i.test(f.filename)) || pdfs[0];
+  return spec ? { att: spec, page: want.page } : null;
+}
+
 export default function SourcePage({ files, pages }: { files: Attachment[]; pages: string | null }) {
   const { t } = useLang();
   const pdfs = useMemo(() => files.filter((f) => /\.pdf$/i.test(f.filename) && f.label !== 'working'), [files]);
@@ -49,8 +58,7 @@ export default function SourcePage({ files, pages }: { files: Attachment[]; page
 
   // follow the item: its own file and page
   useEffect(() => {
-    const byName = want.file ? pdfs.find((f) => f.filename === want.file) : null;
-    const spec = byName || pdfs.find((f) => !/finish|material|swatch|palette/i.test(f.filename)) || pdfs[0];
+    const spec = pickSource(files, pages)?.att;
     if (spec) setFileId(spec.id);
     setPage(want.page || 1);
   }, [pages, pdfs]); // eslint-disable-line react-hooks/exhaustive-deps

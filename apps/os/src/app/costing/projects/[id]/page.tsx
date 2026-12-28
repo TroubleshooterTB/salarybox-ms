@@ -18,7 +18,7 @@ import { type ProjectItem, type ProjectQuestion, type ProjectView, GROUP_LABEL, 
 import { type WordKey, useLang } from '@/lib/costingLang';
 import { type Attachment, listAttachments } from '@/lib/files';
 import SheetEditor, { useSheet } from '@/components/costing/SheetEditor';
-import SourcePage from '@/components/costing/SourcePage';
+import SourcePage, { pickSource } from '@/components/costing/SourcePage';
 import WorkingPapers from '@/components/costing/WorkingPapers';
 import Attachments from '@/components/os/Attachments';
 
@@ -154,7 +154,7 @@ function Project() {
           <div className={`grid gap-3 ${showPage ? 'xl:grid-cols-[280px_minmax(0,1fr)_minmax(0,0.9fr)]' : 'xl:grid-cols-[280px_minmax(0,1fr)]'} lg:grid-cols-[260px_minmax(0,1fr)]`}>
             <ItemList p={p} sel={sel} onSel={setSel} onAdded={(nid) => { setSel(nid); load(); }} />
             <div className="min-w-0">
-              {item ? <ItemPane key={item.id} p={p} item={item} reload={load} act={act} showPage={showPage} togglePage={() => setShowPage((v) => !v)} /> : <Notice>{t('nothing')}</Notice>}
+              {item ? <ItemPane key={item.id} p={p} item={item} files={files} reload={load} act={act} showPage={showPage} togglePage={() => setShowPage((v) => !v)} /> : <Notice>{t('nothing')}</Notice>}
             </div>
             {showPage && item && (
               <div className="hidden xl:block">
@@ -309,11 +309,12 @@ function AddItem({ projectId, onAdded, compact }: { projectId: string; onAdded: 
 // ─────────────────────────────────────────── one item (middle)
 type Act = (fn: string, args: Record<string, unknown>, ok?: string) => Promise<unknown>;
 
-function ItemPane({ p, item, reload, act, showPage, togglePage }: { p: ProjectView; item: ProjectItem; reload: () => Promise<void>; act: Act; showPage: boolean; togglePage: () => void }) {
+function ItemPane({ p, item, files, reload, act, showPage, togglePage }: { p: ProjectView; item: ProjectItem; files: Attachment[]; reload: () => Promise<void>; act: Act; showPage: boolean; togglePage: () => void }) {
   const { t } = useLang();
   const editable = p.can_edit && item.status !== 'confirmed';
   const [d, setD] = useState(() => draftOf(item));
   const [saving, setSaving] = useState(false);
+  const drawSrc = useMemo(() => pickSource(files, item.pages), [files, item.pages]);
   const [err, setErr] = useState('');
   const { sheet, reload: reloadSheet } = useSheet(item.supply === 'make' ? item.sheet_id : null);
   useEffect(() => setD(draftOf(item)), [item]);
@@ -400,7 +401,9 @@ function ItemPane({ p, item, reload, act, showPage, togglePage }: { p: ProjectVi
               </Notice>
             )}
             <SheetEditor sheet={sheet} onSaved={onSheetSaved} suggested={item.scale?.lines || null} discountPct={p.expected_discount_pct}
-              papersEntity={{ type: 'costing_project_item', id: item.id }} compact />
+              papersEntity={{ type: 'costing_project_item', id: item.id }} compact
+              drawing={drawSrc ? { bucket: drawSrc.att.bucket, path: drawSrc.att.path, page: drawSrc.page, label: `${drawSrc.att.filename}${drawSrc.page ? ` p.${drawSrc.page}` : ''}` } : null}
+              drawingHint={[item.item_code, item.name, item.dims_text, item.materials].filter(Boolean).join(' · ')} />
             {editable && <StartFrom p={p} item={item} act={act} again />}
           </>
         ) : item.sheet_id ? <p className="text-sm text-ms-muted">…</p> : (

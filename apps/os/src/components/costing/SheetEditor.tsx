@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Input, Notice } from '@ms/ui/components';
-import { AlertTriangle, CheckCircle2, History, Info, Mic, ScanText, Search, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, History, Info, Mic, Ruler, ScanText, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { COST_GROUPS, type CostGroup, type MaterialRow, type SheetLine, type SheetView, pct, rupees } from '@/lib/costing';
@@ -17,6 +17,7 @@ import { useLang } from '@/lib/costingLang';
 import WorkingPapers from '@/components/costing/WorkingPapers';
 import type { Attachment } from '@/lib/files';
 import VoiceButton, { speechSupported } from '@/components/os/VoiceButton';
+import DrawingWeight, { type Member } from '@/components/costing/DrawingWeight';
 
 interface Head { code: string; name: string; sort: number }
 interface EditLine { key: string; line_type: 'material' | 'fixed'; material_id: string; qty: string; wastage: string; head_code: string; amount: string; note: string }
@@ -89,9 +90,12 @@ const gradeLabel = (m: MaterialRow, unit: string) => {
   return /₹/.test(nm) ? nm : `${nm} · ₹${Number(m.rate ?? 0).toLocaleString('en-IN')}/${unit}`;
 };
 
-export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, discountPct, papersEntity, compact }:
+type DrawingSrc = { bucket: string; path: string; page: number | null; label: string };
+
+export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, discountPct, papersEntity, compact, drawing, drawingHint }:
   { sheet: SheetView; onSaved: () => void; extraPayload?: () => Record<string, unknown>; suggested?: SuggestedLine[] | null;
-    discountPct?: number | null; papersEntity?: { type: string; id: string }; compact?: boolean }) {
+    discountPct?: number | null; papersEntity?: { type: string; id: string }; compact?: boolean;
+    drawing?: DrawingSrc | null; drawingHint?: string }) {
   const { t, lang } = useLang();
   const [materials, setMaterials] = useState<MaterialRow[]>([]);
   const [heads, setHeads] = useState<Head[]>([]);
@@ -102,7 +106,9 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
   const [ownFor, setOwnFor] = useState<string | null>(null);   // line key whose own rate is being typed
   const [ownRate, setOwnRate] = useState('');
   const [paper, setPaper] = useState<PaperFigures | null>(null);   // figures read from a photo of the working paper
-  const [paperSrc, setPaperSrc] = useState<'photo' | 'voice'>('photo');
+  const [paperSrc, setPaperSrc] = useState<'photo' | 'voice' | 'drawing'>('photo');
+  const [dw, setDw] = useState<{ rows: Member[]; overall: string | null; unclear: string[]; source: string } | null>(null);
+  const [dwReading, setDwReading] = useState<string | null>(null);
   const [reading, setReading] = useState<string | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);   // speak the figures (English, Hindi or Marathi)
   const [said, setSaid] = useState('');
@@ -199,6 +205,26 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
       if (!r.ok) setError(j.error || 'Could not read this paper'); else { setPaperSrc('photo'); setPaper(j.figures as PaperFigures); }
     } catch { setError('Could not read this paper'); }
     setReading(null);
+  };
+  // frame members from a drawing (a page of the client's PDF or a photo); the kg are worked out on the screen
+  const readDrawing = async (src: DrawingSrc, id: string) => {
+    setDwReading(id); setError('');
+    const { data: s } = await supabase.auth.getSession();
+    try {
+      const r = await fetch('/api/os/costing/read-drawing', { method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${s.session?.access_token || ''}` },
+        body: JSON.stringify({ sheet_id: sheet.id, bucket: src.bucket, path: src.path, page: src.page, hint: drawingHint || sheet.name }) });
+      const j = await r.json();
+      if (!r.ok) setError(j.error || 'Could not read this drawing');
+      else setDw({ rows: j.drawing.members as Member[], overall: j.drawing.overall, unclear: j.drawing.unclear || [], source: src.label });
+    } catch { setError('Could not read this drawing'); }
+    setDwReading(null);
+  };
+  const sendWeights = (totals: { group: string; kg: number; parts: number }[]) => {
+    setPaperSrc('drawing');
+    setPaper({ materials: totals.map((x) => ({ group: x.group as PaperFigures['materials'][number]['group'], qty: Math.round(x.kg * 1000) / 1000, rate: null,
+      written: `${x.parts} ${t('dw_parts')}` })), heads: [], total: null, unclear: [] });
+    setDw(null);
   };
   // figures spoken aloud: the browser turns speech into words, the server turns words into figures; same check panel
   const understand = async () => {
@@ -297,10 +323,16 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
     <div className="min-w-0 space-y-4">
       {error && <Notice tone="bad">{error}</Notice>}
       {sheet.missing_rates > 0 && <Notice tone="warn">{sheet.missing_rates} × {t('no_rate')}. → Rates</Notice>}
-      {editable && !voiceOpen && (
-        <button className="inline-flex items-center gap-1.5 rounded-full bg-ms-accent-soft px-3 py-1.5 text-sm font-semibold text-ms-accent hover:bg-ms-accent hover:text-white"
-          onClick={() => setVoiceOpen(true)}><Mic className="h-4 w-4" />{t('voice_title')}</button>
+      {editable && (!voiceOpen || (drawing && !dw)) && (
+        <div className="flex flex-wrap gap-2">
+          {!voiceOpen && <button className="inline-flex items-center gap-1.5 rounded-full bg-ms-accent-soft px-3 py-1.5 text-sm font-semibold text-ms-accent hover:bg-ms-accent hover:text-white"
+            onClick={() => setVoiceOpen(true)}><Mic className="h-4 w-4" />{t('voice_title')}</button>}
+          {drawing && !dw && <button disabled={!!dwReading} className="inline-flex items-center gap-1.5 rounded-full bg-ms-accent-soft px-3 py-1.5 text-sm font-semibold text-ms-accent hover:bg-ms-accent hover:text-white disabled:opacity-60"
+            onClick={() => readDrawing(drawing, 'page')}><Ruler className="h-4 w-4" />{dwReading === 'page' ? t('dw_reading') : `${t('dw_btn')}${drawing.page ? ` (${t('page')} ${drawing.page})` : ''}`}</button>}
+        </div>
       )}
+      {dw && <DrawingWeight rows={dw.rows} setRows={(rows) => setDw({ ...dw, rows })} overall={dw.overall} unclear={dw.unclear} source={dw.source}
+        onClose={() => setDw(null)} onSend={sendWeights} />}
       {editable && voiceOpen && (
         <Card title={<span className="flex items-center gap-1.5"><Mic className="h-4 w-4 text-ms-accent" />{t('voice_title')}</span>} subtitle={t('voice_sub')}
           actions={<button className="text-ms-muted hover:text-ms-ink" aria-label="Close" onClick={() => setVoiceOpen(false)}><X className="h-4 w-4" /></button>}>
@@ -317,12 +349,12 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
         </Card>
       )}
       {paper && paperPlan && (
-        <Card title={<span className="flex items-center gap-1.5">{paperSrc === 'voice' ? <Mic className="h-4 w-4 text-ms-accent" /> : <ScanText className="h-4 w-4 text-ms-accent" />}{t(paperSrc === 'voice' ? 'voice_result' : 'paper_title')}</span>}
-          subtitle={t(paperSrc === 'voice' ? 'voice_result_sub' : 'paper_sub')}
+        <Card title={<span className="flex items-center gap-1.5">{paperSrc === 'voice' ? <Mic className="h-4 w-4 text-ms-accent" /> : paperSrc === 'drawing' ? <Ruler className="h-4 w-4 text-ms-accent" /> : <ScanText className="h-4 w-4 text-ms-accent" />}{t(paperSrc === 'voice' ? 'voice_result' : paperSrc === 'drawing' ? 'dw_result' : 'paper_title')}</span>}
+          subtitle={t(paperSrc === 'voice' ? 'voice_result_sub' : paperSrc === 'drawing' ? 'dw_result_sub' : 'paper_sub')}
           actions={<button className="text-ms-muted hover:text-ms-ink" aria-label="Close" onClick={() => setPaper(null)}><X className="h-4 w-4" /></button>}>
           <table className="w-full text-sm">
             <thead><tr className="text-left text-[11px] uppercase tracking-wider text-ms-muted">
-              <th className="py-1 pr-2 font-semibold" /><th className="py-1 pr-2 font-semibold">{t(paperSrc === 'voice' ? 'voice_said' : 'paper_on_paper')}</th><th className="py-1 font-semibold">{t('paper_on_screen')}</th>
+              <th className="py-1 pr-2 font-semibold" /><th className="py-1 pr-2 font-semibold">{t(paperSrc === 'voice' ? 'voice_said' : paperSrc === 'drawing' ? 'dw_col' : 'paper_on_paper')}</th><th className="py-1 font-semibold">{t('paper_on_screen')}</th>
             </tr></thead>
             <tbody>
               {paperPlan.mat.map(({ f, line }, i) => {
@@ -354,7 +386,7 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
             </tbody>
           </table>
           {paperPlan.notOn.length > 0 && (
-            <p className="mt-2 text-xs text-ms-muted">{t(paperSrc === 'voice' ? 'voice_not_on' : 'paper_not_on')}: {paperPlan.notOn.map((l) => (l.line_type === 'material'
+            <p className="mt-2 text-xs text-ms-muted">{t(paperSrc === 'voice' ? 'voice_not_on' : paperSrc === 'drawing' ? 'dw_not_on' : 'paper_not_on')}: {paperPlan.notOn.map((l) => (l.line_type === 'material'
               ? (COST_GROUPS.find((g) => g.code === mats.get(l.material_id)?.cost_group)?.label || mats.get(l.material_id)?.name)
               : heads.find((h) => h.code === l.head_code)?.name)).filter(Boolean).join(', ')}</p>
           )}
@@ -482,8 +514,10 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
               </ul>
             </Card>
           )}
-          {papersEntity && <WorkingPapers entityType={papersEntity.type} entityId={papersEntity.id} canAdd onRead={editable ? readPaper : undefined} reading={reading} />}
-          {!papersEntity && <WorkingPapers entityType="cost_sheet" entityId={sheet.id} canAdd={editable} onRead={editable ? readPaper : undefined} reading={reading} />}
+          {papersEntity && <WorkingPapers entityType={papersEntity.type} entityId={papersEntity.id} canAdd onRead={editable ? readPaper : undefined} reading={reading}
+            onWeigh={editable ? (a) => readDrawing({ bucket: a.bucket, path: a.path, page: null, label: a.filename }, a.id) : undefined} weighing={dwReading} />}
+          {!papersEntity && <WorkingPapers entityType="cost_sheet" entityId={sheet.id} canAdd={editable} onRead={editable ? readPaper : undefined} reading={reading}
+            onWeigh={editable ? (a) => readDrawing({ bucket: a.bucket, path: a.path, page: null, label: a.filename }, a.id) : undefined} weighing={dwReading} />}
           <Card title={t('versions')} actions={<button className="text-xs font-semibold text-ms-muted hover:text-ms-accent" onClick={() => setShowHistory((v) => !v)}>
             <History className="inline h-3.5 w-3.5" /> {showHistory ? '−' : '+'}</button>}>
             {showHistory ? <SheetHistory sheetId={sheet.id} /> : <p className="text-xs text-ms-muted">{t('versions')} · {sheet.versions.length}</p>}

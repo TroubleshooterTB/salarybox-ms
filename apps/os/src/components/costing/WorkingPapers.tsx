@@ -6,13 +6,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Notice } from '@ms/ui/components';
-import { Camera, FileUp, ScanText } from 'lucide-react';
+import { Camera, FileUp, Ruler, ScanText } from 'lucide-react';
 import { type Attachment, listAttachments, openAttachment, uploadAttachment, useSignedUrls } from '@/lib/files';
 import { rpcError, when } from '@/lib/sales';
 import { useLang } from '@/lib/costingLang';
 
-export default function WorkingPapers({ entityType, entityId, canAdd, onRead, reading }:
-  { entityType: string; entityId: string; canAdd: boolean; onRead?: (a: Attachment) => void; reading?: string | null }) {
+export default function WorkingPapers({ entityType, entityId, canAdd, onRead, reading, onWeigh, weighing }:
+  { entityType: string; entityId: string; canAdd: boolean; onRead?: (a: Attachment) => void; reading?: string | null;
+    onWeigh?: (a: Attachment) => void; weighing?: string | null }) {
   const { t } = useLang();
   const [rows, setRows] = useState<Attachment[]>([]);
   const [busy, setBusy] = useState(false);
@@ -61,6 +62,12 @@ export default function WorkingPapers({ entityType, entityId, canAdd, onRead, re
               <button disabled={!!reading} onClick={() => onRead(r)}
                 className="flex w-full items-center justify-center gap-1 border-t border-ms-line py-1 text-[11px] font-semibold text-ms-accent hover:bg-ms-accent/10 disabled:opacity-50">
                 <ScanText className="h-3 w-3" />{reading === r.id ? t('paper_reading') : t('paper_read')}
+              </button>
+            )}
+            {onWeigh && (r.mime_type || '').startsWith('image/') && (
+              <button disabled={!!weighing} onClick={() => onWeigh(r)} title={t('dw_btn')}
+                className="flex w-full items-center justify-center gap-1 border-t border-ms-line py-1 text-[11px] font-semibold text-ms-accent hover:bg-ms-accent/10 disabled:opacity-50">
+                <Ruler className="h-3 w-3" />{weighing === r.id ? t('dw_reading') : t('dw_photo')}
               </button>
             )}
             </div>
