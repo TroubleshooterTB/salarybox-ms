@@ -9,13 +9,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Input, Notice } from '@ms/ui/components';
-import { AlertTriangle, CheckCircle2, History, Info, ScanText, Search, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, History, Info, Mic, ScanText, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { COST_GROUPS, type CostGroup, type MaterialRow, type SheetLine, type SheetView, pct, rupees } from '@/lib/costing';
 import { useLang } from '@/lib/costingLang';
 import WorkingPapers from '@/components/costing/WorkingPapers';
 import type { Attachment } from '@/lib/files';
+import VoiceButton, { speechSupported } from '@/components/os/VoiceButton';
 
 interface Head { code: string; name: string; sort: number }
 interface EditLine { key: string; line_type: 'material' | 'fixed'; material_id: string; qty: string; wastage: string; head_code: string; amount: string; note: string }
@@ -91,7 +92,7 @@ const gradeLabel = (m: MaterialRow, unit: string) => {
 export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, discountPct, papersEntity, compact }:
   { sheet: SheetView; onSaved: () => void; extraPayload?: () => Record<string, unknown>; suggested?: SuggestedLine[] | null;
     discountPct?: number | null; papersEntity?: { type: string; id: string }; compact?: boolean }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [materials, setMaterials] = useState<MaterialRow[]>([]);
   const [heads, setHeads] = useState<Head[]>([]);
   const [lines, setLines] = useState<EditLine[]>([]);
@@ -101,7 +102,13 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
   const [ownFor, setOwnFor] = useState<string | null>(null);   // line key whose own rate is being typed
   const [ownRate, setOwnRate] = useState('');
   const [paper, setPaper] = useState<PaperFigures | null>(null);   // figures read from a photo of the working paper
+  const [paperSrc, setPaperSrc] = useState<'photo' | 'voice'>('photo');
   const [reading, setReading] = useState<string | null>(null);
+  const [voiceOpen, setVoiceOpen] = useState(false);   // speak the figures (English, Hindi or Marathi)
+  const [said, setSaid] = useState('');
+  const [hearing, setHearing] = useState(false);
+  const [canSpeak, setCanSpeak] = useState(true);
+  useEffect(() => { setCanSpeak(speechSupported()); }, []);
   const [checks, setChecks] = useState<CheckPoint[] | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef<EditLine[]>([]);
@@ -189,9 +196,23 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
         headers: { 'content-type': 'application/json', authorization: `Bearer ${s.session?.access_token || ''}` },
         body: JSON.stringify({ sheet_id: sheet.id, bucket: a.bucket, path: a.path }) });
       const j = await r.json();
-      if (!r.ok) setError(j.error || 'Could not read this paper'); else setPaper(j.figures as PaperFigures);
+      if (!r.ok) setError(j.error || 'Could not read this paper'); else { setPaperSrc('photo'); setPaper(j.figures as PaperFigures); }
     } catch { setError('Could not read this paper'); }
     setReading(null);
+  };
+  // figures spoken aloud: the browser turns speech into words, the server turns words into figures; same check panel
+  const understand = async () => {
+    if (!said.trim()) return;
+    setHearing(true); setError('');
+    const { data: s } = await supabase.auth.getSession();
+    try {
+      const r = await fetch('/api/os/costing/read-voice', { method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${s.session?.access_token || ''}` },
+        body: JSON.stringify({ sheet_id: sheet.id, text: said }) });
+      const j = await r.json();
+      if (!r.ok) setError(j.error || 'Could not understand that'); else { setPaperSrc('voice'); setPaper(j.figures as PaperFigures); }
+    } catch { setError('Could not understand that'); }
+    setHearing(false);
   };
   const sameRate = (m: MaterialRow, r: number) => m.rate != null && Math.abs(Number(m.rate) - r) < 0.005;
   // which line each paper figure lands on: the next unused line of the same group, else a new line
@@ -232,7 +253,7 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
     }
     await loadMaterials();
     update(next);
-    setPaper(null);
+    setPaper(null); if (paperSrc === 'voice') { setSaid(''); setVoiceOpen(false); }
   };
 
   // the server's figures per line: the server keeps complete lines only, in the same order
@@ -276,12 +297,32 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
     <div className="min-w-0 space-y-4">
       {error && <Notice tone="bad">{error}</Notice>}
       {sheet.missing_rates > 0 && <Notice tone="warn">{sheet.missing_rates} × {t('no_rate')}. → Rates</Notice>}
+      {editable && !voiceOpen && (
+        <button className="inline-flex items-center gap-1.5 rounded-full bg-ms-accent-soft px-3 py-1.5 text-sm font-semibold text-ms-accent hover:bg-ms-accent hover:text-white"
+          onClick={() => setVoiceOpen(true)}><Mic className="h-4 w-4" />{t('voice_title')}</button>
+      )}
+      {editable && voiceOpen && (
+        <Card title={<span className="flex items-center gap-1.5"><Mic className="h-4 w-4 text-ms-accent" />{t('voice_title')}</span>} subtitle={t('voice_sub')}
+          actions={<button className="text-ms-muted hover:text-ms-ink" aria-label="Close" onClick={() => setVoiceOpen(false)}><X className="h-4 w-4" /></button>}>
+          {canSpeak
+            ? <VoiceButton size="lg" label={t('voice_speak')} stopLabel={t('voice_stop')} defaultLang={lang} title={t('voice_title')} onText={(w) => setSaid((x) => (x ? `${x} ${w}` : w))} />
+            : <Notice tone="warn">{t('voice_none')}</Notice>}
+          <textarea rows={3} value={said} onChange={(e) => setSaid(e.target.value)} lang={lang}
+            className="mt-2 w-full rounded-ms border border-ms-line bg-ms-surface px-2.5 py-1.5 text-sm" />
+          <div className="mt-2 flex gap-2">
+            <button className="rounded-ms bg-ms-ink px-3 py-1.5 text-sm font-semibold text-ms-bg hover:opacity-90 disabled:opacity-40" disabled={!said.trim() || hearing} onClick={understand}>
+              {hearing ? t('voice_working') : t('voice_fill')}</button>
+            {said && <button className="rounded-ms border border-ms-line px-3 py-1.5 text-sm" onClick={() => setSaid('')}>✕</button>}
+          </div>
+        </Card>
+      )}
       {paper && paperPlan && (
-        <Card title={<span className="flex items-center gap-1.5"><ScanText className="h-4 w-4 text-ms-accent" />{t('paper_title')}</span>} subtitle={t('paper_sub')}
+        <Card title={<span className="flex items-center gap-1.5">{paperSrc === 'voice' ? <Mic className="h-4 w-4 text-ms-accent" /> : <ScanText className="h-4 w-4 text-ms-accent" />}{t(paperSrc === 'voice' ? 'voice_result' : 'paper_title')}</span>}
+          subtitle={t(paperSrc === 'voice' ? 'voice_result_sub' : 'paper_sub')}
           actions={<button className="text-ms-muted hover:text-ms-ink" aria-label="Close" onClick={() => setPaper(null)}><X className="h-4 w-4" /></button>}>
           <table className="w-full text-sm">
             <thead><tr className="text-left text-[11px] uppercase tracking-wider text-ms-muted">
-              <th className="py-1 pr-2 font-semibold" /><th className="py-1 pr-2 font-semibold">{t('paper_on_paper')}</th><th className="py-1 font-semibold">{t('paper_on_screen')}</th>
+              <th className="py-1 pr-2 font-semibold" /><th className="py-1 pr-2 font-semibold">{t(paperSrc === 'voice' ? 'voice_said' : 'paper_on_paper')}</th><th className="py-1 font-semibold">{t('paper_on_screen')}</th>
             </tr></thead>
             <tbody>
               {paperPlan.mat.map(({ f, line }, i) => {
@@ -313,11 +354,11 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
             </tbody>
           </table>
           {paperPlan.notOn.length > 0 && (
-            <p className="mt-2 text-xs text-ms-muted">{t('paper_not_on')}: {paperPlan.notOn.map((l) => (l.line_type === 'material'
+            <p className="mt-2 text-xs text-ms-muted">{t(paperSrc === 'voice' ? 'voice_not_on' : 'paper_not_on')}: {paperPlan.notOn.map((l) => (l.line_type === 'material'
               ? (COST_GROUPS.find((g) => g.code === mats.get(l.material_id)?.cost_group)?.label || mats.get(l.material_id)?.name)
               : heads.find((h) => h.code === l.head_code)?.name)).filter(Boolean).join(', ')}</p>
           )}
-          {paper.unclear.length > 0 && <Notice tone="warn">{t('paper_unclear')}: {paper.unclear.join(' · ')}</Notice>}
+          {paper.unclear.length > 0 && <Notice tone="warn">{t(paperSrc === 'voice' ? 'voice_unclear' : 'paper_unclear')}: {paper.unclear.join(' · ')}</Notice>}
           {editable && <div className="mt-3 flex gap-2">
             <button className="rounded-ms bg-ms-ink px-3 py-1.5 text-sm font-semibold text-ms-bg hover:opacity-90" onClick={applyPaper}>{t('paper_use')}</button>
             <button className="rounded-ms border border-ms-line px-3 py-1.5 text-sm" onClick={() => setPaper(null)}>✕</button>

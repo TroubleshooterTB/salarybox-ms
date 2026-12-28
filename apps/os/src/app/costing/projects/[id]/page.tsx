@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, Select } from '@ms/ui/components';
+import VoiceButton from '@/components/os/VoiceButton';
 import { AlertTriangle, Check, CheckCircle2, Copy, FileText, Loader2, PanelRightClose, PanelRightOpen, Plus, Printer, RefreshCw, Search, Sparkles } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
@@ -721,7 +722,7 @@ function Questions({ p, act }: { p: ProjectView; act: Act }) {
 }
 
 function QuestionCard({ q, editor, act }: { q: ProjectQuestion; editor: boolean; act: Act }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [ans, setAns] = useState(q.answer || '');
   const [from, setFrom] = useState(q.answer_from && FROM.some(([k]) => k === q.answer_from) ? q.answer_from : 'meeting');
   const [knowing, setKnowing] = useState(false);
@@ -734,6 +735,7 @@ function QuestionCard({ q, editor, act }: { q: ProjectQuestion; editor: boolean;
     <div className="mt-2 flex flex-wrap gap-2">
       <Input className="min-w-[220px] flex-1" autoFocus placeholder={placeholder} value={ans} onChange={(e) => setAns(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && ans.trim()) save({ status: 'answered', answer: ans, ...payload }, 'Answer saved. Change the affected items if needed.'); }} />
+      <VoiceButton defaultLang={lang} label={t('voice_speak')} stopLabel={t('voice_stop')} onText={(w) => setAns((x) => (x ? `${x} ${w}` : w))} />
       <Button size="sm" variant="primary" disabled={!ans.trim()} onClick={() => save({ status: 'answered', answer: ans, ...payload }, 'Answer saved. Change the affected items if needed.')}>{t('q_save')}</Button>
     </div>
   );

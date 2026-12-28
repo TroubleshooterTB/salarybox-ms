@@ -17,14 +17,20 @@ export function speechSupported() {
 }
 
 /** onText gets the final words of each sentence; the caller appends them where they belong. */
-export default function VoiceButton({ onText, size = 'md', title = 'Speak instead of typing' }: { onText: (t: string) => void; size?: 'md' | 'lg'; title?: string }) {
+export default function VoiceButton({ onText, size = 'md', title = 'Speak instead of typing', defaultLang, label, stopLabel }:
+  { onText: (t: string) => void; size?: 'md' | 'lg'; title?: string; defaultLang?: 'en' | 'hi' | 'mr'; label?: string; stopLabel?: string }) {
   const [ok, setOk] = useState(false);
   const [on, setOn] = useState(false);
   const [lang, setLang] = useState<Lang>('en-IN');
   const [live, setLive] = useState('');
   const [err, setErr] = useState('');
   const rec = useRef<SR | null>(null);
-  useEffect(() => { setOk(speechSupported()); setLang((localStorage.getItem('ms-os-voice-lang') as Lang) || 'en-IN'); }, []);
+  useEffect(() => {
+    setOk(speechSupported());
+    // a language picked on the microphone wins; else the screen's language (e.g. the costing screens in Hindi or Marathi)
+    const fromScreen: Lang | null = defaultLang ? (`${defaultLang}-IN` as Lang) : null;
+    setLang((localStorage.getItem('ms-os-voice-lang') as Lang) || fromScreen || 'en-IN');
+  }, [defaultLang]);
   if (!ok) return null;
   const start = () => {
     const C = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -49,7 +55,7 @@ export default function VoiceButton({ onText, size = 'md', title = 'Speak instea
       <button type="button" title={title} aria-label={title} onClick={() => (on ? rec.current?.stop() : start())}
         className={`inline-flex items-center justify-center gap-1.5 rounded-full font-semibold transition ${big ? 'h-14 px-5 text-base' : 'h-9 px-3 text-xs'} ${on ? 'animate-pulse bg-ms-bad text-white' : 'bg-ms-accent-soft text-ms-accent hover:bg-ms-accent hover:text-white'}`}>
         {on ? <Square className={big ? 'h-5 w-5' : 'h-3.5 w-3.5'} /> : <Mic className={big ? 'h-5 w-5' : 'h-3.5 w-3.5'} />}
-        {on ? 'Stop' : 'Speak'}
+        {on ? stopLabel || 'Stop' : label || 'Speak'}
       </button>
       {!on && (
         <span className="inline-flex overflow-hidden rounded-full border border-ms-line text-[11px]">
