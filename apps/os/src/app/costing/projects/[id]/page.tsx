@@ -456,6 +456,23 @@ function StartFrom({ p, item, act, again }: { p: ProjectView; item: ProjectItem;
     }, 250);
     return () => clearTimeout(h);
   }, [q]);
+  // the reader's suggestions that are still approved (older copies of a costing are replaced, not deleted)
+  const [live, setLive] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = item.candidates.map((c) => c.sheet_id);
+    if (!ids.length) { setLive(new Set()); return; }
+    supabase.from('cost_sheet_list').select('id').in('id', ids).eq('status', 'approved')
+      .then(({ data }) => setLive(new Set(((data as { id: string }[]) || []).map((r) => r.id))));
+  }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const suggested = item.candidates.filter((c) => live?.has(c.sheet_id));
+  // closest approved costings by type and shared words, beside what the reader suggested
+  const [closest, setClosest] = useState<{ sheet_id: string; name: string; type_label: string | null; size_label: string | null; unit_cost: number }[]>([]);
+  useEffect(() => {
+    let alive = true;
+    supabase.rpc('os_cost_closest', { p_name: item.name, p_more: item.materials, p_exclude: null, p_limit: 6 })
+      .then(({ data }) => { if (alive) setClosest(((data as typeof closest) || []).filter((c) => !item.candidates.some((x) => x.sheet_id === c.sheet_id))); });
+    return () => { alive = false; };
+  }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // other items of this project already costed: start from a sister item
   const sisters = p.items.filter((i) => i.id !== item.id && i.sheet_id && i.supply === 'make');
   const start = async (base: string | null) => {
@@ -466,9 +483,9 @@ function StartFrom({ p, item, act, again }: { p: ProjectView; item: ProjectItem;
   if (!open) return <button className="text-xs font-semibold text-ms-muted hover:text-ms-accent" onClick={() => setOpen(true)}><RefreshCw className="mr-1 inline h-3.5 w-3.5" />Start again from another product</button>;
   return (
     <Card title={t('start_from')} subtitle={again ? 'This replaces the current lines; the current costing is kept in its history.' : 'Its weights and amounts are scaled to this item\'s size. You then check each line.'}>
-      {item.candidates.length > 0 && (
+      {suggested.length > 0 && (
         <div className="mb-3 grid gap-2 md:grid-cols-3">
-          {item.candidates.map((c) => (
+          {suggested.map((c) => (
             <button key={c.sheet_id} disabled={busy} onClick={() => start(c.sheet_id)} className="rounded-ms border border-ms-line p-3 text-left hover:border-ms-ink">
               <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-ms-accent"><Sparkles className="h-3 w-3" />Suggested</div>
               <div className="font-semibold">{c.name}</div>
@@ -476,6 +493,19 @@ function StartFrom({ p, item, act, again }: { p: ProjectView; item: ProjectItem;
               {c.why && <div className="mt-1 text-xs">{c.why}</div>}
             </button>
           ))}
+        </div>
+      )}
+      {closest.length > 0 && (
+        <div className="mb-3">
+          <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-ms-muted">{t('closest')}</div>
+          <div className="grid gap-2 md:grid-cols-3">
+            {closest.map((c) => (
+              <button key={c.sheet_id} disabled={busy} onClick={() => start(c.sheet_id)} className="rounded-ms border border-ms-line p-2.5 text-left text-sm hover:border-ms-ink">
+                <div className="font-semibold">{c.name}</div>
+                <div className="text-xs text-ms-muted">{[c.type_label, c.size_label].filter(Boolean).join(' · ')} · {rupees(c.unit_cost)}</div>
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <div className="mb-2 flex items-center gap-1 rounded-ms border border-ms-line px-2"><Search className="h-4 w-4 text-ms-muted" />

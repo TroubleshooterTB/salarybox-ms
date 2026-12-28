@@ -6,12 +6,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Notice } from '@ms/ui/components';
-import { Camera, FileUp } from 'lucide-react';
+import { Camera, FileUp, ScanText } from 'lucide-react';
 import { type Attachment, listAttachments, openAttachment, uploadAttachment, useSignedUrls } from '@/lib/files';
 import { rpcError, when } from '@/lib/sales';
 import { useLang } from '@/lib/costingLang';
 
-export default function WorkingPapers({ entityType, entityId, canAdd }: { entityType: string; entityId: string; canAdd: boolean }) {
+export default function WorkingPapers({ entityType, entityId, canAdd, onRead, reading }:
+  { entityType: string; entityId: string; canAdd: boolean; onRead?: (a: Attachment) => void; reading?: string | null }) {
   const { t } = useLang();
   const [rows, setRows] = useState<Attachment[]>([]);
   const [busy, setBusy] = useState(false);
@@ -48,13 +49,21 @@ export default function WorkingPapers({ entityType, entityId, canAdd }: { entity
       {rows.length === 0 ? <p className="text-xs text-ms-muted">—</p> : (
         <div className="grid grid-cols-3 gap-2">
           {rows.map((r) => (
-            <button key={r.id} onClick={() => openAttachment(r)} className="group overflow-hidden rounded-ms border border-ms-line text-left" title={`${r.filename} · ${when(r.created_at)}`}>
+            <div key={r.id} className="overflow-hidden rounded-ms border border-ms-line">
+            <button onClick={() => openAttachment(r)} className="group block w-full text-left" title={`${r.filename} · ${when(r.created_at)}`}>
               {urls[r.path]
                 // eslint-disable-next-line @next/next/no-img-element
                 ? <img src={urls[r.path]} alt={r.filename} className="h-20 w-full object-cover group-hover:opacity-80" />
                 : <div className="flex h-20 items-center justify-center bg-ms-surface-2 px-1 text-center text-[10px] text-ms-muted">{r.filename}</div>}
               <div className="truncate px-1 py-0.5 text-[10px] text-ms-muted">{when(r.created_at)}</div>
             </button>
+            {onRead && (r.mime_type || '').startsWith('image/') && (
+              <button disabled={!!reading} onClick={() => onRead(r)}
+                className="flex w-full items-center justify-center gap-1 border-t border-ms-line py-1 text-[11px] font-semibold text-ms-accent hover:bg-ms-accent/10 disabled:opacity-50">
+                <ScanText className="h-3 w-3" />{reading === r.id ? t('paper_reading') : t('paper_read')}
+              </button>
+            )}
+            </div>
           ))}
         </div>
       )}

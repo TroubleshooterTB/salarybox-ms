@@ -9,15 +9,22 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Input, Notice } from '@ms/ui/components';
-import { History, Search, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, History, Info, ScanText, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { COST_GROUPS, type CostGroup, type MaterialRow, type SheetLine, type SheetView, pct, rupees } from '@/lib/costing';
 import { useLang } from '@/lib/costingLang';
 import WorkingPapers from '@/components/costing/WorkingPapers';
+import type { Attachment } from '@/lib/files';
 
 interface Head { code: string; name: string; sort: number }
 interface EditLine { key: string; line_type: 'material' | 'fixed'; material_id: string; qty: string; wastage: string; head_code: string; amount: string; note: string }
+interface PaperFigures {
+  materials: { group: CostGroup; qty: number; rate: number | null; written: string }[];
+  heads: { code: string; amount: number; written: string }[];
+  total: number | null; unclear: string[];
+}
+interface CheckPoint { level: 'warn' | 'info' | 'ok'; text: string; part?: string }
 export interface SuggestedLine { id: string; line_type: string; name: string; new_qty?: number; new_cost?: number; factor?: number }
 
 let seq = 0;
@@ -93,6 +100,9 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
   const [showHistory, setShowHistory] = useState(false);
   const [ownFor, setOwnFor] = useState<string | null>(null);   // line key whose own rate is being typed
   const [ownRate, setOwnRate] = useState('');
+  const [paper, setPaper] = useState<PaperFigures | null>(null);   // figures read from a photo of the working paper
+  const [reading, setReading] = useState<string | null>(null);
+  const [checks, setChecks] = useState<CheckPoint[] | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef<EditLine[]>([]);
   const editable = sheet.can_edit;
@@ -163,6 +173,68 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
     change(k, { material_id: data as string });
   };
 
+  // second check against past costings of the same type, again after each save
+  useEffect(() => {
+    let alive = true;
+    supabase.rpc('os_cost_sheet_check', { p_sheet: sheet.id }).then(({ data }) => { if (alive) setChecks((data as CheckPoint[]) || []); });
+    return () => { alive = false; };
+  }, [sheet]);
+
+  // read a photo of the working paper; nothing changes until "Use these figures"
+  const readPaper = async (a: Attachment) => {
+    setReading(a.id); setError('');
+    const { data: s } = await supabase.auth.getSession();
+    try {
+      const r = await fetch('/api/os/costing/read-paper', { method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${s.session?.access_token || ''}` },
+        body: JSON.stringify({ sheet_id: sheet.id, bucket: a.bucket, path: a.path }) });
+      const j = await r.json();
+      if (!r.ok) setError(j.error || 'Could not read this paper'); else setPaper(j.figures as PaperFigures);
+    } catch { setError('Could not read this paper'); }
+    setReading(null);
+  };
+  const sameRate = (m: MaterialRow, r: number) => m.rate != null && Math.abs(Number(m.rate) - r) < 0.005;
+  // which line each paper figure lands on: the next unused line of the same group, else a new line
+  const paperPlan = useMemo(() => {
+    if (!paper) return null;
+    const used = new Set<string>();
+    const mat = paper.materials.map((f) => {
+      const line = lines.find((l) => l.line_type === 'material' && !used.has(l.key) && mats.get(l.material_id)?.cost_group === f.group);
+      if (line) used.add(line.key);
+      return { f, line: line || null };
+    });
+    const hd = paper.heads.map((h) => ({ h, line: lines.find((l) => l.line_type === 'fixed' && l.head_code === h.code) || null }));
+    const headCodes = new Set(paper.heads.map((h) => h.code));
+    const notOn = lines.filter((l) => (l.line_type === 'material' ? !used.has(l.key) && l.material_id : !headCodes.has(l.head_code) && l.amount !== ''));
+    return { mat, hd, notOn };
+  }, [paper, lines, mats]);
+  const applyPaper = async () => {
+    if (!paper || !paperPlan) return;
+    let next = [...latest.current];
+    for (const { f, line } of paperPlan.mat) {
+      let mid: string | undefined;
+      if (f.rate != null) {
+        mid = materials.find((m) => m.cost_group === f.group && !m.is_one_off && m.is_active && sameRate(m, f.rate as number))?.id
+          || materials.find((m) => m.cost_group === f.group && m.is_one_off && sameRate(m, f.rate as number))?.id;
+        if (!mid) {
+          const { data, error: e } = await supabase.rpc('os_cost_own_rate', { p_group: f.group, p_rate: f.rate });
+          if (e) { setError(rpcError(e)); return; }
+          mid = data as string;
+        }
+      }
+      if (line) next = next.map((l) => (l.key === line.key ? { ...l, material_id: mid || l.material_id, qty: String(f.qty) } : l));
+      else next.push({ key: key(), line_type: 'material', material_id: mid || grades.get(f.group)?.[0]?.id || '', qty: String(f.qty), wastage: '', head_code: '', amount: '', note: '' });
+    }
+    for (const { h } of paperPlan.hd) {
+      const has = next.find((l) => l.line_type === 'fixed' && l.head_code === h.code);
+      if (has) next = next.map((l) => (l.key === has.key ? { ...l, amount: String(h.amount) } : l));
+      else next.push({ key: key(), line_type: 'fixed', material_id: '', qty: '', wastage: '', head_code: h.code, amount: String(h.amount), note: '' });
+    }
+    await loadMaterials();
+    update(next);
+    setPaper(null);
+  };
+
   // the server's figures per line: the server keeps complete lines only, in the same order
   const sent = (l: EditLine) => complete(l) && (l.line_type === 'material' || l.amount !== '');
   const srvIdx = useMemo(() => { let n = 0; return lines.map((l) => (sent(l) ? n++ : -1)); }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -204,6 +276,54 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
     <div className="min-w-0 space-y-4">
       {error && <Notice tone="bad">{error}</Notice>}
       {sheet.missing_rates > 0 && <Notice tone="warn">{sheet.missing_rates} × {t('no_rate')}. → Rates</Notice>}
+      {paper && paperPlan && (
+        <Card title={<span className="flex items-center gap-1.5"><ScanText className="h-4 w-4 text-ms-accent" />{t('paper_title')}</span>} subtitle={t('paper_sub')}
+          actions={<button className="text-ms-muted hover:text-ms-ink" aria-label="Close" onClick={() => setPaper(null)}><X className="h-4 w-4" /></button>}>
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-[11px] uppercase tracking-wider text-ms-muted">
+              <th className="py-1 pr-2 font-semibold" /><th className="py-1 pr-2 font-semibold">{t('paper_on_paper')}</th><th className="py-1 font-semibold">{t('paper_on_screen')}</th>
+            </tr></thead>
+            <tbody>
+              {paperPlan.mat.map(({ f, line }, i) => {
+                const g = COST_GROUPS.find((x) => x.code === f.group);
+                const m = line ? mats.get(line.material_id) : undefined;
+                const diff = !line || Math.abs(Number(line.qty) - f.qty) > 0.0005 || (f.rate != null && !(m && sameRate(m, f.rate)));
+                return (
+                  <tr key={`m${i}`} className={`border-t border-ms-line/60 align-top ${diff ? 'bg-ms-warn/10' : ''}`}>
+                    <td className="py-1.5 pr-2 font-semibold">{g?.label}</td>
+                    <td className={`py-1.5 pr-2 tabular-nums ${diff ? 'font-bold text-ms-warn' : ''}`}>{f.qty} {g?.unit}{f.rate != null ? ` × ₹${f.rate}` : ''}<div className="text-[11px] font-normal text-ms-muted">“{f.written}”</div></td>
+                    <td className="py-1.5 tabular-nums">{line ? `${line.qty || 0} ${g?.unit}${m?.rate != null ? ` × ₹${Number(m.rate)}` : ''}` : '—'}</td>
+                  </tr>
+                );
+              })}
+              {paperPlan.hd.map(({ h, line }, i) => {
+                const diff = !line || Math.abs(Number(line.amount) - h.amount) > 0.5;
+                return (
+                  <tr key={`h${i}`} className={`border-t border-ms-line/60 align-top ${diff ? 'bg-ms-warn/10' : ''}`}>
+                    <td className="py-1.5 pr-2 font-semibold">{heads.find((x) => x.code === h.code)?.name || h.code}</td>
+                    <td className={`py-1.5 pr-2 tabular-nums ${diff ? 'font-bold text-ms-warn' : ''}`}>{rupees(h.amount)}<div className="text-[11px] font-normal text-ms-muted">“{h.written}”</div></td>
+                    <td className="py-1.5 tabular-nums">{line ? rupees(Number(line.amount)) : '—'}</td>
+                  </tr>
+                );
+              })}
+              {paper.total != null && (
+                <tr className="border-t border-ms-line"><td className="py-1.5 pr-2 font-bold">TOTAL</td>
+                  <td className="py-1.5 pr-2 font-bold tabular-nums">{rupees(paper.total)}</td><td className="py-1.5 font-bold tabular-nums">{rupees(sheet.total_cost)}</td></tr>
+              )}
+            </tbody>
+          </table>
+          {paperPlan.notOn.length > 0 && (
+            <p className="mt-2 text-xs text-ms-muted">{t('paper_not_on')}: {paperPlan.notOn.map((l) => (l.line_type === 'material'
+              ? (COST_GROUPS.find((g) => g.code === mats.get(l.material_id)?.cost_group)?.label || mats.get(l.material_id)?.name)
+              : heads.find((h) => h.code === l.head_code)?.name)).filter(Boolean).join(', ')}</p>
+          )}
+          {paper.unclear.length > 0 && <Notice tone="warn">{t('paper_unclear')}: {paper.unclear.join(' · ')}</Notice>}
+          {editable && <div className="mt-3 flex gap-2">
+            <button className="rounded-ms bg-ms-ink px-3 py-1.5 text-sm font-semibold text-ms-bg hover:opacity-90" onClick={applyPaper}>{t('paper_use')}</button>
+            <button className="rounded-ms border border-ms-line px-3 py-1.5 text-sm" onClick={() => setPaper(null)}>✕</button>
+          </div>}
+        </Card>
+      )}
       <div className={compact ? 'grid min-w-0 gap-4 [&>*]:min-w-0' : 'grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_300px] [&>*]:min-w-0'}>
         <Card title={t('lines')} actions={<span className={`text-xs ${state === 'dirty' || state === 'saving' ? 'text-ms-warn' : 'text-ms-muted'}`}>{statusText}</span>}>
           {/* ── materials, in the sheet's column order ── */}
@@ -308,8 +428,21 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
         </Card>
         <div className="space-y-4">
           <Summary sheet={sheet} discountPct={discountPct} />
-          {papersEntity && <WorkingPapers entityType={papersEntity.type} entityId={papersEntity.id} canAdd />}
-          {!papersEntity && <WorkingPapers entityType="cost_sheet" entityId={sheet.id} canAdd={editable} />}
+          {checks && checks.length > 0 && (
+            <Card title={t('check_title')} subtitle={t('check_sub')}>
+              <ul className="space-y-1.5 text-sm">
+                {checks.map((c, i) => (
+                  <li key={i} className="flex gap-2">
+                    {c.level === 'warn' ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-ms-warn" />
+                      : c.level === 'ok' ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-ms-ok" /> : <Info className="mt-0.5 h-4 w-4 shrink-0 text-ms-muted" />}
+                    <span>{c.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          {papersEntity && <WorkingPapers entityType={papersEntity.type} entityId={papersEntity.id} canAdd onRead={editable ? readPaper : undefined} reading={reading} />}
+          {!papersEntity && <WorkingPapers entityType="cost_sheet" entityId={sheet.id} canAdd={editable} onRead={editable ? readPaper : undefined} reading={reading} />}
           <Card title={t('versions')} actions={<button className="text-xs font-semibold text-ms-muted hover:text-ms-accent" onClick={() => setShowHistory((v) => !v)}>
             <History className="inline h-3.5 w-3.5" /> {showHistory ? '−' : '+'}</button>}>
             {showHistory ? <SheetHistory sheetId={sheet.id} /> : <p className="text-xs text-ms-muted">{t('versions')} · {sheet.versions.length}</p>}
