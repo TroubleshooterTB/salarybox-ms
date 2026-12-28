@@ -5,6 +5,8 @@ import { useLanguage } from '../../lib/i18n';
 import useStore from '../../store';
 import { chargeableLeaveDays } from '../../lib/leaveDays';
 
+const shiftDays = (d: string, n: number) => { const x = new Date(`${String(d).slice(0, 10)}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+
 export default function AdminApprovals({ selectedBranch }: { selectedBranch: string }) {
   const { t } = useLanguage();
   const { userRole } = useStore();
@@ -190,17 +192,25 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
         // Deduct from Leave Quotas. Weekly offs and the employee's holidays
         // inside the leave are not leave, so they are not deducted.
         const start = new Date(leave.start_date);
-        const [{ data: empProfile }, { data: holidaysInRange }] = await Promise.all([
+        // Sandwich rule: off-days between this leave and another approved paid leave are charged too.
+        const from = shiftDays(leave.start_date, -10), to = shiftDays(leave.end_date, 10);
+        const [{ data: empProfile }, { data: holidaysInRange }, { data: nearLeaves }] = await Promise.all([
           supabase.from('profiles')
             .select('weekly_off_day, weekly_off_day_2, branch, multiple_branches')
             .eq('id', leave.user_id)
             .maybeSingle(),
           supabase.from('holidays')
             .select('date, branch')
-            .gte('date', leave.start_date)
-            .lte('date', leave.end_date),
+            .gte('date', from)
+            .lte('date', to),
+          supabase.from('leave_requests')
+            .select('id, start_date, end_date, leave_type')
+            .eq('user_id', leave.user_id)
+            .eq('status', 'Approved')
+            .lte('start_date', to)
+            .gte('end_date', from),
         ]);
-        const deductionDays = chargeableLeaveDays(leave, empProfile || {}, holidaysInRange || []);
+        const deductionDays = chargeableLeaveDays(leave, empProfile || {}, holidaysInRange || [], nearLeaves || []);
 
         const quotaType = (leave.leave_type === 'Privileged Leave' || leave.leave_type === 'Statutory' || leave.leave_type === 'PL') ? 'pl_used' : (leave.leave_type === 'Sick Leave' || leave.leave_type === 'Medical' || leave.leave_type === 'SL') ? 'sl_used' : 'cl_used';
         

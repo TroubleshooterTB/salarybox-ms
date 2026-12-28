@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import useStore from '../../store';
-import { isWeeklyOffDate } from '../../lib/leaveDays';
+import { isWeeklyOffDate, SANDWICH_FROM } from '../../lib/leaveDays';
 import { ArrowLeft, ChevronDown, Loader2, ChevronLeft, ChevronRight, Clock, MapPin, X, FileText, Palmtree, Edit2, MessageSquare, Send, Trash2, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -284,20 +284,48 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
     return { status: punchStatus, raw: dayPunches, reason: lastPunch?.reason || approvedLeave?.reason || approvedLeave?.leave_type };
   };
 
-  // No sandwich rule: a weekly off or holiday is always shown (and paid) as an off-day.
-  const getEffectiveDayData = (day: number) => getDayData(day);
+  // Sandwich rule (same as payroll, from SANDWICH_FROM): a weekly off or holiday (or a run of them) with leave or absence
+  // on both sides counts as leave (paid leave both sides) or as absent (absence or unpaid leave on a side).
+  const computeSandwichedDays = () => {
+    const out = new Map<number, 'Sandwich Leave' | 'Sandwiched'>();
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const ds = (day: number) => `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const days = Array.from({ length: daysInMonth }, (_, i) => ({ day: i + 1, status: getDayData(i + 1)?.status as string | undefined }));
+    let blockStart = -1;
+    for (let i = 0; i < days.length; i++) {
+      const st = days[i].status;
+      if (st === 'Week Off' || st === 'Holiday') { if (blockStart === -1) blockStart = i; continue; }
+      if (blockStart !== -1 && blockStart > 0) {
+        const before = days[blockStart - 1].status, after = st;
+        const off = (x?: string) => x === 'Absent' || x === 'Paid Leave';
+        if (off(before) && off(after) && ds(days[i].day) < todayStr && ds(days[blockStart].day) >= SANDWICH_FROM) {
+          const kind = before === 'Paid Leave' && after === 'Paid Leave' ? 'Sandwich Leave' : 'Sandwiched';
+          for (let j = blockStart; j < i; j++) out.set(days[j].day, kind);
+        }
+      }
+      blockStart = -1;
+    }
+    return out;
+  };
+  const sandwichedDays = computeSandwichedDays();
+  const getEffectiveDayData = (day: number) => {
+    const data = getDayData(day);
+    const kind = sandwichedDays.get(day);
+    return (kind ? { ...data, status: kind, offName: (data as any)?.name } : data) as ReturnType<typeof getDayData>;
+  };
 
   const getStats = () => {
     const stats = { present: 0, absent: 0, halfDay: 0, paidLeave: 0, weekOff: 0 };
     for (let d = 1; d <= daysInMonth; d++) {
       const data = getEffectiveDayData(d);
       if (data?.status === 'Present' || data?.status === 'Late') stats.present += 1;
-      else if (data?.status === 'Absent') stats.absent += 1;
+      else if (data?.status === 'Absent' || data?.status === 'Sandwiched') stats.absent += 1;
       else if (data?.status === 'Half Day') {
         stats.halfDay += 1;
         stats.present += 0.5;
       }
-      else if (data?.status === 'Paid Leave') stats.paidLeave += 1;
+      else if (data?.status === 'Paid Leave' || data?.status === 'Sandwich Leave') stats.paidLeave += 1;
       else if (data?.status === 'Half Day Leave') {
         stats.halfDay += 1;
         stats.present += 0.5;
@@ -321,7 +349,9 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
     'Half Day Leave': { color: 'bg-[linear-gradient(135deg,#a855f7_50%,#f59e0b_50%)]', text: 'text-white', badge: 'HD LVE' },
     'Week Off': { color: 'bg-[#94a3b8]', text: 'text-white' },
     'Week Off OT': { color: 'bg-[#0ea5e9]', text: 'text-white', badge: 'WO OT' },
-    'Holiday': { color: 'bg-[#fde047]', text: 'text-slate-900', badge: 'HOL' }
+    'Holiday': { color: 'bg-[#fde047]', text: 'text-slate-900', badge: 'HOL' },
+    'Sandwiched': { color: 'bg-[#ef4444]', text: 'text-white', badge: 'SANDWICH' },
+    'Sandwich Leave': { color: 'bg-[#a855f7]', text: 'text-white', badge: 'SANDWICH' }
   };
 
   const formatTime = (ts: string) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -489,6 +519,11 @@ export default function AttendanceCalendar({ onBack, userId, userName, onRegular
                     {getEffectiveDayData(selectedDayData.day)?.status === 'Holiday' && (
                       <p className="text-sm font-black px-2 py-0.5 rounded-lg inline-block mt-1 uppercase tracking-tighter border text-amber-600 bg-amber-50 border-amber-100">
                         ✨ {getEffectiveDayData(selectedDayData.day)?.name}
+                      </p>
+                    )}
+                    {(getEffectiveDayData(selectedDayData.day)?.status === 'Sandwiched' || getEffectiveDayData(selectedDayData.day)?.status === 'Sandwich Leave') && (
+                      <p className="text-sm font-black px-2 py-0.5 rounded-lg inline-block mt-1 uppercase tracking-tighter border text-rose-600 bg-rose-50 border-rose-100">
+                        ✨ {getEffectiveDayData(selectedDayData.day)?.status === 'Sandwich Leave' ? 'Sandwich leave (counted as leave)' : 'Sandwiched (unpaid)'}
                       </p>
                     )}
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">

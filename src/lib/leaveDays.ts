@@ -5,8 +5,12 @@
 //  - A holiday for the employee's branch (or all branches) inside a leave is NOT leave.
 //  - The second weekly off (weekly_off_day_2) only applies from SECOND_WEEKLY_OFF_FROM.
 //    Before that date those days were working days.
+//  - Sandwich rule (HR, from SANDWICH_FROM): a weekly off or holiday (or a run of them) with leave on BOTH sides
+//    counts as leave too. Inside one leave request it is charged with that request; between two separate leaves it is
+//    charged with whichever of the two is approved second. Payroll pays it as leave, or not at all if a side is absence.
 
 export const SECOND_WEEKLY_OFF_FROM = '2026-12-01';
+export const SANDWICH_FROM = '2026-12-01';
 
 type ProfileLike = {
   weekly_off_day?: number | null;
@@ -52,12 +56,47 @@ export const datesInRange = (start: string, end: string): string[] => {
   return out;
 };
 
-/** Days to deduct from the balance for a leave: weekly offs and holidays are skipped, half day = 0.5. */
-export const chargeableLeaveDays = (leave: LeaveLike, profile: ProfileLike, holidays: HolidayLike[]): number => {
+type OtherLeave = { id?: string; start_date: string; end_date: string; leave_type?: string | null };
+
+const shiftDate = (dateStr: string, days: number) => {
+  const d = new Date(`${dateStr.slice(0, 10)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Days to deduct from the balance for a leave: weekly offs and holidays are skipped, half day = 0.5,
+ * except sandwiched off-days (see the policy above), which count as full days.
+ * `otherLeaves`: the employee's other APPROVED paid leaves (for off-days between two separate leaves).
+ * `holidays` should cover about 10 days either side of the leave for that check.
+ */
+export const chargeableLeaveDays = (
+  leave: LeaveLike & { id?: string }, profile: ProfileLike, holidays: HolidayLike[], otherLeaves: OtherLeave[] = [],
+): number => {
+  const isOff = (d: string) => isWeeklyOffDate(profile, d) || isHolidayDate(profile, holidays, d);
+  const dates = datesInRange(leave.start_date, leave.end_date);
   let total = 0;
-  for (const dateStr of datesInRange(leave.start_date, leave.end_date)) {
-    if (isWeeklyOffDate(profile, dateStr) || isHolidayDate(profile, holidays, dateStr)) continue;
+  for (const dateStr of dates) {
+    if (isOff(dateStr)) continue;
     total += leave.is_half_day ? 0.5 : 1;
+  }
+  if (leave.is_half_day) return total;
+
+  // off-days inside the request, between its first and last working day
+  const work = dates.filter(d => !isOff(d));
+  if (work.length >= 2) total += dates.filter(d => isOff(d) && d > work[0] && d < work[work.length - 1] && d >= SANDWICH_FROM).length;
+
+  // off-days just before or after the request, when another approved paid leave is on the far side
+  const paidOther = otherLeaves.filter(o => o.id !== leave.id && o.leave_type !== 'Unpaid');
+  const covered = (d: string) => paidOther.some(o => d >= o.start_date.slice(0, 10) && d <= o.end_date.slice(0, 10));
+  for (const dir of [-1, 1]) {
+    if (!work.length) break;
+    const edge = dir < 0 ? leave.start_date.slice(0, 10) : leave.end_date.slice(0, 10);
+    if (isOff(edge)) continue; // the request itself starts/ends on an off-day: not sandwiched
+    const block: string[] = [];
+    let d = shiftDate(edge, dir);
+    while (isOff(d) && block.length < 10) { block.push(d); d = shiftDate(d, dir); }
+    if (block.length && covered(d)) total += block.filter(b => b >= SANDWICH_FROM).length;
   }
   return total;
 };

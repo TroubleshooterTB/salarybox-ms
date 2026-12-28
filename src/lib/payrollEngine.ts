@@ -1,4 +1,4 @@
-import { isWeeklyOffDate } from './leaveDays';
+import { isWeeklyOffDate, SANDWICH_FROM } from './leaveDays';
 export interface PayrollInput {
   baseSalary: number;           // Annual CTC
   year: number;
@@ -306,6 +306,7 @@ export const processEmployeePayroll = (
             }
             // A weekly off inside a leave is not leave: it stays a paid weekly off.
             paidWeekOffs++;
+            dailyStats.push({ day, dateStr, dayType: 'WeeklyOff', worked: inPunches.length > 0 });
             continue;
           }
 
@@ -319,6 +320,7 @@ export const processEmployeePayroll = (
                }
                holidayOTHours += durationHrs;
             }
+            dailyStats.push({ day, dateStr, dayType: 'Holiday', worked: inPunches.length > 0 });
             continue;
           }
 
@@ -424,7 +426,40 @@ export const processEmployeePayroll = (
           });
         }
 
-        // No sandwich rule: a weekly off or holiday is always paid (policy, Dec 2026).
+        // Sandwich rule (HR, Dec 2026, applies from SANDWICH_FROM): a weekly off or holiday (or a run of them) with leave or
+        // absence on BOTH sides is not a paid off-day. Both sides paid leave: the off-days count as paid leave (pay unchanged;
+        // the leave balance is charged when the leave is approved). Otherwise (absence or unpaid leave on a side): unpaid.
+        // Off-days the employee worked, days before joining or after leaving, and days not yet over are never sandwiched.
+        const sandwichData: { date: string; kind: 'leave' | 'unpaid' }[] = [];
+        const todayIST = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+        const todayStr = `${todayIST.getFullYear()}-${String(todayIST.getMonth() + 1).padStart(2, '0')}-${String(todayIST.getDate()).padStart(2, '0')}`;
+        const joinStr = p.joining_date ? String(p.joining_date).slice(0, 10) : '';
+        const leaveStr = p.date_of_leaving ? String(p.date_of_leaving).slice(0, 10) : '';
+        const offWork = (t: string) => t === 'Working_Absent' || t === 'Working_Leave';
+        let blockStart = -1;
+        for (let i = 0; i < dailyStats.length; i++) {
+          const stat = dailyStats[i];
+          if (stat.dayType === 'WeeklyOff' || stat.dayType === 'Holiday') { if (blockStart === -1) blockStart = i; continue; }
+          if (blockStart !== -1) {
+            const before = blockStart > 0 ? dailyStats[blockStart - 1] : null;
+            const block = dailyStats.slice(blockStart, i);
+            const usable = before && offWork(before.dayType) && offWork(stat.dayType)
+              && stat.dateStr < todayStr
+              && block[0].dateStr >= SANDWICH_FROM
+              && (!joinStr || before.dateStr >= joinStr)
+              && (!leaveStr || stat.dateStr <= leaveStr)
+              && !block.some((b: any) => b.worked);
+            if (usable) {
+              const asLeave = before.dayType === 'Working_Leave' && stat.dayType === 'Working_Leave';
+              for (const b of block) {
+                if (b.dayType === 'Holiday') publicHolidays--; else paidWeekOffs--;
+                if (asLeave) paidLeaves++;
+                sandwichData.push({ date: b.dateStr, kind: asLeave ? 'leave' : 'unpaid' });
+              }
+            }
+          }
+          blockStart = -1;
+        }
 
         const isShowroom = p.branch === 'Showroom' || p.job_title?.toLowerCase().includes('showroom');
         const standardShiftHours = isShowroom ? 10 : 8;
@@ -492,6 +527,7 @@ export const processEmployeePayroll = (
           holidayOTDays,
           holidayOTHalfDays,
           branchOTHours: Math.round(totalOvertimeHours * 10) / 10, 
-          attendanceStats: payrollInput.attendanceStats
+          attendanceStats: payrollInput.attendanceStats,
+          sandwichData
         };
 };

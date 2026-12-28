@@ -76,20 +76,30 @@ export default function LeaveManagement({ onBack, prefillDate }: { onBack: () =>
 
     // Days that will actually be deducted: weekly offs and holidays don't count.
     const leaveEnd = formData.is_half_day ? formData.start_date : formData.end_date;
-    const [{ data: myProfile }, { data: holidaysInRange }] = await Promise.all([
+    // Sandwich rule: off-days between this leave and an approved paid leave count too.
+    const shift = (d: string, n: number) => { const x = new Date(`${d.slice(0, 10)}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+    const from = shift(formData.start_date, -10), to = shift(leaveEnd, 10);
+    const [{ data: myProfile }, { data: holidaysInRange }, { data: nearLeaves }] = await Promise.all([
       supabase.from('profiles')
         .select('weekly_off_day, weekly_off_day_2, branch, multiple_branches')
         .eq('id', session.user.id)
         .maybeSingle(),
       supabase.from('holidays')
         .select('date, branch')
-        .gte('date', formData.start_date)
-        .lte('date', leaveEnd),
+        .gte('date', from)
+        .lte('date', to),
+      supabase.from('leave_requests')
+        .select('id, start_date, end_date, leave_type')
+        .eq('user_id', session.user.id)
+        .eq('status', 'Approved')
+        .lte('start_date', to)
+        .gte('end_date', from),
     ]);
     const requestedDays = chargeableLeaveDays(
       { start_date: formData.start_date, end_date: leaveEnd, is_half_day: formData.is_half_day },
       myProfile || {},
-      holidaysInRange || []
+      holidaysInRange || [],
+      nearLeaves || []
     );
     if (requestedDays <= 0) {
       alert('The selected dates are your weekly off or holidays, so no leave is needed.');
@@ -229,8 +239,8 @@ export default function LeaveManagement({ onBack, prefillDate }: { onBack: () =>
              </div>
 
              <div>
-                <h3 className="text-white font-black text-base mb-2">3. Weekly Offs &amp; Holidays</h3>
-                <p className="text-slate-400">A weekly off or public holiday is always a paid off-day. It is never counted as leave or deducted from your leave balance, even when it falls between or within leave days or days of absence.</p>
+                <h3 className="text-white font-black text-base mb-2">3. Sandwich Leave Policy</h3>
+                <p className="text-slate-400">If you are on leave or absent on both sides of a weekly off or public holiday (for example Saturday and Monday), the weekly off or holiday in between also counts as leave. With paid leave on both sides it is deducted from your paid leave balance; if your balance is not enough, or you were absent or on unpaid leave on either side, it is unpaid (Loss of Pay). A weekly off or holiday that is not between two leave or absent days stays a paid off-day. Applies from December 2026.</p>
              </div>
 
              <div>
