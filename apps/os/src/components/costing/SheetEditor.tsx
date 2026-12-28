@@ -20,7 +20,8 @@ import VoiceButton, { speechSupported } from '@/components/os/VoiceButton';
 import DrawingWeight, { type Member } from '@/components/costing/DrawingWeight';
 
 interface Head { code: string; name: string; sort: number }
-interface EditLine { key: string; line_type: 'material' | 'fixed'; material_id: string; qty: string; wastage: string; head_code: string; amount: string; note: string }
+// grp: the sheet column a new material line was added under, kept until a grade is picked (so an empty Wicker line stays under Wicker)
+interface EditLine { key: string; line_type: 'material' | 'fixed'; material_id: string; qty: string; wastage: string; head_code: string; amount: string; note: string; grp?: CostGroup }
 interface PaperFigures {
   materials: { group: CostGroup; qty: number; rate: number | null; written: string }[];
   heads: { code: string; amount: number; written: string }[];
@@ -139,8 +140,11 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
   const mats = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials]);
   const grades = useMemo(() => {
     const out = new Map<CostGroup, MaterialRow[]>();
-    COST_GROUPS.forEach((g) => out.set(g.code, materials.filter((m) => m.cost_group === g.code && !m.is_one_off && m.is_active)
-      .sort((x, y) => (y.sheet_count || 0) - (x.sheet_count || 0))));
+    COST_GROUPS.forEach((g) => {
+      const mine = materials.filter((m) => m.cost_group === g.code && m.is_active).sort((x, y) => (y.sheet_count || 0) - (x.sheet_count || 0));
+      const regular = mine.filter((m) => !m.is_one_off);
+      out.set(g.code, regular.length ? regular : mine);   // a group with only one-off rates still offers them
+    });
     return out;
   }, [materials]);
 
@@ -168,7 +172,7 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
   const remove = (k: string) => update(lines.filter((l) => l.key !== k));
   const addMaterial = (g: CostGroup | null) => {
     const first = g ? grades.get(g)?.[0] : undefined;
-    const next = [...lines, { key: key(), line_type: 'material' as const, material_id: first?.id || '', qty: '', wastage: '', head_code: '', amount: '', note: '' }];
+    const next = [...lines, { key: key(), line_type: 'material' as const, material_id: first?.id || '', qty: '', wastage: '', head_code: '', amount: '', note: '', grp: g || undefined }];
     if (first) update(next); else { setLines(next); latest.current = next; }
   };
   const setHead = (code: string, amount: string) => {
@@ -300,7 +304,7 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
   }, [suggested, lines, mats, heads]);
 
   const rows = lines.map((l, i) => ({ l, i }));
-  const groupOf = (l: EditLine) => (l.line_type === 'material' ? (mats.get(l.material_id)?.cost_group || null) : null);
+  const groupOf = (l: EditLine) => (l.line_type === 'material' ? (mats.get(l.material_id)?.cost_group || l.grp || null) : null);
   const matRows = rows.filter(({ l }) => l.line_type === 'material');
   const sheetRows = COST_GROUPS.flatMap((g) => matRows.filter(({ l }) => groupOf(l) === g.code).map((r) => ({ ...r, g })));
   const otherRows = matRows.filter(({ l }) => !groupOf(l) && (l.material_id || !sheetRows.some((x) => x.l.key === l.key)));
@@ -429,8 +433,9 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
                             <button className="text-xs text-ms-muted" onClick={() => setOwnFor(null)}>✕</button>
                           </div>
                         ) : (
-                          <select className={`${cell} w-full min-w-[9.5rem]`} value={l.material_id}
-                            onChange={(e) => { if (e.target.value === '__own') { setOwnFor(l.key); setOwnRate(m?.rate != null ? String(m.rate) : ''); } else change(l.key, { material_id: e.target.value }); }}>
+                          <select className={`${cell} w-full min-w-[9.5rem] ${l.material_id ? '' : 'border-ms-warn text-ms-muted'}`} value={l.material_id}
+                            onChange={(e) => { if (e.target.value === '__own') { setOwnFor(l.key); setOwnRate(m?.rate != null ? String(m.rate) : ''); } else if (e.target.value) change(l.key, { material_id: e.target.value }); }}>
+                            {!l.material_id && <option value="">{opts.length ? t('pick_grade') : t('no_grade_yet')}</option>}
                             {opts.map((x) => <option key={x.id} value={x.id}>{gradeLabel(x, g.unit)}</option>)}
                             <option value="__own">{t('own_rate')}…</option>
                           </select>
@@ -482,14 +487,14 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
             <h4 className="text-xs font-bold uppercase tracking-wider text-ms-muted">{t('other_costs')}</h4>
             <span className="text-xs tabular-nums text-ms-muted">{rupees(fixTotal)}</span>
           </div>
-          <div className={`grid gap-x-4 gap-y-1.5 ${compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-3'}`}>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-4 gap-y-1.5">
             {heads.filter((h) => editable || lines.some((l) => l.head_code === h.code)).map((h) => {
               const l = lines.find((x) => x.line_type === 'fixed' && x.head_code === h.code);
               const filled = !!l && l.amount !== '' && Number(l.amount) !== 0;
               return (
                 <label key={h.code} className="flex min-w-0 items-center justify-between gap-2 text-sm">
-                  <span className={`min-w-0 leading-tight ${filled ? 'font-semibold' : 'text-ms-muted'}`}>{h.name}</span>
-                  <span className="flex flex-col items-end">
+                  <span className={`min-w-0 break-words leading-tight ${filled ? 'font-semibold' : 'text-ms-muted'}`}>{h.name}</span>
+                  <span className="flex shrink-0 flex-col items-end">
                     {editable ? <Input value={l?.amount ?? ''} inputMode="decimal" placeholder="—" className="w-24 text-right" onChange={(e) => setHead(h.code, num(e.target.value))} />
                       : <span className="tabular-nums">{rupees(Number(l?.amount || 0))}</span>}
                     {l && sugNote(l)}

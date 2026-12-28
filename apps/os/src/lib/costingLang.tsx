@@ -181,6 +181,8 @@ const W = {
   other: ['Hardware and other', 'हार्डवेयर और अन्य', 'हार्डवेअर व इतर'],
   add_material: ['+ Material', '+ मटेरियल', '+ मटेरियल'],
   add_amount: ['+ Amount', '+ रकम', '+ रक्कम'],
+  pick_grade: ['Pick a grade…', 'ग्रेड चुनें…', 'ग्रेड निवडा…'],
+  no_grade_yet: ['No grade yet: type your rate ↓', 'अभी कोई ग्रेड नहीं: अपना रेट लिखें ↓', 'अजून ग्रेड नाही: तुमचा रेट लिहा ↓'],
   pick_material: ['Pick a material…', 'मटेरियल चुनें…', 'मटेरियल निवडा…'],
   pick_head: ['Pick a cost head…', 'खर्च का प्रकार चुनें…', 'खर्चाचा प्रकार निवडा…'],
   waste: ['waste', 'वेस्ट', 'वेस्ट'],
