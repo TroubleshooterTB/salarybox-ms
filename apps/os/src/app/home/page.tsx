@@ -49,8 +49,8 @@ const LINES: Record<string, Line[]> = {
     { label: 'Delay messages to send', href: '/orders/all', table: 'order_delay_notice_list', tone: 'bad', filter: (q) => q.eq('status', 'draft') },
   ],
   costing: [
-    { label: 'Costing requests open', href: '/costing', table: 'costing_queue', filter: (q) => q.in('status', ['new', 'in_progress', 'need_info']) },
-    { sub: true, label: 'Costing requests overdue', href: '/costing', table: 'costing_queue', tone: 'bad', filter: (q) => q.in('status', ['new', 'in_progress']).eq('overdue', true) },
+    { label: 'Costing requests open', href: '/costing/requests', table: 'costing_queue', filter: (q) => q.in('status', ['new', 'in_progress', 'need_info']) },
+    { sub: true, label: 'Costing requests overdue', href: '/costing/requests', table: 'costing_queue', tone: 'bad', filter: (q) => q.in('status', ['new', 'in_progress']).eq('overdue', true) },
   ],
   design: [
     { label: 'Design jobs open', href: '/design', table: 'design_job_list', filter: (q) => q.in('status', ['open', 'in_progress', 'customer_review']) },

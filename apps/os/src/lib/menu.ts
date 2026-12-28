@@ -67,11 +67,14 @@ export const AREAS: MenuArea[] = [
     { href: '/design/npd', label: 'New product ideas', module: 'design' },
   ] },
   { key: 'costing', label: 'Costing', feature: 'module_costing', home: '/costing', module: 'costing', pages: [
-    { href: '/costing', label: 'Costing queue', module: 'costing', exact: true },
+    { href: '/costing', label: 'Costing desk', module: 'costing', exact: true },
+    { href: '/costing/projects', label: 'Projects (spec packs)', module: 'costing' },
+    { href: '/costing/requests', label: 'Requests from Sales', module: 'costing' },
     { href: '/costing/sheets', label: 'Cost sheets', module: 'costing' },
     { href: '/costing/sizes', label: 'Size pricing', module: 'costing' },
     { href: '/costing/rates', label: 'Rates', module: 'costing' },
     { href: '/costing/prices', label: 'MRP changes', module: 'costing' },
+    { href: '/costing/history', label: 'History & search', module: 'costing' },
     { href: '/costing/settings', label: 'Costing settings', module: 'costing' },
   ] },
   { key: 'factory', label: 'Factory', feature: 'module_production', home: '/production/floor', module: 'production', pages: [

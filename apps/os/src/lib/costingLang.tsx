@@ -1,0 +1,158 @@
+'use client';
+
+// Words on the Costing screens in English (default), Hindi or Marathi. Each person's choice is kept on their device.
+// Only labels change: item names, codes, materials and the client's own text stay as written, so nothing is mistranslated.
+import { useCallback, useEffect, useState } from 'react';
+
+export type Lang = 'en' | 'hi' | 'mr';
+export const LANGS: { code: Lang; label: string }[] = [{ code: 'en', label: 'English' }, { code: 'hi', label: 'हिंदी' }, { code: 'mr', label: 'मराठी' }];
+const KEY = 'ms.costing.lang';
+const EVT = 'ms-costing-lang';
+
+const W = {
+  // navigation
+  desk: ['Costing desk', 'कॉस्टिंग डेस्क', 'कॉस्टिंग डेस्क'],
+  projects: ['Projects', 'प्रोजेक्ट', 'प्रोजेक्ट'],
+  requests: ['Requests from Sales', 'सेल्स की रिक्वेस्ट', 'सेल्सच्या रिक्वेस्ट'],
+  sheets: ['Cost sheets', 'कॉस्ट शीट', 'कॉस्ट शीट'],
+  sizes: ['Size pricing', 'साइज़ प्राइसिंग', 'साइज प्राइसिंग'],
+  rates: ['Rates', 'रेट', 'दर'],
+  mrp_changes: ['MRP changes', 'MRP बदलाव', 'MRP बदल'],
+  settings: ['Settings', 'सेटिंग', 'सेटिंग'],
+  history: ['History & search', 'इतिहास और खोज', 'इतिहास व शोध'],
+  my_tasks: ['My tasks', 'मेरे काम', 'माझी कामे'],
+  // desk
+  desk_sub: ['Everything waiting for you, most urgent first.', 'आपके लिए सभी काम, सबसे ज़रूरी पहले।', 'तुमच्यासाठी सर्व कामे, सर्वात तातडीचे आधी.'],
+  search_all: ['Search projects, items, sheets, materials…', 'प्रोजेक्ट, आइटम, शीट, मटेरियल खोजें…', 'प्रोजेक्ट, आयटम, शीट, मटेरियल शोधा…'],
+  new_project: ['New project from files', 'फ़ाइलों से नया प्रोजेक्ट', 'फाइल्सवरून नवीन प्रोजेक्ट'],
+  new_product: ['Cost one product', 'एक प्रोडक्ट की कॉस्टिंग', 'एका प्रोडक्टचे कॉस्टिंग'],
+  waiting_you: ['Waiting for you', 'आपके लिए बाकी', 'तुमच्यासाठी बाकी'],
+  overdue: ['Overdue', 'देर हो चुकी', 'उशीर झालेले'],
+  with_gm: ['With GM / MD', 'GM / MD के पास', 'GM / MD कडे'],
+  items_to_check: ['Items to check', 'जाँचने के आइटम', 'तपासायचे आयटम'],
+  done_month: ['Finished this month', 'इस महीने पूरे', 'या महिन्यात पूर्ण'],
+  turnaround: ['Average turnaround', 'औसत समय', 'सरासरी वेळ'],
+  work_list: ['Work list', 'काम की सूची', 'कामांची यादी'],
+  nothing: ['Nothing here.', 'यहाँ कुछ नहीं।', 'इथे काही नाही.'],
+  due: ['Due', 'तारीख', 'मुदत'],
+  open: ['Open', 'खोलें', 'उघडा'],
+  // project
+  project: ['Project', 'प्रोजेक्ट', 'प्रोजेक्ट'],
+  files: ['Client files', 'क्लाइंट की फ़ाइलें', 'क्लायंटच्या फाइल्स'],
+  read_files: ['Read the files', 'फ़ाइलें पढ़ें', 'फाइल्स वाचा'],
+  read_again: ['Read again', 'फिर से पढ़ें', 'पुन्हा वाचा'],
+  reading_pages: ['Reading every page and drawing…', 'हर पेज और ड्रॉइंग पढ़ रहे हैं…', 'प्रत्येक पान आणि ड्रॉइंग वाचत आहे…'],
+  checking: ['Checking the pack and matching similar products…', 'पूरा पैक जाँच रहे हैं और मिलते-जुलते प्रोडक्ट ढूँढ रहे हैं…', 'संपूर्ण पॅक तपासत आहे आणि सारखे प्रोडक्ट शोधत आहे…'],
+  items: ['Items', 'आइटम', 'आयटम'],
+  questions: ['Questions for the designer', 'डिज़ाइनर के लिए सवाल', 'डिझायनरसाठी प्रश्न'],
+  activity: ['Activity', 'गतिविधि', 'हालचाल'],
+  to_cost: ['To cost', 'कॉस्टिंग बाकी', 'कॉस्टिंग बाकी'],
+  to_check: ['To check', 'जाँच बाकी', 'तपासणी बाकी'],
+  confirmed: ['Confirmed', 'पक्का', 'पक्के'],
+  excluded: ['Left out', 'छोड़ा गया', 'वगळले'],
+  make: ['We make', 'हम बनाते हैं', 'आम्ही बनवतो'],
+  buy_in: ['Buy in', 'बाहर से खरीद', 'बाहेरून खरेदी'],
+  exclude: ['Leave out', 'छोड़ दें', 'वगळा'],
+  qty: ['Qty', 'मात्रा', 'नग'],
+  size: ['Size', 'साइज़', 'साइज'],
+  materials: ['Materials', 'मटेरियल', 'मटेरियल'],
+  finish: ['Finish', 'फ़िनिश', 'फिनिश'],
+  notes: ['Notes', 'नोट', 'नोंद'],
+  page: ['Page', 'पेज', 'पान'],
+  start_from: ['Start from a similar product', 'मिलते-जुलते प्रोडक्ट से शुरू करें', 'सारख्या प्रोडक्टपासून सुरू करा'],
+  start_blank: ['Start blank', 'खाली शुरू करें', 'रिकामे सुरू करा'],
+  scaled_from: ['Scaled from', 'इससे स्केल किया', 'यावरून स्केल केले'],
+  copy_to: ['Use this costing for…', 'यह कॉस्टिंग इनके लिए भी…', 'हे कॉस्टिंग यांच्यासाठीही…'],
+  confirm_item: ['Confirm this item', 'यह आइटम पक्का करें', 'हा आयटम पक्का करा'],
+  unconfirm: ['Change again', 'फिर बदलें', 'पुन्हा बदला'],
+  checks: ['Before confirming', 'पक्का करने से पहले', 'पक्के करण्यापूर्वी'],
+  tick_checked: ['I have checked this', 'मैंने जाँच लिया', 'मी तपासले'],
+  must_fix: ['Must be fixed', 'ठीक करना ज़रूरी', 'दुरुस्त करणे आवश्यक'],
+  unit_cost: ['Unit cost', 'एक नग की लागत', 'एका नगाची किंमत'],
+  mrp: ['MRP', 'MRP', 'MRP'],
+  margin: ['Margin', 'मार्जिन', 'मार्जिन'],
+  floor: ['Floor', 'न्यूनतम', 'किमान'],
+  project_price: ['Project price', 'प्रोजेक्ट प्राइस', 'प्रोजेक्ट किंमत'],
+  total: ['Total', 'कुल', 'एकूण'],
+  expected_discount: ['Expected discount to client', 'क्लाइंट को अनुमानित छूट', 'क्लायंटला अपेक्षित सूट'],
+  buy_cost: ['Buying cost per piece (₹)', 'एक नग की खरीद कीमत (₹)', 'एका नगाची खरेदी किंमत (₹)'],
+  supplier_note: ['Supplier / quote note', 'सप्लायर / कोटेशन नोट', 'सप्लायर / कोटेशन नोंद'],
+  aimed_margin: ['Margin aimed for (%)', 'लक्ष्य मार्जिन (%)', 'अपेक्षित मार्जिन (%)'],
+  offer_mrp: ['MRP to offer (leave empty for suggested)', 'ऑफ़र MRP (सुझाव के लिए खाली छोड़ें)', 'ऑफर MRP (सुचवलेल्यासाठी रिकामे ठेवा)'],
+  finish_project: ['Finish and send for approval', 'पूरा करें और मंज़ूरी के लिए भेजें', 'पूर्ण करा आणि मंजुरीसाठी पाठवा'],
+  approve: ['Approve', 'मंज़ूर करें', 'मंजूर करा'],
+  send_back: ['Send back', 'वापस भेजें', 'परत पाठवा'],
+  send_sales: ['Send prices to Sales', 'सेल्स को प्राइस भेजें', 'सेल्सला किंमती पाठवा'],
+  reopen: ['Reopen', 'फिर खोलें', 'पुन्हा उघडा'],
+  question_pdf: ['Questions PDF', 'सवालों की PDF', 'प्रश्नांची PDF'],
+  priced_list: ['Priced list', 'प्राइस लिस्ट', 'किंमत यादी'],
+  add_question: ['Add a question', 'सवाल जोड़ें', 'प्रश्न जोडा'],
+  assumption: ['We price on', 'हम इस पर प्राइस करेंगे', 'आम्ही यावर किंमत लावू'],
+  answered: ['Answered', 'जवाब मिला', 'उत्तर मिळाले'],
+  answer: ['Answer', 'जवाब', 'उत्तर'],
+  high: ['High', 'ज़्यादा', 'जास्त'], medium: ['Medium', 'मध्यम', 'मध्यम'], low: ['Low', 'कम', 'कमी'],
+  // editor
+  lines: ['Cost lines', 'लागत की लाइनें', 'खर्चाच्या ओळी'],
+  frame: ['Frame and metal', 'फ़्रेम और मेटल', 'फ्रेम आणि मेटल'],
+  weave: ['Weaving', 'बुनाई', 'विणकाम'],
+  upholstery: ['Fabric and cushions', 'कपड़ा और कुशन', 'कापड आणि कुशन'],
+  finishing: ['Coating, paint and polish', 'कोटिंग, पेंट और पॉलिश', 'कोटिंग, पेंट आणि पॉलिश'],
+  wood_stone: ['Wood, stone and glass', 'लकड़ी, पत्थर और काँच', 'लाकूड, दगड आणि काच'],
+  labour: ['Labour', 'मज़दूरी', 'मजुरी'],
+  other: ['Hardware and other', 'हार्डवेयर और अन्य', 'हार्डवेअर व इतर'],
+  add_material: ['+ Material', '+ मटेरियल', '+ मटेरियल'],
+  add_amount: ['+ Amount', '+ रकम', '+ रक्कम'],
+  pick_material: ['Pick a material…', 'मटेरियल चुनें…', 'मटेरियल निवडा…'],
+  pick_head: ['Pick a cost head…', 'खर्च का प्रकार चुनें…', 'खर्चाचा प्रकार निवडा…'],
+  waste: ['waste', 'वेस्ट', 'वेस्ट'],
+  no_rate: ['no rate', 'रेट नहीं', 'दर नाही'],
+  suggested: ['suggested', 'सुझाव', 'सुचवलेले'],
+  saving: ['Saving…', 'सेव हो रहा है…', 'सेव्ह होत आहे…'],
+  saved: ['Saved · worked out by the server', 'सेव हुआ · सर्वर ने गणना की', 'सेव्ह झाले · सर्व्हरने गणना केली'],
+  cost_price: ['Cost and price', 'लागत और कीमत', 'किंमत आणि दर'],
+  materials_cost: ['Materials', 'मटेरियल', 'मटेरियल'],
+  fixed_cost: ['Fixed amounts', 'फ़िक्स रकम', 'ठराविक रक्कम'],
+  factory_exp: ['Factory expense', 'फ़ैक्ट्री खर्च', 'फॅक्टरी खर्च'],
+  transport: ['Transport', 'ट्रांसपोर्ट', 'वाहतूक'],
+  price: ['Price', 'कीमत', 'किंमत'],
+  suggested_mrp: ['Suggested MRP', 'सुझाई गई MRP', 'सुचवलेली MRP'],
+  channels: ['Channels and margins', 'चैनल और मार्जिन', 'चॅनेल आणि मार्जिन'],
+  working_papers: ['Photos of my working', 'मेरे हिसाब की फ़ोटो', 'माझ्या हिशोबाचे फोटो'],
+  take_photo: ['Take photo', 'फ़ोटो लें', 'फोटो काढा'],
+  add_file: ['Add file', 'फ़ाइल जोड़ें', 'फाइल जोडा'],
+  versions: ['History of this costing', 'इस कॉस्टिंग का इतिहास', 'या कॉस्टिंगचा इतिहास'],
+  earlier: ['Earlier costings of this item', 'इस आइटम की पुरानी कॉस्टिंग', 'या आयटमची जुनी कॉस्टिंग'],
+  no_history: ['No earlier figures yet.', 'अभी कोई पुराना हिसाब नहीं।', 'अजून जुना हिशोब नाही.'],
+  source_page: ['Source page', 'मूल पेज', 'मूळ पान'],
+  language: ['Language', 'भाषा', 'भाषा'],
+} as const;
+
+export type WordKey = keyof typeof W;
+const IDX: Record<Lang, number> = { en: 0, hi: 1, mr: 2 };
+
+export function useLang() {
+  const [lang, setLangState] = useState<Lang>('en');
+  useEffect(() => {
+    const read = () => { const v = (typeof window !== 'undefined' && localStorage.getItem(KEY)) as Lang | null; setLangState(v === 'hi' || v === 'mr' ? v : 'en'); };
+    read();
+    window.addEventListener(EVT, read);
+    return () => window.removeEventListener(EVT, read);
+  }, []);
+  const setLang = useCallback((l: Lang) => { localStorage.setItem(KEY, l); window.dispatchEvent(new Event(EVT)); }, []);
+  const t = useCallback((k: WordKey) => W[k][IDX[lang]] || W[k][0], [lang]);
+  return { lang, setLang, t };
+}
+
+export function LangSwitch() {
+  const { lang, setLang, t } = useLang();
+  return (
+    <div className="flex items-center gap-1 text-xs" aria-label={t('language')}>
+      {LANGS.map((l) => (
+        <button key={l.code} onClick={() => setLang(l.code)}
+          className={`rounded-full border px-2.5 py-1 font-semibold ${lang === l.code ? 'border-ms-ink bg-ms-ink text-ms-bg' : 'border-ms-line text-ms-muted hover:text-ms-ink'}`}>
+          {l.label}
+        </button>
+      ))}
+    </div>
+  );
+}

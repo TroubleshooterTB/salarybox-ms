@@ -97,6 +97,15 @@ export default function ProjectEnquiryPage() {
     setMsg({ tone: 'ok', text: data ? `${data} item${data === 1 ? '' : 's'} sent to Costing. Their price comes back to the quote.` : 'Nothing left to send to Costing.' });
     load();
   };
+  // the whole pack (files and items) to Costing as one costing project; prices come back to this enquiry when approved
+  const wholePack = async () => {
+    if (!window.confirm('Send the whole pack (files and every item) to Costing? Costing reads the drawings, prices every item, and the approved prices come back here.')) return;
+    setBusy(true); setMsg(null);
+    const { error } = await supabase.rpc('os_cproj_from_enquiry', { p_enquiry: id });
+    setBusy(false);
+    if (error) return setMsg({ tone: 'bad', text: rpcError(error) });
+    setMsg({ tone: 'ok', text: 'Sent to Costing as one project. The approved prices will appear on these items.' });
+  };
   const exportSheet = () => {
     const rows = items.map((i) => ({
       'Item code': i.item_code || '', Item: i.name, Where: i.location || '', Qty: i.qty, Size: i.dims_text || sizeText(i.dims), Finish: i.finish || '',
@@ -154,6 +163,7 @@ export default function ProjectEnquiryPage() {
             <span className="flex-1" />
             <Button size="sm" variant="ghost" onClick={exportSheet}><Download className="h-3.5 w-3.5" /> Priced list (Excel)</Button>
             {editable && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run('os_penq_ask_costing')}>Send unpriced items to Costing</Button>}
+            {editable && <Button size="sm" variant="ghost" disabled={busy} onClick={wholePack}>Send the whole pack to Costing</Button>}
             {editable && <Button size="sm" disabled={busy} onClick={() => { if (window.confirm(`Make one quote with the ${totals.inc} ticked items?`)) run('os_penq_make_quote'); }}>Make the quote</Button>}
           </div>
           <div className="overflow-x-auto rounded-ms border border-ms-line">
