@@ -75,7 +75,10 @@ def find_layout(ws):
            'zoho': col(r'^existing cost according'), 'suggested': col(r'^su[gj]+ested price'), 'materials': [],
            'fixed': []}
     for prefix, key in WEIGHED:
-        for w in col(rf'^{prefix.lower()} (wgt|wt)$', first=False) or []:
+        ws_ = col(rf'^{prefix.lower()} (wgt|wt)$', first=False) or []
+        if not ws_:   # weight column left without a heading: it sits just before the wastage column
+            ws_ = [c - 1 for c in (col(rf'^{prefix.lower()} wstg$', first=False) or [])]
+        for w in ws_:
             lay['materials'].append((w, w + 1, w + 3, w + 4, key))   # weight, wastage, rate, cost
     fq = col(r'^fabric qty')
     if fq:

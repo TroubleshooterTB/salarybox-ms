@@ -1,24 +1,29 @@
 'use client';
 
-// The questions for the designer, printed as a clean A4 sheet (Save as PDF) to send with the costing. Always in English:
-// it goes to the client's designer. Each question says what we will price on until they answer.
-import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+// The questions Costing could not answer itself, printed as a clean A4 sheet (Save as PDF): one list for the designer
+// (?to=designer) and one for the client (?to=client). Always in English. Each says what we will price on until answered.
+import { useParams, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import { Button } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
 import type { ProjectView } from '@/lib/costingProjects';
 
 const PRI = [['high', 'High priority: these change the price most'], ['medium', 'Medium priority'], ['low', 'Low priority: small confirmations']] as const;
 
-export default function QuestionsPrint() {
+export default function QuestionsPrintPage() {
+  return <Suspense fallback={null}><QuestionsPrint /></Suspense>;
+}
+
+function QuestionsPrint() {
   const { id } = useParams<{ id: string }>();
+  const to = useSearchParams().get('to') === 'client' ? 'client' : 'designer';
   const [p, setP] = useState<ProjectView | null>(null);
   const [error, setError] = useState('');
   const [all, setAll] = useState(false);
   useEffect(() => { supabase.rpc('os_cproj_view', { p_project: id }).then(({ data, error: e }) => (e ? setError(e.message) : setP(data as ProjectView))); }, [id]);
   if (error) return <p className="text-sm">{error}</p>;
   if (!p) return <p className="text-sm text-ms-muted">Loading…</p>;
-  const qs = p.questions.filter((q) => q.status === 'open' || (all && q.status === 'answered'));
+  const qs = p.questions.filter((q) => q.route === to && (q.status === 'open' || (all && q.status === 'answered')));
   let n = 0;
   return (
     <div className="qprint">
@@ -31,18 +36,23 @@ export default function QuestionsPrint() {
         .q { break-inside: avoid; }
       `}</style>
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />Include answered questions</label>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          {(['designer', 'client'] as const).map((k) => (
+            <a key={k} href={`?to=${k}`} className={`rounded-full border px-3 py-1 font-semibold ${to === k ? 'border-black bg-black text-white' : 'border-neutral-300'}`}>For the {k} ({p.questions.filter((q) => q.route === k && q.status === 'open').length})</a>
+          ))}
+          <label className="flex items-center gap-2"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />Include answered questions</label>
+        </div>
         <Button variant="accent" onClick={() => window.print()}>Print / Save PDF</Button>
       </div>
       <div className="sheet">
         <div className="border-b-2 border-black pb-3">
           <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-neutral-500">Minimal Stroke Studio Pvt. Ltd.</div>
-          <h1 className="mt-1 text-xl font-bold">Questions for the designer</h1>
+          <h1 className="mt-1 text-xl font-bold">Questions for the {to}</h1>
           <div className="mt-1 text-[12px]">{p.name}{p.revision ? ` · ${p.revision}` : ''} · our ref. {p.number} · {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
           {(p.client || p.designer) && <div className="text-[12px] text-neutral-600">{[p.client && `Client: ${p.client}`, p.designer && `Designer: ${p.designer}`].filter(Boolean).join(' · ')}</div>}
         </div>
-        <p className="my-3 text-[12px]">To price every item correctly we need the points below confirmed. <b>Where we state an assumption, we will price on it unless you advise otherwise.</b></p>
-        {qs.length === 0 && <p>No open questions.</p>}
+        <p className="my-3 text-[12px]">{to === 'client' ? 'Thank you for the details shared so far. ' : ''}To price every item correctly we need the points below confirmed. <b>Where we state an assumption, we will price on it unless you advise otherwise.</b></p>
+        {qs.length === 0 && <p>No open questions for the {to}.</p>}
         {PRI.map(([k, label]) => {
           const list = qs.filter((q) => q.priority === k);
           if (!list.length) return null;

@@ -26,6 +26,7 @@ export interface ProjectItem {
 export interface ProjectQuestion {
   id: string; sort: number; item_codes: string | null; question: string; why: string | null; assumption: string | null;
   priority: 'high' | 'medium' | 'low'; status: 'open' | 'answered' | 'dropped'; answer: string | null; source: string;
+  route: 'costing' | 'designer' | 'client'; routed_at: string | null; answer_from: string | null; answered_at: string | null;
 }
 export interface ProjectView {
   id: string; number: string; name: string; client: string | null; designer: string | null; city: string | null; revision: string | null;

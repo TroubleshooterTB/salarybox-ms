@@ -9,12 +9,12 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, Select } from '@ms/ui/components';
-import { AlertTriangle, CheckCircle2, Copy, FileText, Loader2, PanelRightClose, PanelRightOpen, Plus, Printer, RefreshCw, Search, Sparkles } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, Copy, FileText, Loader2, PanelRightClose, PanelRightOpen, Plus, Printer, RefreshCw, Search, Sparkles } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
 import { pct, rupees } from '@/lib/costing';
 import { type ProjectItem, type ProjectQuestion, type ProjectView, GROUP_LABEL, STATUS_LABEL, STATUS_TONE, dimsText, progress } from '@/lib/costingProjects';
-import { useLang } from '@/lib/costingLang';
+import { type WordKey, useLang } from '@/lib/costingLang';
 import { type Attachment, listAttachments } from '@/lib/files';
 import SheetEditor, { useSheet } from '@/components/costing/SheetEditor';
 import SourcePage from '@/components/costing/SourcePage';
@@ -63,7 +63,7 @@ function Project() {
       const r2 = await fetch('/api/os/costing-project/read', { method: 'POST', headers: h, body: JSON.stringify({ id, step: 'review', result: j1.result }) });
       const j2 = await r2.json().catch(() => ({}));
       if (!r2.ok) throw new Error(j2.error || 'Could not check the items');
-      setMsg({ tone: 'ok', text: `${j2.items} items read from ${j1.result.pages} pages · ${j2.questions} questions for the designer. Check each item against its page before confirming.` });
+      setMsg({ tone: 'ok', text: `${j2.items} items read from ${j1.result.pages} pages · ${j2.questions} questions to go through. Check each item against its page before confirming.` });
     } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }); }
     setReading('');
     load();
@@ -99,7 +99,7 @@ function Project() {
               {reading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1 h-4 w-4" />}{p.read_status === 'done' ? t('read_again') : t('read_files')}
             </Button>
           )}
-          <Link href={`/costing/projects/${id}/questions`}><Button variant="ghost"><Printer className="mr-1 h-4 w-4" />{t('question_pdf')}</Button></Link>
+          <Link href={`/costing/projects/${id}/questions?to=designer`}><Button variant="ghost"><Printer className="mr-1 h-4 w-4" />{t('question_pdf')}</Button></Link>
           <Link href={`/costing/projects/${id}/priced`}><Button variant="ghost"><FileText className="mr-1 h-4 w-4" />{t('priced_list')}</Button></Link>
           {p.can_edit && <Button variant="accent" disabled={tot.items === 0 || tot.confirmed < tot.items}
             title={tot.confirmed < tot.items ? `${tot.items - tot.confirmed} item(s) not confirmed` : undefined}
@@ -138,7 +138,7 @@ function Project() {
       <div className="mb-3 flex flex-wrap gap-1 border-b border-ms-line">
         {(['items', 'questions', 'files', 'activity'] as Tab[]).map((k) => (
           <button key={k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold ${tab === k ? 'border-ms-ink text-ms-ink' : 'border-transparent text-ms-muted hover:text-ms-ink'}`}>
-            {k === 'items' ? `${t('items')} (${p.items.length})` : k === 'questions' ? `${t('questions')} (${p.questions.filter((q) => q.status === 'open').length})` : k === 'files' ? `${t('files')} (${files.filter((f) => f.label !== 'working').length})` : t('activity')}
+            {k === 'items' ? `${t('items')} (${p.items.length})` : k === 'questions' ? `${t('questions')} (${p.questions.filter((q) => q.status === 'open' && q.route === 'costing').length})` : k === 'files' ? `${t('files')} (${files.filter((f) => f.label !== 'working').length})` : t('activity')}
           </button>
         ))}
       </div>
@@ -630,49 +630,94 @@ function SwapMaterial({ projectId, act }: { projectId: string; act: Act }) {
   );
 }
 
-// ─────────────────────────────────────────── questions for the designer
+// ─────────────────────────────────────────── questions: Costing answers what it knows, sends the rest on
+const FROM: [string, WordKey][] = [['meeting', 'q_meeting'], ['client_call', 'q_client_call'], ['email', 'q_email'], ['own', 'q_own']];
+const priRank = (q: ProjectQuestion) => (q.priority === 'high' ? 0 : q.priority === 'medium' ? 1 : 2);
+
 function Questions({ p, act }: { p: ProjectView; act: Act }) {
   const { t } = useLang();
-  const [show, setShow] = useState<'open' | 'all'>('open');
-  const [add, setAdd] = useState({ question: '', item_codes: '', assumption: '', priority: 'medium' });
-  const list = p.questions.filter((q) => show === 'all' || q.status === 'open');
+  const [add, setAdd] = useState({ question: '', item_codes: '', assumption: '', priority: 'medium', route: 'costing' });
+  const [showDone, setShowDone] = useState(false);
   const editor = p.status !== 'cancelled' && (p.can_edit || p.can_reopen);
+  const open = p.questions.filter((q) => q.status === 'open').sort((x, y) => priRank(x) - priRank(y) || x.sort - y.sort);
+  const mine = open.filter((q) => q.route === 'costing');
+  const des = open.filter((q) => q.route === 'designer');
+  const cli = open.filter((q) => q.route === 'client');
+  const done = p.questions.filter((q) => q.status !== 'open');
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {(['open', 'all'] as const).map((k) => <button key={k} onClick={() => setShow(k)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${show === k ? 'border-ms-ink bg-ms-ink text-ms-bg' : 'border-ms-line text-ms-muted'}`}>{k === 'open' ? 'Open' : 'All'} ({k === 'open' ? p.questions.filter((q) => q.status === 'open').length : p.questions.length})</button>)}
-        <Link href={`/costing/projects/${p.id}/questions`} className="ml-auto"><Button size="sm" variant="ghost"><Printer className="mr-1 h-4 w-4" />{t('question_pdf')}</Button></Link>
-      </div>
-      {list.length === 0 && <Notice>{t('nothing')}</Notice>}
-      {list.map((q) => <QuestionRow key={q.id} q={q} editor={editor} act={act} />)}
+    <div className="space-y-5">
+      <section>
+        <div className="mb-2">
+          <h3 className="text-base font-bold">{t('q_mine')} <span className="text-ms-muted">({mine.length})</span></h3>
+          <p className="text-sm text-ms-muted">{t('q_mine_sub')}</p>
+        </div>
+        {mine.length === 0 && <Notice tone="ok">{t('q_all_done')}</Notice>}
+        <div className="space-y-2">{mine.map((q) => <QuestionCard key={q.id} q={q} editor={editor} act={act} />)}</div>
+      </section>
+
+      {([['designer', des, 'q_designer', 'q_pdf_designer'], ['client', cli, 'q_client', 'q_pdf_client']] as const).map(([route, list, title, pdf]) => (
+        <section key={route}>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-bold">{t(title)} <span className="text-ms-muted">({list.length})</span></h3>
+            {list.length > 0 && <Link href={`/costing/projects/${p.id}/questions?to=${route}`} className="ml-auto"><Button size="sm" variant="ghost"><Printer className="mr-1 h-4 w-4" />{t(pdf)}</Button></Link>}
+          </div>
+          {list.length === 0 ? <p className="text-sm text-ms-muted">—</p> : <div className="space-y-2">{list.map((q) => <QuestionCard key={q.id} q={q} editor={editor} act={act} />)}</div>}
+        </section>
+      ))}
+
+      {done.length > 0 && (
+        <section>
+          <button className="text-base font-bold hover:text-ms-accent" onClick={() => setShowDone(!showDone)}>{showDone ? '▾' : '▸'} {t('q_done')} <span className="text-ms-muted">({done.length})</span></button>
+          {showDone && <div className="mt-2 space-y-2">{done.map((q) => <QuestionCard key={q.id} q={q} editor={editor} act={act} />)}</div>}
+        </section>
+      )}
+
       {editor && (
         <Card title={t('add_question')}>
-          <div className="grid gap-2 sm:grid-cols-[120px_1fr_120px]">
+          <div className="grid gap-2 sm:grid-cols-[120px_1fr_120px_150px]">
             <Input placeholder="Item codes" value={add.item_codes} onChange={(e) => setAdd({ ...add, item_codes: e.target.value })} />
             <Input placeholder="Question" value={add.question} onChange={(e) => setAdd({ ...add, question: e.target.value })} />
             <Select value={add.priority} onChange={(e) => setAdd({ ...add, priority: e.target.value })}>{(['high', 'medium', 'low'] as const).map((k) => <option key={k} value={k}>{t(k)}</option>)}</Select>
+            <Select value={add.route} onChange={(e) => setAdd({ ...add, route: e.target.value })}>
+              <option value="costing">{t('q_mine')}</option><option value="designer">{t('q_ask_designer')}</option><option value="client">{t('q_ask_client')}</option>
+            </Select>
           </div>
           <Input className="mt-2" placeholder={`${t('assumption')}…`} value={add.assumption} onChange={(e) => setAdd({ ...add, assumption: e.target.value })} />
-          <Button className="mt-2" size="sm" variant="soft" disabled={!add.question.trim()} onClick={async () => { const r = await act('os_cproj_question_save', { p_id: null, p_project: p.id, p: add }); if (r !== null) setAdd({ question: '', item_codes: '', assumption: '', priority: 'medium' }); }}>Add</Button>
+          <Button className="mt-2" size="sm" variant="soft" disabled={!add.question.trim()} onClick={async () => { const r = await act('os_cproj_question_save', { p_id: null, p_project: p.id, p: add }); if (r !== null) setAdd({ question: '', item_codes: '', assumption: '', priority: 'medium', route: 'costing' }); }}>Add</Button>
         </Card>
       )}
     </div>
   );
 }
 
-function QuestionRow({ q, editor, act }: { q: ProjectQuestion; editor: boolean; act: Act }) {
+function QuestionCard({ q, editor, act }: { q: ProjectQuestion; editor: boolean; act: Act }) {
   const { t } = useLang();
   const [ans, setAns] = useState(q.answer || '');
+  const [from, setFrom] = useState(q.answer_from && FROM.some(([k]) => k === q.answer_from) ? q.answer_from : 'meeting');
+  const [knowing, setKnowing] = useState(false);
   const tone = q.priority === 'high' ? 'bad' : q.priority === 'medium' ? 'warn' : 'neutral';
+  const save = (p: Record<string, unknown>, ok?: string) => act('os_cproj_question_save', { p_id: q.id, p_project: null, p }, ok);
+  const routedTo = q.route === 'designer' ? t('q_designer') : q.route === 'client' ? t('q_client') : null;
+  const fromKey = FROM.find(([k]) => k === q.answer_from)?.[1];
+  const fromLabel = q.answer_from === 'designer' ? t('q_designer') : q.answer_from === 'client' ? t('q_client') : fromKey ? t(fromKey) : null;
+  const ansBox = (placeholder: string, payload: Record<string, unknown>) => (
+    <div className="mt-2 flex flex-wrap gap-2">
+      <Input className="min-w-[220px] flex-1" autoFocus placeholder={placeholder} value={ans} onChange={(e) => setAns(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && ans.trim()) save({ status: 'answered', answer: ans, ...payload }, 'Answer saved. Change the affected items if needed.'); }} />
+      <Button size="sm" variant="primary" disabled={!ans.trim()} onClick={() => save({ status: 'answered', answer: ans, ...payload }, 'Answer saved. Change the affected items if needed.')}>{t('q_save')}</Button>
+    </div>
+  );
   return (
-    <div className={`rounded-ms border bg-ms-surface p-3 ${q.status === 'open' ? 'border-ms-line' : 'border-ms-line/50 opacity-70'}`}>
+    <div className={`rounded-ms border bg-ms-surface p-3 ${q.status === 'open' ? 'border-ms-line' : 'border-ms-line/50'}`}>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <Badge tone={tone}>{t(q.priority)}</Badge>
         {q.item_codes && <b>{q.item_codes}</b>}
         {q.source !== 'manual' && <span className="flex items-center gap-0.5 text-ms-muted"><Sparkles className="h-3 w-3" />from the files</span>}
-        {q.status !== 'open' && <Badge tone="ok">{q.status === 'answered' ? t('answered') : 'Dropped'}</Badge>}
+        {q.status === 'open' && routedTo && q.routed_at && <span className="text-ms-muted">· {routedTo} · {new Date(q.routed_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}
+        {q.status === 'answered' && <Badge tone="ok">{t('answered')}{fromLabel ? ` · ${fromLabel}` : ''}</Badge>}
+        {q.status === 'dropped' && <Badge tone="neutral">{t('q_not_needed')}</Badge>}
         {editor && q.status === 'open' && (
-          <select className="ml-auto rounded border border-ms-line bg-ms-surface px-1 py-0.5" value={q.priority} onChange={(e) => act('os_cproj_question_save', { p_id: q.id, p_project: null, p: { priority: e.target.value } })}>
+          <select className="ml-auto rounded border border-ms-line bg-ms-surface px-1 py-0.5" value={q.priority} onChange={(e) => save({ priority: e.target.value })}>
             {(['high', 'medium', 'low'] as const).map((k) => <option key={k} value={k}>{t(k)}</option>)}
           </select>
         )}
@@ -681,14 +726,40 @@ function QuestionRow({ q, editor, act }: { q: ProjectQuestion; editor: boolean; 
       {q.why && <p className="text-sm text-ms-muted">{q.why}</p>}
       {q.assumption && <p className="mt-1 text-sm"><span className="text-ms-muted">{t('assumption')}:</span> {q.assumption}</p>}
       {q.status === 'answered' && q.answer && <p className="mt-1 text-sm text-ms-ok">{t('answer')}: {q.answer}</p>}
-      {editor && q.status === 'open' && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Input className="min-w-[200px] flex-1" placeholder={`${t('answer')}…`} value={ans} onChange={(e) => setAns(e.target.value)} />
-          <Button size="sm" variant="soft" disabled={!ans.trim()} onClick={() => act('os_cproj_question_save', { p_id: q.id, p_project: null, p: { status: 'answered', answer: ans } }, 'Answer saved. Change the affected items if needed.')}>{t('answered')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => act('os_cproj_question_save', { p_id: q.id, p_project: null, p: { status: 'dropped' } })}>Drop</Button>
-        </div>
+
+      {editor && q.status === 'open' && q.route === 'costing' && (
+        knowing ? (
+          <div className="mt-2 rounded-ms bg-ms-bg p-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-ms-muted">{t('q_from')}</span>
+              {FROM.map(([k, label]) => (
+                <button key={k} onClick={() => setFrom(k)} className={`rounded-full border px-2.5 py-1 font-semibold ${from === k ? 'border-ms-ink bg-ms-ink text-ms-bg' : 'border-ms-line text-ms-muted'}`}>{t(label)}</button>
+              ))}
+              <button className="ml-auto text-ms-muted hover:text-ms-accent" onClick={() => setKnowing(false)}>✕</button>
+            </div>
+            {ansBox(`${t('answer')}…`, { answer_from: from })}
+          </div>
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" onClick={() => setKnowing(true)}><Check className="mr-1 h-4 w-4" />{t('q_i_know')}</Button>
+            <Button size="sm" variant="soft" onClick={() => save({ route: 'designer' })}>{t('q_ask_designer')}</Button>
+            <Button size="sm" variant="soft" onClick={() => save({ route: 'client' })}>{t('q_ask_client')}</Button>
+            <Button size="sm" variant="ghost" onClick={() => save({ status: 'dropped' })}>{t('q_not_needed')}</Button>
+          </div>
+        )
       )}
-      {editor && q.status !== 'open' && <button className="mt-1 text-xs text-ms-muted hover:text-ms-accent" onClick={() => act('os_cproj_question_save', { p_id: q.id, p_project: null, p: { status: 'open' } })}>Open again</button>}
+
+      {editor && q.status === 'open' && q.route !== 'costing' && (
+        <>
+          {ansBox(t('q_reply'), {})}
+          <div className="mt-1 flex gap-3 text-xs">
+            <button className="text-ms-muted hover:text-ms-accent" onClick={() => save({ route: q.route === 'designer' ? 'client' : 'designer' })}>{q.route === 'designer' ? t('q_ask_client') : t('q_ask_designer')}</button>
+            <button className="text-ms-muted hover:text-ms-accent" onClick={() => save({ route: 'costing' })}>{t('q_back')}</button>
+            <button className="text-ms-muted hover:text-ms-accent" onClick={() => save({ status: 'dropped' })}>{t('q_not_needed')}</button>
+          </div>
+        </>
+      )}
+      {editor && q.status !== 'open' && <button className="mt-1 text-xs text-ms-muted hover:text-ms-accent" onClick={() => save({ status: 'open' })}>Open again</button>}
     </div>
   );
 }
