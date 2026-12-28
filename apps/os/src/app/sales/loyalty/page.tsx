@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Table } from '@ms/ui/components';
 import { Plus, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { moneyShort, rpcError } from '@/lib/sales';
 import { type Tier, TierBadge } from '@/components/sales/Loyalty';
 
@@ -22,7 +23,7 @@ export default function LoyaltyPage() {
   const load = useCallback(async () => {
     const [a, b, s] = await Promise.all([
       supabase.from('collaborator_loyalty_list').select('*').order('business_12m', { ascending: false }).limit(300),
-      supabase.from('collaborator_list').select('id, name, salutation, kind, owner_name').limit(2000),
+      allPages(() => supabase.from('collaborator_list').select('id, name, salutation, kind, owner_name').order('id')),
       supabase.from('os_settings').select('key, value').in('key', ['loyalty.tiers', 'loyalty.rewards', 'loyalty.points_per_lakh', 'loyalty.furnish_alert_days']),
     ]);
     const names: Record<string, Name> = {};

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
-import { COST_GROUPS, MATERIAL_KIND, type MaterialRow, type RateRow, UNITS, pct, rupees } from '@/lib/costing';
+import { COST_GROUPS, MATERIAL_KIND, allMaterials, type MaterialRow, type RateRow, UNITS, pct, rupees } from '@/lib/costing';
 import { rpcError, when } from '@/lib/sales';
 
 interface Impact { sheet_id: string; sheet_name: string; type_label: string | null; product_name: string | null; status: string; unit_cost: number; new_unit_cost: number; delta: number; current_mrp: number | null; margin_now: number | null; margin_new: number | null }
@@ -33,11 +33,11 @@ export default function Rates() {
 
   const load = useCallback(async () => {
     const [m, r, t] = await Promise.all([
-      supabase.from('cost_material_list').select('*').order('kind').order('name'),
+      allMaterials(),
       supabase.from('cost_rate_list').select('*').order('proposed_at', { ascending: false }).limit(200),
       supabase.rpc('os_is_top_exec'),
     ]);
-    setMats((m.data as MaterialRow[]) || []);
+    setMats(m);
     setRates((r.data as RateRow[]) || []);
     setTop(t.data === true);
   }, []);

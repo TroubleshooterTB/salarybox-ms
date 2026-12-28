@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Input, Notice, PageHeader } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { useSignedUrls } from '@/lib/files';
 import { qty, shadeText, type OnHand } from '@/lib/purchase';
 
@@ -19,7 +20,7 @@ export default function StockInHand() {
   const [place, setPlace] = useState<'store' | 'qc' | 'wip' | 'away' | 'transit' | ''>('store');
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('stock_on_hand').select('*').order('item_name').limit(5000);
+    const { data } = await allPages(() => supabase.from('stock_on_hand').select('*').order('item_name').order('item_id').order('location_id').order('lot_id'));
     setRows((data as OnHand[]) || []);
     setLoaded(true);
   }, []);

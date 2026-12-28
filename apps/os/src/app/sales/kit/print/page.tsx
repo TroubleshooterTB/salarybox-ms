@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Select, Toggle } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { loadCompany, type CompanyProfile } from '@/lib/dispatch';
 import CatalogueSheet, { type SheetItem } from '@/components/catalogue/CatalogueSheet';
 
@@ -24,8 +25,8 @@ export default function Catalogueprint() {
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     Promise.all([
-      supabase.from('product_list').select('id, name, code, legacy_code, brand_id, brand_name, category_id, category_name, collection_name, dims, image_path, spec_text, mrp, pending_mrp, pending_from, pending_status')
-        .eq('is_catalogue', true).eq('archived', false).eq('status', 'active').gt('mrp', 0).order('name').limit(3000),
+      allPages(() => supabase.from('product_list').select('id, name, code, legacy_code, brand_id, brand_name, category_id, category_name, collection_name, dims, image_path, spec_text, mrp, pending_mrp, pending_from, pending_status')
+        .eq('is_catalogue', true).eq('archived', false).eq('status', 'active').gt('mrp', 0).order('name').order('id')),
       loadCompany(),
     ]).then(([a, c]) => { setRows((a.data as Row[]) || []); setCo(c); setLoaded(true); });
   }, []);

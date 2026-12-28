@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
 import { AlertTriangle, CheckCircle2, Download, FileUp, Link2, Unlink } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, moneyShort, rpcError, when } from '@/lib/sales';
 import { read2B, readRegister } from '@/lib/gstFiles';
 
@@ -49,7 +50,7 @@ export default function GstMatch() {
     if (s.error) { if (/Only Accounts/.test(s.error.message)) setAllowed(false); else setErr(rpcError(s.error)); return; }
     setAllowed(true);
     setSum(s.data as Summary); setBooks((s.data as Summary).books_source);
-    const r = await supabase.from('gst_recon_row_list').select('*').eq('period', period).order('party').limit(5000);
+    const r = await allPages(() => supabase.from('gst_recon_row_list').select('*').eq('period', period).order('party').order('id'));
     if (r.error) return setErr(rpcError(r.error));
     setRows(r.data as Row[]);
   }, [period]);

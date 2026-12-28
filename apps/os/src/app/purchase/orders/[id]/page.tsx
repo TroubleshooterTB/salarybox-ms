@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps } from '@ms/ui/components';
 import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allRows } from '@/lib/allRows';
 import { money, rpcError, waHref, when } from '@/lib/sales';
 import Attachments from '@/components/os/Attachments';
 import VendorLinkCard from '@/components/purchase/VendorLinkCard';
@@ -278,7 +279,7 @@ function LineEditor({ po, lines, onDone }: { po: PoRow; lines: PoLine[]; onDone:
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    supabase.from('stock_item_list').select('*').eq('is_active', true).eq('is_stocked', true).order('name').then(({ data }) => setItems((data as StockItem[]) || []));
+    allRows<StockItem>('stock_item_list', '*', { is_active: true, is_stocked: true }, ['name', 'id']).then(setItems);
   }, []);
   const set = (i: number, k: keyof EditLine, v: string) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const save = async () => {

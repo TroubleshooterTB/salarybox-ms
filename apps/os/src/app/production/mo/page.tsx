@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Badge, Input, PageHeader, Stat } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import ProductPhoto from '@/components/products/ProductPhoto';
 import { when } from '@/lib/sales';
 import { MO_STATUS, MO_TONE, type MoItem, type MoRow, WORK_STATUS, WORK_TONE, type WorkStatus, moProgress, moTitle, plural } from '@/lib/factory';
@@ -43,7 +44,7 @@ export default function MoListPage() {
   }, [items]);
 
   useEffect(() => {
-    supabase.from('mo_list').select('*').order('created_at', { ascending: false }).limit(1000)
+    allPages(() => supabase.from('mo_list').select('*').order('created_at', { ascending: false }).order('id'))
       .then(({ data }) => {
         const r = (data as MoRow[]) || [];
         setRows(r); setLoaded(true);

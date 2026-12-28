@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Toggle } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages, allRows } from '@/lib/allRows';
 import { rpcError } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { qty, rate, type StockItem, type Vendor, type VendorItem } from '@/lib/purchase';
@@ -27,7 +28,7 @@ function Vendors() {
   const [openId, setOpenId] = useState<string | null>(params.get('open'));
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('vendor_list').select('*').order('name').limit(2000);
+    const { data } = await allPages(() => supabase.from('vendor_list').select('*').order('name').order('id'));
     setRows((data as Vendor[]) || []);
     setLoaded(true);
   }, []);
@@ -136,7 +137,7 @@ function VendorItems({ vendorId, canEdit }: { vendorId: string; canEdit: boolean
   }, [vendorId]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    if (canEdit) supabase.from('stock_item_list').select('*').eq('is_active', true).order('name').then(({ data }) => setItems((data as StockItem[]) || []));
+    if (canEdit) allRows<StockItem>('stock_item_list', '*', { is_active: true }, ['name', 'id']).then(setItems);
   }, [canEdit]);
   const save = async () => {
     if (!edit) return;

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Eye } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 
 export default function NoticedStrip() {
   const [s, setS] = useState<{ logger: boolean; open: number; late: number; toConfirm: number; mine: number } | null>(null);
@@ -13,7 +14,7 @@ export default function NoticedStrip() {
     (async () => {
       const [{ data: l, error }, { data }] = await Promise.all([
         supabase.rpc('os_noticed_logger'),
-        supabase.from('noticed_list').select('status, late, mine').neq('status', 'closed').limit(1000),
+        allPages(() => supabase.from('noticed_list').select('status, late, mine').neq('status', 'closed').order('id')),
       ]);
       if (error) return;  // not on this database yet
       const rows = (data as { status: string; late: boolean; mine: boolean }[]) || [];

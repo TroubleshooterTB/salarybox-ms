@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps, Toggle } from '@ms/ui/components';
 import { ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { uploadAttachment, useSignedUrls } from '@/lib/files';
 import AskHelp from '@/components/sales/AskHelp';
 import { QuoteWhatsApp } from '@/components/sales/WhatsAppSend';
@@ -159,7 +160,7 @@ export default function QuotePage() {
   }, [id]);
   useEffect(() => {
     supabase.rpc('os_quote_print_settings').then(({ data }) => setTerms(((data as { terms: string[] | null } | null)?.terms) || []));
-    supabase.from('finish_options').select('name').eq('is_active', true).limit(2000)
+    allPages(() => supabase.from('finish_options').select('name').eq('is_active', true).order('id'))
       .then(({ data }) => setFinishNames(((data as { name: string }[]) || []).map((f) => f.name)));
   }, []);
 

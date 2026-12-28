@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Input, Notice, PageHeader, Select } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { rpcError } from '@/lib/sales';
 import { useSignedUrls } from '@/lib/files';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
@@ -188,7 +189,7 @@ function AddFound({ count, onDone }: { count: StockCount; onDone: () => void }) 
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
-    supabase.from('stock_item_list').select('*').eq('is_stocked', true).eq('is_active', true).order('name').limit(3000)
+    allPages(() => supabase.from('stock_item_list').select('*').eq('is_stocked', true).eq('is_active', true).order('name').order('id'))
       .then(({ data }) => setItems((data as StockItem[]) || []));
   }, []);
   useEffect(() => {

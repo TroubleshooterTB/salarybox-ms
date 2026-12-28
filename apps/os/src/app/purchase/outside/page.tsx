@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money } from '@/lib/sales';
 import { dueText, shortDate } from '@/lib/purchase';
 import { CHALLAN_STATUS, CHALLAN_TONE, VENDOR_STATUS, type Challan, type ChallanStatus } from '@/lib/outside';
@@ -27,7 +28,7 @@ export default function PurchaseOutside() {
 
   const load = useCallback(async () => {
     const st = FILTERS.find((f) => f.key === filter)!.statuses;
-    const { data } = await supabase.from('job_work_challan_list').select('*').in('status', st).order('created_at', { ascending: false }).limit(1000);
+    const { data } = await allPages(() => supabase.from('job_work_challan_list').select('*').in('status', st).order('created_at', { ascending: false }).order('id'));
     setRows((data as Challan[]) || []);
     setLoaded(true);
   }, [filter]);

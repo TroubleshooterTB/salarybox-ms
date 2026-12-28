@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Input, Notice, PageHeader } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money } from '@/lib/sales';
 import { dueText, PO_STATUS, PO_TONE, shortDate, type PoRow } from '@/lib/purchase';
 
@@ -25,7 +26,7 @@ function PurchaseOrders() {
   const [q, setQ] = useState('');
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('purchase_order_list').select('*').order('created_at', { ascending: false }).limit(1000);
+    const { data } = await allPages(() => supabase.from('purchase_order_list').select('*').order('created_at', { ascending: false }).order('id'));
     setRows((data as PoRow[]) || []);
     setLoaded(true);
   }, []);

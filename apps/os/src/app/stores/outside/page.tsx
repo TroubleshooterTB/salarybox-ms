@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { rpcError } from '@/lib/sales';
 import { dueText, shortDate } from '@/lib/purchase';
 import { CHALLAN_STATUS, CHALLAN_TONE, type Challan, type OutsideNeed, type VendorProcess } from '@/lib/outside';
@@ -27,7 +28,7 @@ export default function SendOutside() {
 
   const load = useCallback(async () => {
     const [n, c, p, w] = await Promise.all([
-      supabase.from('job_work_need_list').select('*').eq('status', 'open').order('send_by', { ascending: true, nullsFirst: false }).limit(1000),
+      allPages(() => supabase.from('job_work_need_list').select('*').eq('status', 'open').order('send_by', { ascending: true, nullsFirst: false }).order('id')),
       supabase.from('job_work_challan_list').select('*').in('status', ['draft', 'to_approve', 'approved']).order('created_at', { ascending: false }),
       supabase.from('vendor_process_list').select('*').order('vendor_name'),
       supabase.from('work_centre_list').select('*').order('sort'),

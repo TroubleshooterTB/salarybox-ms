@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, Select, Toggle } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { signedUrls } from '@/lib/files';
 import { dimsText } from '@/lib/partners';
 import { CAT_KEY, PHOTOS, photoKey, readCatalogue, readWalkins, writeWalkins, type OfflineCatalogue, type OfflineItem, type Walkin } from '@/lib/offline';
@@ -46,8 +47,8 @@ export default function OfflinePage() {
   const save = useCallback(async () => {
     setMsg(null); setSaving('Getting the product list…');
     const [{ data, error }, seg] = await Promise.all([
-      supabase.from('product_list').select('id, name, code, legacy_code, brand_name, category_name, collection_name, dims, mrp, image_path')
-        .eq('is_catalogue', true).eq('archived', false).eq('status', 'active').gt('mrp', 0).order('name').limit(3000),
+      allPages(() => supabase.from('product_list').select('id, name, code, legacy_code, brand_name, category_name, collection_name, dims, mrp, image_path')
+        .eq('is_catalogue', true).eq('archived', false).eq('status', 'active').gt('mrp', 0).order('name').order('id')),
       supabase.from('sales_segments').select('code, name').order('sort'),
     ]);
     if (error || !data) { setSaving(null); setMsg({ tone: 'bad', text: error ? 'Sign in first (and you need access to Products).' : 'Nothing to save.' }); return; }

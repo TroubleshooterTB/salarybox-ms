@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, rpcError, when } from '@/lib/sales';
 import Attachments from '@/components/os/Attachments';
 import VendorLinkCard from '@/components/purchase/VendorLinkCard';
@@ -224,7 +225,7 @@ function EditChallan({ c, pieces, material, onSaved }: { c: Challan; pieces: Cha
     (async () => {
       const [p, s] = await Promise.all([
         supabase.from('vendor_process_list').select('*').eq('work_centre_id', c.work_centre_id),
-        supabase.from('stock_on_hand').select('*').eq('location_kind', 'store').gt('qty', 0).order('item_name').limit(2000),
+        allPages(() => supabase.from('stock_on_hand').select('*').eq('location_kind', 'store').gt('qty', 0).order('item_name').order('item_id').order('location_id').order('lot_id')),
       ]);
       const doers = (p.data as VendorProcess[]) || [];
       let list = doers.map((d) => ({ id: d.vendor_id, name: d.vendor_name + (d.rate != null && c.sees_rates ? ` · ${rate(d.rate)}` : '') + (d.preferred ? ' (usual)' : ''), does: true }));

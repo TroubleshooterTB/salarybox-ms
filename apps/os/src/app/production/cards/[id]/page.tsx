@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps } from '@ms/ui/components';
 import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, rpcError, when } from '@/lib/sales';
 import { qty, shortDate, type OnHand, type StockItem } from '@/lib/purchase';
 import Attachments from '@/components/os/Attachments';
@@ -234,7 +235,7 @@ function Scrap({ card, rpc }: { card: JobCard; rpc: Rpc }) {
   const [batches, setBatches] = useState<OnHand[]>([]);
   const [f, setF] = useState({ item_id: '', lot_id: '', qty: '', kind: 'scrap', note: '' });
   useEffect(() => {
-    supabase.from('stock_item_list').select('id, name, unit, track_lots, is_stocked').eq('is_stocked', true).order('name').limit(1000)
+    allPages(() => supabase.from('stock_item_list').select('id, name, unit, track_lots, is_stocked').eq('is_stocked', true).order('name').order('id'))
       .then(({ data }) => setItems((data as StockItem[]) || []));
   }, []);
   useEffect(() => {

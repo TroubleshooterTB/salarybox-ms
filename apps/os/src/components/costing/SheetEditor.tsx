@@ -12,7 +12,7 @@ import { Card, Input, Notice } from '@ms/ui/components';
 import { AlertTriangle, CheckCircle2, History, Info, Mic, Ruler, ScanText, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
-import { COST_GROUPS, type CostGroup, type MaterialRow, type SheetLine, type SheetView, pct, rupees } from '@/lib/costing';
+import { COST_GROUPS, allMaterials, type CostGroup, type MaterialRow, type SheetLine, type SheetView, pct, rupees } from '@/lib/costing';
 import { useLang } from '@/lib/costingLang';
 import WorkingPapers from '@/components/costing/WorkingPapers';
 import type { Attachment } from '@/lib/files';
@@ -123,10 +123,10 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
 
   const loadMaterials = useCallback(async () => {
     const [m, h] = await Promise.all([
-      supabase.from('cost_material_list').select('*').order('name'),
+      allMaterials(),
       supabase.from('cost_heads').select('*').eq('is_active', true).order('sort'),
     ]);
-    setMaterials((m.data as MaterialRow[]) || []);
+    setMaterials(m.sort((a, b) => a.name.localeCompare(b.name)));
     setHeads((h.data as Head[]) || []);
   }, []);
   useEffect(() => { loadMaterials(); }, [loadMaterials]);

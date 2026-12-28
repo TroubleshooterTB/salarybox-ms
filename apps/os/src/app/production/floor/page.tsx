@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
 import { AlertTriangle, Clock, Hammer, PlayCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { CARD_SHORT, CARD_TONE, pcs, PROBLEM_KIND, type JobCard, type Problem } from '@/lib/floor';
@@ -22,7 +23,7 @@ export default function FloorToday() {
 
   const load = useCallback(async () => {
     const [c, p] = await Promise.all([
-      supabase.from('job_card_list').select('*').in('status', ['waiting', 'ready', 'in_progress']).order('due_date', { ascending: true, nullsFirst: false }).limit(1000),
+      allPages(() => supabase.from('job_card_list').select('*').in('status', ['waiting', 'ready', 'in_progress']).order('due_date', { ascending: true, nullsFirst: false }).order('id')),
       supabase.from('production_problem_list').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(50),
     ]);
     setCards((c.data as JobCard[]) || []);

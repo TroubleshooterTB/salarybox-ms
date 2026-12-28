@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Toggle } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, rpcError } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { ITEM_KIND, qty, rate, type StockItem } from '@/lib/purchase';
@@ -23,7 +24,7 @@ export default function StockItems() {
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('stock_item_list').select('*').order('name').limit(3000);
+    const { data } = await allPages(() => supabase.from('stock_item_list').select('*').order('name').order('id'));
     setRows((data as StockItem[]) || []);
     setLoaded(true);
   }, []);

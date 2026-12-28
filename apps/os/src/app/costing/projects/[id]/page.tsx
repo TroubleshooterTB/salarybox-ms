@@ -13,7 +13,7 @@ import VoiceButton from '@/components/os/VoiceButton';
 import { AlertTriangle, Check, CheckCircle2, Copy, FileText, Loader2, PanelRightClose, PanelRightOpen, Plus, Printer, RefreshCw, Search, Sparkles } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
-import { pct, rupees } from '@/lib/costing';
+import { allMaterials, pct, rupees } from '@/lib/costing';
 import { type ProjectItem, type ProjectQuestion, type ProjectView, GROUP_LABEL, STATUS_LABEL, STATUS_TONE, dimsText, progress } from '@/lib/costingProjects';
 import { type WordKey, useLang } from '@/lib/costingLang';
 import { type Attachment, listAttachments } from '@/lib/files';
@@ -652,7 +652,7 @@ function CopyTo({ p, item, act }: { p: ProjectView; item: ProjectItem; act: Act 
 function SwapMaterial({ projectId, act }: { projectId: string; act: Act }) {
   const [mats, setMats] = useState<{ id: string; name: string; kind: string; rate: number | null; unit: string }[]>([]);
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
-  useEffect(() => { supabase.from('cost_material_list').select('id,name,kind,rate,unit').eq('is_active', true).order('kind').order('name').then(({ data }) => setMats((data as typeof mats) || [])); }, []);
+  useEffect(() => { allMaterials<{ id: string; name: string; kind: string; rate: number | null; unit: string }>('id,name,kind,rate,unit', true).then(setMats); }, []);
   return (
     <Card title="Change a material on every item" subtitle="For example when the designer answers that the fabric is a different grade. Every unconfirmed item using it is updated; confirmed ones go back to checking.">
       <div className="grid gap-2 sm:grid-cols-2">

@@ -4,6 +4,7 @@
 // Costs, rates and margins are readable only by costing staff (row-level security and guarded functions);
 // Sales screens read costing_request_list, which carries the price and never the cost.
 
+import { allRows } from '@/lib/allRows';
 export type ReqStatus = 'new' | 'in_progress' | 'need_info' | 'waiting_approval' | 'costed' | 'approved' | 'cancelled';
 export const REQ_STATUS: Record<ReqStatus, string> = {
   new: 'New', in_progress: 'In progress', need_info: 'Waiting for Sales', waiting_approval: 'With GM / MD',
@@ -125,3 +126,8 @@ export function slaLabel(due: string | null, paused: string | null, closed = fal
 }
 
 export const isOpenReq = (s: ReqStatus) => s === 'new' || s === 'in_progress' || s === 'need_info';
+
+/** Every row of the material list (costing grades and store items), read in pages: live has more than 1,000. */
+export function allMaterials<T = MaterialRow>(cols = '*', activeOnly = false): Promise<T[]> {
+  return allRows<T>('cost_material_list', cols, activeOnly ? { is_active: true } : {}, ['kind', 'name', 'id']);
+}

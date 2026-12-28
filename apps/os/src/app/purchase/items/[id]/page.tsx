@@ -8,6 +8,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Toggle } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { rpcError, when } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { ITEM_KIND, MOVE_REASON, qty, rate, shadeText, type Location, type OnHand, type StockItem, type StockMove, type VendorItem } from '@/lib/purchase';
@@ -185,7 +186,7 @@ function Correction({ item, batches, onDone }: { item: StockItem; batches: OnHan
     supabase.from('stock_location_list').select('*').eq('kind', 'store').eq('is_active', true).order('sort').then(({ data }) => {
       const l = (data as Location[]) || []; setLocs(l); if (l[0]) setLoc(l[0].id);
     });
-    if (item.track_lots) supabase.from('finish_options').select('id, code, name').eq('is_active', true).order('code').limit(2000).then(({ data }) => setShades((data as Shade[]) || []));
+    if (item.track_lots) allPages(() => supabase.from('finish_options').select('id, code, name').eq('is_active', true).order('code').order('id')).then(({ data }) => setShades((data as Shade[]) || []));
   }, [item.track_lots]);
   const lots = batches.filter((b) => b.lot_id && b.location_id === loc);
   const save = async () => {

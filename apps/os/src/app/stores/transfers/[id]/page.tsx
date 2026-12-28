@@ -8,6 +8,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, rpcError, when } from '@/lib/sales';
 import Attachments from '@/components/os/Attachments';
 import { PLACE_KIND, TRANSFER_STATUS, TRANSFER_TONE, qty, shadeText, type OnHand, type Transfer, type TransferLine } from '@/lib/purchase';
@@ -109,7 +110,7 @@ function EditDraft({ t, lines, onDone }: { t: Transfer; lines: TransferLine[]; o
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.from('stock_on_hand').select('*').eq('location_id', t.from_location).gt('qty', 0).order('item_name').limit(3000);
+      const { data } = await allPages(() => supabase.from('stock_on_hand').select('*').eq('location_id', t.from_location).gt('qty', 0).order('item_name').order('item_id').order('location_id').order('lot_id'));
       const s = (data as OnHand[]) || [];
       setStock(s);
       setRows(lines.map((l) => {

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Input, Notice, PageHeader, Stat } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { when } from '@/lib/sales';
 import { dueText, shortDate } from '@/lib/purchase';
 import { CHALLAN_STATUS, CHALLAN_TONE, VENDOR_STATUS, type Challan } from '@/lib/outside';
@@ -17,8 +18,8 @@ export default function AtVendors() {
   const [q, setQ] = useState('');
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('job_work_challan_list').select('*').in('status', ['sent', 'partial'])
-      .order('due_back', { ascending: true, nullsFirst: false }).limit(1000);
+    const { data } = await allPages(() => supabase.from('job_work_challan_list').select('*').in('status', ['sent', 'partial'])
+      .order('due_back', { ascending: true, nullsFirst: false }).order('id'));
     setRows((data as Challan[]) || []);
     setLoaded(true);
   }, []);

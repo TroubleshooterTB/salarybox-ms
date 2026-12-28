@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, rpcError } from '@/lib/sales';
 
 interface Rate { id: string; vendor_id: string; vendor_name: string; work_centre_id: string; work_centre_name: string; product_id: string; product_name: string; product_code: string | null; rate: number; note: string | null; can_edit: boolean }
@@ -22,7 +23,7 @@ export default function RateCardPage() {
 
   const load = useCallback(async () => {
     const [r, v] = await Promise.all([
-      supabase.from('vendor_product_rate_list').select('*').order('vendor_name').order('product_name').limit(3000),
+      allPages(() => supabase.from('vendor_product_rate_list').select('*').order('vendor_name').order('product_name').order('id')),
       supabase.from('vendor_process_list').select('vendor_id, vendor_name, work_centre_id, work_centre_name').order('vendor_name'),
     ]);
     setRows((r.data as Rate[]) || []);

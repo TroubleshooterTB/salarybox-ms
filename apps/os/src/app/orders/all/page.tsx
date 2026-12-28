@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge, Button, Input, Notice, PageHeader, Select, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import useStore from '@/store';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import GateChips from '@/components/orders/GateChips';
@@ -35,7 +36,7 @@ export default function AllOrders() {
   // The factory's view of each order (MO parts and their stage): imported Odoo orders keep status 'released',
   // so "In the factory", "Ready" and "Delivered" also take orders whose MOs say so.
   useEffect(() => {
-    supabase.from('mo_by_order').select('*').limit(2000).then(({ data }) =>
+    allPages(() => supabase.from('mo_by_order').select('*').order('order_id')).then(({ data }) =>
       setFac(new Map(((data as FactoryByOrder[]) || []).map((r) => [r.order_id, r]))));
   }, []);
 

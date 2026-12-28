@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages, allRows } from '@/lib/allRows';
 import { rpcError } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { dueText, qty, rate, shadeText, SOURCE, type ItemToBuy, type StockItem, type Vendor, type VendorItem } from '@/lib/purchase';
@@ -32,7 +33,7 @@ export default function ItemsToBuy() {
 
   const load = useCallback(async () => {
     const [r, v, vi] = await Promise.all([
-      supabase.from('purchase_request_list').select('*').in('status', ['open', 'on_po']).order('need_by', { ascending: true, nullsFirst: false }).limit(1000),
+      allPages(() => supabase.from('purchase_request_list').select('*').in('status', ['open', 'on_po']).order('need_by', { ascending: true, nullsFirst: false }).order('id')),
       supabase.from('vendor_list').select('*').eq('is_active', true).order('name'),
       supabase.from('vendor_item_list').select('*'),
     ]);
@@ -169,7 +170,7 @@ function AddRequest({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    supabase.from('stock_item_list').select('*').eq('is_active', true).eq('is_stocked', true).order('name').then(({ data }) => setItems((data as StockItem[]) || []));
+    allRows<StockItem>('stock_item_list', '*', { is_active: true, is_stocked: true }, ['name', 'id']).then(setItems);
   }, []);
   const item = items.find((i) => i.id === itemId);
   const save = async () => {
