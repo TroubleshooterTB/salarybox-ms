@@ -95,7 +95,14 @@ export interface SheetListRow {
 export interface MaterialRow {
   id: string; code: string; name: string; kind: string; unit: string; wastage_pct: number | null; wastage_used: number;
   is_active: boolean; notes: string | null; rate: number | null; rate_from: string | null; proposed: number; sheet_count: number;
+  cost_group?: CostGroup | null; is_one_off?: boolean;
 }
+// the cost accountant's sheet: material columns in this order, then the cost heads in their own order
+export type CostGroup = 'al' | 'ms' | 'ss' | 'wicker' | 'rope' | 'fabric';
+export const COST_GROUPS: { code: CostGroup; label: string; unit: string }[] = [
+  { code: 'al', label: 'Aluminium', unit: 'kg' }, { code: 'ms', label: 'Mild steel (MS)', unit: 'kg' }, { code: 'ss', label: 'Stainless steel (SS)', unit: 'kg' },
+  { code: 'wicker', label: 'Wicker', unit: 'kg' }, { code: 'rope', label: 'Rope', unit: 'kg' }, { code: 'fabric', label: 'Fabric', unit: 'm' },
+];
 export interface RateRow {
   id: string; material_id: string; material_code: string; material_name: string; unit: string; rate: number; effective_from: string;
   status: 'proposed' | 'approved' | 'rejected'; note: string | null; proposed_by_name: string | null; proposed_at: string;

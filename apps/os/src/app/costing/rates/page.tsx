@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
-import { MATERIAL_KIND, type MaterialRow, type RateRow, UNITS, pct, rupees } from '@/lib/costing';
+import { COST_GROUPS, MATERIAL_KIND, type MaterialRow, type RateRow, UNITS, pct, rupees } from '@/lib/costing';
 import { rpcError, when } from '@/lib/sales';
 
 interface Impact { sheet_id: string; sheet_name: string; type_label: string | null; product_name: string | null; status: string; unit_cost: number; new_unit_cost: number; delta: number; current_mrp: number | null; margin_now: number | null; margin_new: number | null }
@@ -20,6 +20,8 @@ export default function Rates() {
   const [rates, setRates] = useState<RateRow[]>([]);
   const [top, setTop] = useState(false);
   const [kind, setKind] = useState('');
+  const [view, setView] = useState<'grades' | 'one_off' | 'all'>('grades');
+  const [newGrade, setNewGrade] = useState<{ group: string; name: string; rate: string } | null>(null);
   const [q, setQ] = useState('');
   const [propose, setPropose] = useState<{ id: string; rate: string; date: string; note: string } | null>(null);
   const [editMat, setEditMat] = useState<{ id: string | null; name: string; code: string; kind: string; unit: string; wastage_pct: string; notes: string } | null>(null);
@@ -60,12 +62,35 @@ export default function Rates() {
   const pending = rates.filter((r) => r.status === 'proposed');
   const history = rates.filter((r) => r.status !== 'proposed').slice(0, 40);
   const s = q.trim().toLowerCase();
-  const shown = useMemo(() => mats.filter((m) => (!kind || m.kind === kind) && (!s || m.name.toLowerCase().includes(s) || m.code.toLowerCase().includes(s))), [mats, kind, s]);
+  const gOrder = (m: MaterialRow) => COST_GROUPS.findIndex((g) => g.code === m.cost_group);
+  const shown = useMemo(() => mats
+    .filter((m) => (view === 'all' ? true : view === 'grades' ? !!m.cost_group && !m.is_one_off : !!m.is_one_off))
+    .filter((m) => (!kind || m.kind === kind) && (!s || m.name.toLowerCase().includes(s) || m.code.toLowerCase().includes(s)))
+    .sort((x, y) => (view === 'all' ? 0 : gOrder(x) - gOrder(y) || (y.sheet_count || 0) - (x.sheet_count || 0))), [mats, kind, s, view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
-      <PageHeader title="Rates" subtitle="Material and process rates used by every cost sheet. A change takes effect only after GM / MD approval."
-        actions={canPropose && <Button variant="ghost" onClick={() => setEditMat({ id: null, name: '', code: '', kind: 'metal', unit: 'kg', wastage_pct: '', notes: '' })}>New material</Button>} />
+      <PageHeader title="Rates" subtitle="Material grades used in costing, in the order of the costing sheet. Rename a grade with Edit (e.g. Agora, Rehau). A new rate takes effect only after GM / MD approval, and every costing using the grade moves with it."
+        actions={canPropose && <div className="flex gap-2">
+          <Button variant="ghost" onClick={() => setNewGrade({ group: 'fabric', name: '', rate: '' })}>New grade</Button>
+          <Button variant="ghost" onClick={() => setEditMat({ id: null, name: '', code: '', kind: 'metal', unit: 'kg', wastage_pct: '', notes: '' })}>New other material</Button>
+        </div>} />
+      {newGrade && (
+        <Card title="New grade" className="mb-5">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Material"><Select value={newGrade.group} onChange={(e) => setNewGrade({ ...newGrade, group: e.target.value })}>
+              {COST_GROUPS.map((g) => <option key={g.code} value={g.code}>{g.label}</option>)}</Select></Field>
+            <Field label="Grade name"><Input value={newGrade.name} placeholder="Agora / Rehau / Jindal 6063" onChange={(e) => setNewGrade({ ...newGrade, name: e.target.value })} /></Field>
+            <Field label={`Rate (₹ per ${COST_GROUPS.find((g) => g.code === newGrade.group)?.unit})`}><Input value={newGrade.rate} inputMode="decimal" onChange={(e) => setNewGrade({ ...newGrade, rate: e.target.value.replace(/[^\d.]/g, '') })} /></Field>
+          </div>
+          <div className="mt-3 flex gap-2">
+            <Button disabled={busy || !newGrade.name.trim() || !Number(newGrade.rate)} onClick={async () => {
+              if (await run('os_cost_grade_add', { p_group: newGrade.group, p_name: newGrade.name, p_rate: Number(newGrade.rate) }, 'Grade added. Its rate goes to the GM / MD for approval.')) setNewGrade(null);
+            }}>Add grade</Button>
+            <Button variant="ghost" onClick={() => setNewGrade(null)}>Close</Button>
+          </div>
+        </Card>
+      )}
       {error && <div className="mb-3"><Notice tone="bad">{error}</Notice></div>}
       {info && <div className="mb-3"><Notice tone="ok">{info}</Notice></div>}
 
@@ -134,6 +159,9 @@ export default function Rates() {
       )}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
+        {([['grades', 'Costing grades'], ['one_off', 'One-off rates'], ['all', 'All materials incl. store items']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setView(k)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${view === k ? 'border-ms-ink bg-ms-ink text-ms-bg' : 'border-ms-line text-ms-muted'}`}>{l}</button>
+        ))}
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search materials" className="w-full sm:w-64" />
         <Select value={kind} onChange={(e) => setKind(e.target.value)} className="w-44">
           <option value="">All kinds</option>{Object.entries(MATERIAL_KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -143,7 +171,7 @@ export default function Rates() {
         {shown.map((m) => (
           <tr key={m.id}>
             <td><div className="font-semibold">{m.name}</div><div className="text-xs text-ms-muted">{m.code}</div></td>
-            <td className="text-xs">{MATERIAL_KIND[m.kind]} · {m.unit}</td>
+            <td className="text-xs">{m.cost_group ? COST_GROUPS.find((g) => g.code === m.cost_group)?.label : MATERIAL_KIND[m.kind]} · {m.unit}</td>
             <td className="tabular-nums">{m.rate == null ? <Badge tone="bad">No rate</Badge> : <>{rupees(m.rate)}/{m.unit}</>}
               {m.proposed > 0 && <div className="text-xs text-ms-warn">{m.proposed} change waiting</div>}</td>
             <td className="text-xs text-ms-muted">{m.rate_from ? when(m.rate_from, false) : '—'}</td>

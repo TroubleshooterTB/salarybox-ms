@@ -1,7 +1,8 @@
 'use client';
 
-// The cost editor used everywhere in Costing (cost sheets, Sales requests, project items). Lines are grouped the way the
-// factory thinks (frame, weaving, fabric and cushions, coating, wood/stone/glass, labour, other). Every change is saved
+// The cost editor used everywhere in Costing (cost sheets, Sales requests, project items), laid out like the cost
+// accountant's sheet: materials in its column order (aluminium, MS, SS, wicker, rope, fabric) with a named grade, weight
+// and wastage, then every other cost head of the sheet in its order. Every change is saved
 // by itself after a short pause and the server works out all totals, price, MRP and margins from approved rates, so there
 // is only ever one formula. Figures that came from a similar product show the suggested value beside them; a changed
 // figure is marked. History of every saved version and photos of the working papers sit beside the lines.
@@ -11,24 +12,13 @@ import { Card, Input, Notice } from '@ms/ui/components';
 import { History, Search, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rpcError, when } from '@/lib/sales';
-import { type MaterialRow, type SheetLine, type SheetView, pct, rupees } from '@/lib/costing';
-import { type WordKey, useLang } from '@/lib/costingLang';
+import { COST_GROUPS, type CostGroup, type MaterialRow, type SheetLine, type SheetView, pct, rupees } from '@/lib/costing';
+import { useLang } from '@/lib/costingLang';
 import WorkingPapers from '@/components/costing/WorkingPapers';
 
 interface Head { code: string; name: string; sort: number }
-interface EditLine { key: string; line_type: 'material' | 'fixed'; material_id: string; qty: string; wastage: string; head_code: string; amount: string; note: string; sec?: WordKey }
+interface EditLine { key: string; line_type: 'material' | 'fixed'; material_id: string; qty: string; wastage: string; head_code: string; amount: string; note: string }
 export interface SuggestedLine { id: string; line_type: string; name: string; new_qty?: number; new_cost?: number; factor?: number }
-
-type Sec = { key: WordKey; kinds: string[]; heads: string[] };
-const SECTIONS: Sec[] = [
-  { key: 'frame', kinds: ['metal'], heads: [] },
-  { key: 'weave', kinds: ['weave'], heads: [] },
-  { key: 'upholstery', kinds: ['fabric'], heads: ['cushion'] },
-  { key: 'finishing', kinds: [], heads: ['powder_coating', 'paint', 'polish'] },
-  { key: 'wood_stone', kinds: [], heads: ['wood_work', 'stone', 'glass'] },
-  { key: 'labour', kinds: ['labour'], heads: ['labour_fabrication', 'labour_weaving', 'labour_special'] },
-  { key: 'other', kinds: ['bought', 'process', 'other'], heads: ['interlock', 'hardware', 'accessory_loading', 'special_accessories', 'special_hardware', 'plant_maintenance', 'depreciation', 'other'] },
-];
 
 let seq = 0;
 const key = () => `c${++seq}`;
@@ -52,15 +42,6 @@ export function useSheet(sheetId: string | null) {
 }
 
 const complete = (l: EditLine) => (l.line_type === 'material' ? !!l.material_id : !!l.head_code);
-
-function secOf(l: EditLine, mats: Map<string, MaterialRow>): WordKey {
-  if (l.sec) return l.sec;
-  if (l.line_type === 'material') {
-    const k = mats.get(l.material_id)?.kind || '';
-    return (SECTIONS.find((s) => s.kinds.includes(k)) || SECTIONS[SECTIONS.length - 1]).key;
-  }
-  return (SECTIONS.find((s) => s.heads.includes(l.head_code)) || SECTIONS[SECTIONS.length - 1]).key;
-}
 
 function MaterialPicker({ value, materials, kinds, onPick, placeholder }:
   { value: string; materials: MaterialRow[]; kinds: string[]; onPick: (id: string) => void; placeholder: string }) {
@@ -95,13 +76,14 @@ function MaterialPicker({ value, materials, kinds, onPick, placeholder }:
   );
 }
 
+const gradeLabel = (m: MaterialRow, unit: string) => {
+  const nm = m.name.replace(/^[^·]*·\s*/, '');
+  return /₹/.test(nm) ? nm : `${nm} · ₹${Number(m.rate ?? 0).toLocaleString('en-IN')}/${unit}`;
+};
+
 export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, discountPct, papersEntity, compact }:
   { sheet: SheetView; onSaved: () => void; extraPayload?: () => Record<string, unknown>; suggested?: SuggestedLine[] | null;
     discountPct?: number | null; papersEntity?: { type: string; id: string }; compact?: boolean }) {
-  // compact: the editor sits in a narrow column (project item), so it stacks instead of following the screen width
-  const col = compact
-    ? { name: 'col-span-12', qty: 'col-span-5', waste: 'col-span-3', cost: 'col-span-3', grid: 'grid gap-4' }
-    : { name: 'col-span-12 sm:col-span-5', qty: 'col-span-4 sm:col-span-2', waste: 'col-span-4 sm:col-span-2', cost: 'col-span-3 sm:col-span-2', grid: 'grid gap-4 2xl:grid-cols-[1fr_300px]' };
   const { t } = useLang();
   const [materials, setMaterials] = useState<MaterialRow[]>([]);
   const [heads, setHeads] = useState<Head[]>([]);
@@ -109,35 +91,41 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
   const [state, setState] = useState<'idle' | 'dirty' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState('');
   const [showHistory, setShowHistory] = useState(false);
+  const [ownFor, setOwnFor] = useState<string | null>(null);   // line key whose own rate is being typed
+  const [ownRate, setOwnRate] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef<EditLine[]>([]);
   const editable = sheet.can_edit;
 
-  useEffect(() => {
-    (async () => {
-      const [m, h] = await Promise.all([
-        supabase.from('cost_material_list').select('*').order('kind').order('name'),
-        supabase.from('cost_heads').select('*').eq('is_active', true).order('sort'),
-      ]);
-      setMaterials((m.data as MaterialRow[]) || []);
-      setHeads((h.data as Head[]) || []);
-    })();
+  const loadMaterials = useCallback(async () => {
+    const [m, h] = await Promise.all([
+      supabase.from('cost_material_list').select('*').order('name'),
+      supabase.from('cost_heads').select('*').eq('is_active', true).order('sort'),
+    ]);
+    setMaterials((m.data as MaterialRow[]) || []);
+    setHeads((h.data as Head[]) || []);
   }, []);
+  useEffect(() => { loadMaterials(); }, [loadMaterials]);
   // reload from the server only when nothing is waiting to be saved
   useEffect(() => {
     if (state === 'dirty' || state === 'saving') return;
-    // keep lines still being filled in (no material / cost head yet), which the server does not store
     const pending = latest.current.filter((l) => !complete(l));
-    const l = [...sheet.lines.map(toEdit).map((x, j) => ({ ...x, sec: latest.current.filter(complete)[j]?.sec })), ...pending];
+    const l = [...sheet.lines.map(toEdit), ...pending];
     setLines(l); latest.current = l;
   }, [sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   const mats = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials]);
+  const grades = useMemo(() => {
+    const out = new Map<CostGroup, MaterialRow[]>();
+    COST_GROUPS.forEach((g) => out.set(g.code, materials.filter((m) => m.cost_group === g.code && !m.is_one_off && m.is_active)
+      .sort((x, y) => (y.sheet_count || 0) - (x.sheet_count || 0))));
+    return out;
+  }, [materials]);
 
   const save = useCallback(async () => {
     setState('saving'); setError('');
     const payload = {
       ...(extraPayload ? extraPayload() : {}),
-      lines: latest.current.map((l) => (l.line_type === 'material'
+      lines: latest.current.filter((l) => l.line_type === 'material' || l.amount !== '').map((l) => (l.line_type === 'material'
         ? { line_type: 'material', material_id: l.material_id, qty: l.qty, wastage_pct: l.wastage, note: l.note }
         : { line_type: 'fixed', head_code: l.head_code, amount: l.amount, note: l.note })),
     };
@@ -155,13 +143,29 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const change = (k: string, p: Partial<EditLine>) => update(lines.map((l) => (l.key === k ? { ...l, ...p } : l)));
   const remove = (k: string) => update(lines.filter((l) => l.key !== k));
-  const addLine = (s: Sec, type: 'material' | 'fixed') => {
-    const next = [...lines, { key: key(), line_type: type, material_id: '', qty: '', wastage: '', head_code: type === 'fixed' ? (s.heads.find((h) => !lines.some((l) => l.head_code === h)) || s.heads[0] || 'other') : '', amount: '', note: '', sec: s.key }];
-    if (type === 'fixed') update(next); else { setLines(next); latest.current = next; }
+  const addMaterial = (g: CostGroup | null) => {
+    const first = g ? grades.get(g)?.[0] : undefined;
+    const next = [...lines, { key: key(), line_type: 'material' as const, material_id: first?.id || '', qty: '', wastage: '', head_code: '', amount: '', note: '' }];
+    if (first) update(next); else { setLines(next); latest.current = next; }
+  };
+  const setHead = (code: string, amount: string) => {
+    const has = lines.find((l) => l.line_type === 'fixed' && l.head_code === code);
+    if (has) update(amount === '' ? lines.filter((l) => l.key !== has.key) : lines.map((l) => (l.key === has.key ? { ...l, amount } : l)));
+    else if (amount !== '') update([...lines, { key: key(), line_type: 'fixed', material_id: '', qty: '', wastage: '', head_code: code, amount, note: '' }]);
+  };
+  const useOwnRate = async (k: string, g: CostGroup) => {
+    const r = Number(ownRate);
+    if (!ownRate || Number.isNaN(r)) return;
+    const { data, error: e } = await supabase.rpc('os_cost_own_rate', { p_group: g, p_rate: r });
+    if (e) { setError(rpcError(e)); return; }
+    await loadMaterials();
+    setOwnFor(null); setOwnRate('');
+    change(k, { material_id: data as string });
   };
 
   // the server's figures per line: the server keeps complete lines only, in the same order
-  const srvIdx = useMemo(() => { let n = 0; return lines.map((l) => (complete(l) ? n++ : -1)); }, [lines]);
+  const sent = (l: EditLine) => complete(l) && (l.line_type === 'material' || l.amount !== '');
+  const srvIdx = useMemo(() => { let n = 0; return lines.map((l) => (sent(l) ? n++ : -1)); }, [lines]); // eslint-disable-line react-hooks/exhaustive-deps
   const srvByIndex = (i: number) => (state === 'idle' || state === 'saved') && srvIdx[i] >= 0 ? sheet.lines[srvIdx[i]] : null;
   // suggested figures (from the similar product) matched by material / cost head name
   const sugMap = useMemo(() => {
@@ -175,81 +179,131 @@ export default function SheetEditor({ sheet, onSaved, extraPayload, suggested, d
     });
     return out;
   }, [suggested, lines, mats, heads]);
-  const sugFor = (i: number) => sugMap.get(lines[i].key) || null;
 
-  const grouped = SECTIONS.map((s) => ({ s, rows: lines.map((l, i) => ({ l, i })).filter(({ l }) => secOf(l, mats) === s.key) }));
+  const rows = lines.map((l, i) => ({ l, i }));
+  const groupOf = (l: EditLine) => (l.line_type === 'material' ? (mats.get(l.material_id)?.cost_group || null) : null);
+  const matRows = rows.filter(({ l }) => l.line_type === 'material');
+  const sheetRows = COST_GROUPS.flatMap((g) => matRows.filter(({ l }) => groupOf(l) === g.code).map((r) => ({ ...r, g })));
+  const otherRows = matRows.filter(({ l }) => !groupOf(l) && (l.material_id || !sheetRows.some((x) => x.l.key === l.key)));
+  const matTotal = matRows.reduce((n, { i }) => n + Number(srvByIndex(i)?.cost ?? 0), 0);
+  const fixTotal = rows.filter(({ l }) => l.line_type === 'fixed').reduce((n, { i }) => n + Number(srvByIndex(i)?.cost ?? 0), 0);
   const statusText = state === 'saving' || state === 'dirty' ? t('saving') : t('saved');
+  const cell = 'rounded-ms border border-ms-line bg-ms-surface px-2 py-1.5 text-sm';
+
+  const sugNote = (l: EditLine) => {
+    const sug = sugMap.get(l.key);
+    if (!sug) return null;
+    const v = l.line_type === 'material' ? sug.new_qty : sug.new_cost;
+    if (v == null) return null;
+    const cur = Number(l.line_type === 'material' ? l.qty : l.amount);
+    const changed = Math.abs(cur - Number(v)) > 0.0005;
+    return <div className={`text-[11px] ${changed ? 'font-semibold text-ms-warn' : 'text-ms-muted'}`}>{t('suggested')} {l.line_type === 'material' ? Number(v) : rupees(Number(v))}{sug.factor && sug.factor !== 1 ? ` (×${sug.factor})` : ''}</div>;
+  };
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {error && <Notice tone="bad">{error}</Notice>}
       {sheet.missing_rates > 0 && <Notice tone="warn">{sheet.missing_rates} × {t('no_rate')}. → Rates</Notice>}
-      <div className={col.grid}>
+      <div className={compact ? 'grid min-w-0 gap-4 [&>*]:min-w-0' : 'grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_300px] [&>*]:min-w-0'}>
         <Card title={t('lines')} actions={<span className={`text-xs ${state === 'dirty' || state === 'saving' ? 'text-ms-warn' : 'text-ms-muted'}`}>{statusText}</span>}>
-          <div className="space-y-5">
-            {grouped.map(({ s, rows }) => (rows.length > 0 || editable) && (
-              <section key={s.key}>
-                <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-ms-line pb-1">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-ms-muted">{t(s.key)}</h4>
-                  <span className="text-xs tabular-nums text-ms-muted">
-                    {rupees(rows.reduce((n, { i }) => n + Number(srvByIndex(i)?.cost ?? 0), 0))}
+          {/* ── materials, in the sheet's column order ── */}
+          <div className="mb-1 flex items-center justify-between border-b border-ms-line pb-1">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-ms-muted">{t('materials')}</h4>
+            <span className="text-xs tabular-nums text-ms-muted">{rupees(matTotal)}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className={`w-full text-sm ${compact ? "" : "min-w-[460px]"}`}>
+              <thead><tr className="text-left text-[11px] uppercase tracking-wider text-ms-muted">
+                <th className="w-24 py-1 pr-2 font-semibold">{t('mat_col')}</th><th className="py-1 pr-2 font-semibold">{t('grade')}</th>
+                <th className="w-28 py-1 pr-2 text-right font-semibold">{t('weight')}</th><th className="w-16 py-1 pr-2 text-right font-semibold">{t('waste')}</th>
+                <th className={`w-24 py-1 text-right font-semibold ${compact ? 'hidden' : ''}`}>{t('cost')}</th><th className="w-6" />
+              </tr></thead>
+              <tbody>
+                {sheetRows.map(({ l, i, g }) => {
+                  const m = mats.get(l.material_id); const srv = srvByIndex(i);
+                  const list = grades.get(g.code) || [];
+                  const opts = m && !list.some((x) => x.id === m.id) ? [m, ...list] : list;
+                  return (
+                    <tr key={l.key} className={`border-t border-ms-line/60 align-top ${sugMap.get(l.key) && Math.abs(Number(l.qty) - Number(sugMap.get(l.key)?.new_qty)) > 0.0005 ? 'bg-ms-warn/10' : ''}`}>
+                      <td className="py-1.5 pr-2 font-semibold">{g.label}{compact && <div className="mt-1 font-semibold tabular-nums text-ms-ink">{srv ? rupees(srv.cost) : '…'}</div>}</td>
+                      <td className="py-1.5 pr-2">
+                        {editable ? (ownFor === l.key ? (
+                          <div className="flex items-center gap-1">
+                            <span className="text-xs text-ms-muted">₹</span>
+                            <Input autoFocus inputMode="decimal" className="w-24 text-right" value={ownRate} placeholder={`/${g.unit}`}
+                              onChange={(e) => setOwnRate(num(e.target.value))} onKeyDown={(e) => { if (e.key === 'Enter') useOwnRate(l.key, g.code); if (e.key === 'Escape') setOwnFor(null); }} />
+                            <button className="text-xs font-semibold text-ms-accent" onClick={() => useOwnRate(l.key, g.code)}>OK</button>
+                            <button className="text-xs text-ms-muted" onClick={() => setOwnFor(null)}>✕</button>
+                          </div>
+                        ) : (
+                          <select className={`${cell} w-full min-w-[9.5rem]`} value={l.material_id}
+                            onChange={(e) => { if (e.target.value === '__own') { setOwnFor(l.key); setOwnRate(m?.rate != null ? String(m.rate) : ''); } else change(l.key, { material_id: e.target.value }); }}>
+                            {opts.map((x) => <option key={x.id} value={x.id}>{gradeLabel(x, g.unit)}</option>)}
+                            <option value="__own">{t('own_rate')}…</option>
+                          </select>
+                        )) : <span>{m ? gradeLabel(m, g.unit) : srv?.name}</span>}
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        {editable ? <div className="flex items-center gap-1"><Input value={l.qty} inputMode="decimal" className="w-20 shrink-0 text-right" placeholder="0" onChange={(e) => change(l.key, { qty: num(e.target.value) })} /><span className="w-5 text-xs text-ms-muted">{g.unit}</span></div>
+                          : <span className="tabular-nums">{l.qty} {g.unit}</span>}
+                        {sugNote(l)}
+                      </td>
+                      <td className="py-1.5 pr-2">
+                        {editable ? <Input value={l.wastage} inputMode="decimal" className="w-16 text-right" placeholder={`${m?.wastage_used ?? ''}%`} onChange={(e) => change(l.key, { wastage: num(e.target.value) })} />
+                          : <span className="text-xs text-ms-muted">{srv?.wastage_pct ?? m?.wastage_used ?? 0}%</span>}
+                      </td>
+                      <td className={`py-1.5 text-right ${compact ? 'hidden' : ''}`}>
+                        <div className="font-semibold tabular-nums">{srv ? rupees(srv.cost) : '…'}</div>
+                        {srv?.total_qty != null && <div className="text-[11px] text-ms-muted">{Number(srv.total_qty)} {g.unit} × {rupees(srv.rate)}</div>}
+                      </td>
+                      <td className="py-1.5 pl-1 text-right">{editable && <button className="text-ms-muted hover:text-ms-bad" aria-label="Remove line" onClick={() => remove(l.key)}><X className="h-4 w-4" /></button>}</td>
+                    </tr>
+                  );
+                })}
+                {otherRows.map(({ l, i }) => {
+                  const m = mats.get(l.material_id); const srv = srvByIndex(i);
+                  return (
+                    <tr key={l.key} className="border-t border-ms-line/60 align-top">
+                      <td className="py-1.5 pr-2 text-ms-muted">{t('other')}{compact && <div className="mt-1 font-semibold tabular-nums text-ms-ink">{srv ? rupees(srv.cost) : '…'}</div>}</td>
+                      <td className="py-1.5 pr-2">{editable ? <MaterialPicker value={l.material_id} materials={materials} kinds={[]} placeholder={t('pick_material')} onPick={(id) => change(l.key, { material_id: id })} /> : <span>{srv?.name || m?.name}</span>}</td>
+                      <td className="py-1.5 pr-2">{editable ? <div className="flex items-center gap-1"><Input value={l.qty} inputMode="decimal" className="w-20 shrink-0 text-right" onChange={(e) => change(l.key, { qty: num(e.target.value) })} /><span className="w-5 text-xs text-ms-muted">{m?.unit}</span></div> : <span>{l.qty} {m?.unit}</span>}</td>
+                      <td className="py-1.5 pr-2">{editable && <Input value={l.wastage} inputMode="decimal" className="w-16 text-right" placeholder={`${m?.wastage_used ?? ''}%`} onChange={(e) => change(l.key, { wastage: num(e.target.value) })} />}</td>
+                      <td className={`py-1.5 text-right font-semibold tabular-nums ${compact ? 'hidden' : ''}`}>{srv ? rupees(srv.cost) : '…'}</td>
+                      <td className="py-1.5 pl-1 text-right">{editable && <button className="text-ms-muted hover:text-ms-bad" aria-label="Remove line" onClick={() => remove(l.key)}><X className="h-4 w-4" /></button>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {editable && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-ms-muted">{t('add')}:</span>
+              {COST_GROUPS.map((g) => <button key={g.code} className="rounded-full border border-ms-line px-2.5 py-1 font-semibold hover:border-ms-accent hover:text-ms-accent" onClick={() => addMaterial(g.code)}>+ {g.label}</button>)}
+              <button className="ml-1 text-ms-muted underline-offset-2 hover:underline" onClick={() => addMaterial(null)}>{t('store_item')}</button>
+            </div>
+          )}
+
+          {/* ── other costs, every head of the sheet in its order ── */}
+          <div className="mb-1 mt-5 flex items-center justify-between border-b border-ms-line pb-1">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-ms-muted">{t('other_costs')}</h4>
+            <span className="text-xs tabular-nums text-ms-muted">{rupees(fixTotal)}</span>
+          </div>
+          <div className={`grid gap-x-4 gap-y-1.5 ${compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-3'}`}>
+            {heads.filter((h) => editable || lines.some((l) => l.head_code === h.code)).map((h) => {
+              const l = lines.find((x) => x.line_type === 'fixed' && x.head_code === h.code);
+              const filled = !!l && l.amount !== '' && Number(l.amount) !== 0;
+              return (
+                <label key={h.code} className="flex min-w-0 items-center justify-between gap-2 text-sm">
+                  <span className={`min-w-0 leading-tight ${filled ? 'font-semibold' : 'text-ms-muted'}`}>{h.name}</span>
+                  <span className="flex flex-col items-end">
+                    {editable ? <Input value={l?.amount ?? ''} inputMode="decimal" placeholder="—" className="w-24 text-right" onChange={(e) => setHead(h.code, num(e.target.value))} />
+                      : <span className="tabular-nums">{rupees(Number(l?.amount || 0))}</span>}
+                    {l && sugNote(l)}
                   </span>
-                </div>
-                <div className="space-y-1.5">
-                  {rows.map(({ l, i }) => {
-                    const srv = srvByIndex(i);
-                    const m = mats.get(l.material_id);
-                    const sug = sugFor(i);
-                    const sugVal = sug ? (l.line_type === 'material' ? sug.new_qty : sug.new_cost) : null;
-                    const curVal = Number(l.line_type === 'material' ? l.qty : l.amount);
-                    const changed = sugVal != null && Math.abs(curVal - Number(sugVal)) > 0.0005;
-                    return (
-                      <div key={l.key} className={`grid grid-cols-12 items-center gap-2 rounded-ms px-1.5 py-1 text-sm ${changed ? 'bg-ms-warn/10' : ''}`}>
-                        <div className={col.name}>
-                          {l.line_type === 'material' ? (editable
-                            ? <MaterialPicker value={l.material_id} materials={materials} kinds={s.kinds} placeholder={t('pick_material')} onPick={(id) => change(l.key, { material_id: id })} />
-                            : <span className="font-semibold">{srv?.name || m?.name}</span>)
-                            : (editable ? (
-                              <select className="w-full rounded-ms border border-ms-line bg-ms-surface px-2 py-1.5 text-sm" value={l.head_code} onChange={(e) => change(l.key, { head_code: e.target.value })}>
-                                {heads.map((h) => <option key={h.code} value={h.code}>{h.name}</option>)}
-                              </select>) : <span className="font-semibold">{heads.find((h) => h.code === l.head_code)?.name || l.head_code}</span>)}
-                          {l.note && <div className="mt-0.5 truncate text-[11px] text-ms-muted" title={l.note}>{l.note}</div>}
-                        </div>
-                        <div className={col.qty}>
-                          {editable ? (
-                            <div className="flex items-center gap-1">
-                              <Input value={l.line_type === 'material' ? l.qty : l.amount} inputMode="decimal" className="text-right"
-                                placeholder={l.line_type === 'material' ? m?.unit || 'qty' : '₹'}
-                                onChange={(e) => change(l.key, l.line_type === 'material' ? { qty: num(e.target.value) } : { amount: num(e.target.value) })} />
-                              {l.line_type === 'material' && <span className="w-6 text-xs text-ms-muted">{m?.unit}</span>}
-                            </div>
-                          ) : <span className="tabular-nums">{l.line_type === 'material' ? `${l.qty} ${m?.unit || ''}` : rupees(Number(l.amount))}</span>}
-                          {sugVal != null && <div className={`mt-0.5 text-right text-[11px] ${changed ? 'font-semibold text-ms-warn' : 'text-ms-muted'}`}>
-                            {t('suggested')} {l.line_type === 'material' ? Number(sugVal) : rupees(Number(sugVal))}{sug?.factor && sug.factor !== 1 ? ` (×${sug.factor})` : ''}</div>}
-                        </div>
-                        <div className={`${col.waste} text-xs text-ms-muted`}>
-                          {l.line_type === 'material' && (editable
-                            ? <Input value={l.wastage} inputMode="decimal" className="text-right" placeholder={`${m?.wastage_used ?? ''}% ${t('waste')}`} onChange={(e) => change(l.key, { wastage: num(e.target.value) })} />
-                            : <>+{srv?.wastage_pct ?? m?.wastage_used ?? 0}% {t('waste')}</>)}
-                        </div>
-                        <div className={`${col.cost} text-right`}>
-                          <div className="font-semibold tabular-nums">{srv ? rupees(srv.cost) : '…'}</div>
-                          {l.line_type === 'material' && <div className={`text-[11px] ${(srv?.rate ?? m?.rate) == null ? 'text-ms-bad' : 'text-ms-muted'}`}>
-                            {(srv?.rate ?? m?.rate) != null ? `@ ${rupees(srv?.rate ?? m?.rate)}` : t('no_rate')}</div>}
-                        </div>
-                        {editable && <button className="col-span-1 justify-self-end text-ms-muted hover:text-ms-bad" aria-label="Remove line" onClick={() => remove(l.key)}><X className="h-4 w-4" /></button>}
-                      </div>
-                    );
-                  })}
-                  {editable && (
-                    <div className="flex gap-3 pl-1.5 pt-0.5 text-xs font-semibold">
-                      {s.kinds.length > 0 && <button className="text-ms-muted hover:text-ms-accent" onClick={() => addLine(s, 'material')}>{t('add_material')}</button>}
-                      {s.heads.length > 0 && <button className="text-ms-muted hover:text-ms-accent" onClick={() => addLine(s, 'fixed')}>{t('add_amount')}</button>}
-                    </div>
-                  )}
-                </div>
-              </section>
-            ))}
+                </label>
+              );
+            })}
           </div>
         </Card>
         <div className="space-y-4">
@@ -283,11 +337,16 @@ function Summary({ sheet, discountPct }: { sheet: SheetView; discountPct?: numbe
       </div>
       <dl className="space-y-1 text-xs">
         <R k={t('materials_cost')} v={rupees(sheet.material_cost)} />
-        <R k={t('fixed_cost')} v={rupees(sheet.fixed_cost)} />
-        <R k={t('factory_exp')} v={rupees(sheet.factory_expense)} />
-        <R k={t('transport')} v={rupees(sheet.transport)} />
-        <R k={`${t('price')} (×${Number(sheet.multiplier).toFixed(2)})`} v={rupees(sheet.price)} />
+        <R k={t('other_costs')} v={rupees(sheet.fixed_cost)} />
+        <R k={<b>TOTAL</b>} v={<b>{rupees(sheet.total_cost)}</b>} />
+        <R k={`+ ${t('factory_exp')}`} v={rupees(sheet.factory_expense)} />
+        <R k={<b>GRAND TOTAL</b>} v={<b>{rupees(sheet.grand_total)}</b>} />
+        <R k={`× ${Number(sheet.multiplier).toFixed(2).replace(/\.?0+$/, '')} + ${t('transport')} ${rupees(sheet.transport)}`} v={rupees(sheet.price)} />
+        <R k={`+ GST ${sheet.gst_pct}% → MRP`} v={<b className="text-ms-accent">{rupees(sheet.suggested_mrp)}</b>} />
       </dl>
+      {sheet.excel_total != null && Math.abs(Number(sheet.excel_total) - Number(sheet.total_cost)) > 1 && (
+        <p className="mt-2 rounded-ms bg-ms-warn/10 px-2 py-1 text-[11px] text-ms-warn">{t('sheet_total_was')} {rupees(sheet.excel_total)}</p>
+      )}
       <div className="mt-3 border-t border-ms-line pt-2">
         <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-ms-muted">{t('channels')}</div>
         {sheet.channels.map((c) => (
@@ -348,7 +407,7 @@ export function Breakdown({ sheet }: { sheet: SheetView }) {
   return <Summary sheet={sheet} />;
 }
 
-function R({ k, v }: { k: string; v: React.ReactNode }) {
+function R({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
   return <div className="flex justify-between gap-3"><dt className="text-ms-muted">{k}</dt><dd className="tabular-nums">{v}</dd></div>;
 }
 
