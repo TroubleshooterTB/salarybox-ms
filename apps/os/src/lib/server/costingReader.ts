@@ -19,6 +19,20 @@ import { aiKeyPresent } from '@/lib/server/leadExtract';
 import { userDb } from '@/lib/server/quoteBrief';
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
+
+/** A file's bytes, or why it could not be fetched. The attachment row was already read with the person's own access,
+ *  so if their storage download fails the server's access is used for that same file. */
+async function fetchFile(db: SupabaseClient, service: SupabaseClient, bucket: string, path: string): Promise<Buffer | string> {
+  let why = '';
+  for (const c of [db, service]) {
+    try {
+      const dl = await c.storage.from(bucket).download(path);
+      if (dl.data) return Buffer.from(await dl.data.arrayBuffer());
+      why = dl.error?.message || 'no data';
+    } catch (e) { why = e instanceof Error ? e.message : 'download failed'; }
+  }
+  return 'could not be fetched: ' + why;
+}
 const PAGES_PER_BATCH = 10;
 const MAX_FILE_BYTES = 30 * 1024 * 1024;
 
@@ -141,20 +155,23 @@ export async function extractProject(service: SupabaseClient, token: string, id:
   let specPdfs = 0;
   let pages = 0;
   const images: Block[] = [];
+  let sheets = 0;
   for (const f of list) {
     const name = f.filename.toLowerCase();
     const isPdf = name.endsWith('.pdf') || f.mime_type === 'application/pdf';
     const isSheet = /\.(xlsx|xls|xlsm|csv)$/.test(name);
     const isImage = /^image\/(png|jpeg|webp|gif)$/.test(f.mime_type || '');
-    if (!isPdf && !isSheet && !isImage) { skipped.push(f.filename); continue; }
-    const dl = await db.storage.from(f.bucket).download(f.path);
-    if (dl.error || !dl.data) { skipped.push(f.filename); continue; }
-    const buf = Buffer.from(await dl.data.arrayBuffer());
-    if (buf.length > MAX_FILE_BYTES) { skipped.push(f.filename); continue; }
+    if (!isPdf && !isSheet && !isImage) { skipped.push(`${f.filename} (not a PDF, Excel or photo)`); continue; }
+    const buf = await fetchFile(db, service, f.bucket, f.path);
+    if (typeof buf === 'string') { skipped.push(`${f.filename} (${buf})`); continue; }
+    if (buf.length > MAX_FILE_BYTES) { skipped.push(`${f.filename} (too big)`); continue; }
     if (isSheet) {
-      const wb = XLSX.read(buf, { type: 'buffer' });
-      const text = wb.SheetNames.map((s) => `### Sheet "${s}"\n` + XLSX.utils.sheet_to_csv(wb.Sheets[s], { blankrows: false })).join('\n\n');
+      let text = '';
+      try { const wb = XLSX.read(buf, { type: 'buffer', cellStyles: false, bookImages: false } as XLSX.ParsingOptions); text = wb.SheetNames.map((s) => `### Sheet "${s}"\n` + XLSX.utils.sheet_to_csv(wb.Sheets[s], { blankrows: false })).join('\n\n');
+      } catch (e) { skipped.push(`${f.filename} (the spreadsheet could not be opened: ${e instanceof Error ? e.message : 'unknown'})`); continue; }
+      if (!text.replace(/### Sheet "[^"]*"|[\s,]/g, '')) { skipped.push(`${f.filename} (the sheets are empty)`); continue; }
       reference.push({ type: 'text', text: `Spreadsheet "${f.filename}" (as CSV):\n${text.slice(0, 120_000)}` });
+      sheets++;
       continue;
     }
     if (isImage) {
@@ -163,7 +180,7 @@ export async function extractProject(service: SupabaseClient, token: string, id:
       continue;
     }
     let doc: PDFDocument;
-    try { doc = await PDFDocument.load(buf, { ignoreEncryption: true }); } catch { skipped.push(f.filename); continue; }
+    try { doc = await PDFDocument.load(buf, { ignoreEncryption: true }); } catch { skipped.push(`${f.filename} (the PDF could not be opened)`); continue; }
     const n = doc.getPageCount();
     pages += n;
     if (isFinishBook(f.filename) && n <= 20) {
@@ -184,9 +201,16 @@ export async function extractProject(service: SupabaseClient, token: string, id:
     }
   }
   for (let k = 0; k < images.length; k += 12) { batches.push(images.slice(k, k + 12)); batchFile.push(null); }
+  // only spreadsheets sent (an FFE / BOQ workbook): the items are read from the sheets themselves
+  const sheetOnly = !batches.length && !overviewPages.length && sheets > 0;
+  if (sheetOnly) {
+    overviewPages.push({ type: 'text', text: 'The client sent only the spreadsheets above; there is no PDF.' });
+    batches.push([{ type: 'text', text: 'The client sent only the spreadsheets above; there is no PDF.' }]);
+    batchFile.push(null);
+  }
   if (!batches.length && !overviewPages.length) {
     await db.rpc('os_cproj_read_mark', { p_project: id, p_status: 'failed', p_error: 'No readable files' });
-    return { ok: false as const, status: 400, error: 'None of the files could be read. Use PDF, Excel or photos.' };
+    return { ok: false as const, status: 400, error: 'None of the files could be read' + (skipped.length ? ': ' + skipped.join('; ') : '') + '. Use PDF, Excel or photos.' };
   }
   // the reference goes first in every call, marked for caching so it is not paid in full each time
   const ref: Block[] = reference.length ? [...reference.slice(0, -1), { ...(reference[reference.length - 1] as object), cache_control: { type: 'ephemeral' } } as Block] : [];
@@ -197,8 +221,9 @@ export async function extractProject(service: SupabaseClient, token: string, id:
       overviewPages.length
         ? ask(client, mdl, Overview, [...ref, ...overviewPages, { type: 'text', text: 'Read the project details and the full item list / schedule with quantities. Fill the form.' }], 'medium', 32000)
         : Promise.resolve({ out: { project: { name: null, client: null, designer: null, city: null, revision: null }, schedule: [], header_issues: [] }, model: mdl }),
-      ...batches.map((b) => ask(client, mdl, Extract, [...ref, ...b, { type: 'text', text:
-        'List every item described on these pages (one entry per item code; an item spread over several pages is one entry). Leave out pure fabric / material swatch entries: put the fabric into the item\'s finish and its cushions into notes. Skip the item list / schedule table itself. Fill the form.' }], 'medium', 48000)),
+      ...batches.map((b) => ask(client, mdl, Extract, [...ref, ...b, { type: 'text', text: sheetOnly
+        ? 'List every item in these spreadsheets (one entry per item code; rows that continue the same item belong to it), with its size, finish, materials and quantity. Leave out pure fabric / material swatch rows: put the fabric into the item\'s finish and its cushions into notes. For the page, give the sheet name and row. Fill the form.'
+        : 'List every item described on these pages (one entry per item code; an item spread over several pages is one entry). Leave out pure fabric / material swatch entries: put the fabric into the item\'s finish and its cushions into notes. Skip the item list / schedule table itself. Fill the form.' }], 'medium', 48000)),
     ]);
     // with more than one spec PDF, the page reference carries the file name: "file.pdf: 29"
     const items = parts.flatMap((p, k) => p.out.items.map((it) => (specPdfs > 1 && batchFile[k] && it.pages ? { ...it, pages: `${batchFile[k]}: ${it.pages}` } : it)));

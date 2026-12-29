@@ -59,6 +59,20 @@ const MAX_BYTES = 30 * 1024 * 1024;
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
 
+/** A file's bytes, or why it could not be fetched. The attachment row was already read with the person's own access,
+ *  so if their storage download fails the server's access is used for that same file. */
+async function fetchFile(db: SupabaseClient, service: SupabaseClient, bucket: string, path: string): Promise<Buffer | string> {
+  let why = '';
+  for (const c of [db, service]) {
+    try {
+      const dl = await c.storage.from(bucket).download(path);
+      if (dl.data) return Buffer.from(await dl.data.arrayBuffer());
+      why = dl.error?.message || 'no data';
+    } catch (e) { why = e instanceof Error ? e.message : 'download failed'; }
+  }
+  return 'could not be fetched: ' + why;
+}
+
 export async function readEnquiry(service: SupabaseClient, token: string, id: string) {
   const { data: u } = await service.auth.getUser(token);
   const uid = u?.user?.id;
@@ -88,23 +102,24 @@ export async function readEnquiry(service: SupabaseClient, token: string, id: st
     const isPdf = name.endsWith('.pdf') || f.mime_type === 'application/pdf';
     const isSheet = /\.(xlsx|xls|xlsm|csv)$/.test(name);
     const isImage = /^image\/(png|jpeg|webp|gif)$/.test(f.mime_type || '');
-    if (!isPdf && !isSheet && !isImage) { skipped.push(f.filename); continue; }
-    const dl = await db.storage.from(f.bucket).download(f.path);
-    if (dl.error || !dl.data) { skipped.push(f.filename); continue; }
-    const buf = Buffer.from(await dl.data.arrayBuffer());
+    if (!isPdf && !isSheet && !isImage) { skipped.push(`${f.filename} (not a PDF, Excel or photo)`); continue; }
+    const buf = await fetchFile(db, service, f.bucket, f.path);
+    if (typeof buf === 'string') { skipped.push(`${f.filename} (${buf})`); continue; }
     if (isSheet) {
-      const wb = XLSX.read(buf, { type: 'buffer' });
-      const text = wb.SheetNames.map((s) => `### Sheet "${s}"\n` + XLSX.utils.sheet_to_csv(wb.Sheets[s], { blankrows: false })).join('\n\n');
+      let text = '';
+      try { const wb = XLSX.read(buf, { type: 'buffer', cellStyles: false, bookImages: false } as XLSX.ParsingOptions); text = wb.SheetNames.map((s) => `### Sheet "${s}"\n` + XLSX.utils.sheet_to_csv(wb.Sheets[s], { blankrows: false })).join('\n\n');
+      } catch (e) { skipped.push(`${f.filename} (the spreadsheet could not be opened: ${e instanceof Error ? e.message : 'unknown'})`); continue; }
+      if (!text.replace(/### Sheet "[^"]*"|[\s,]/g, '')) { skipped.push(`${f.filename} (the sheets are empty)`); continue; }
       content.push({ type: 'text', text: `File "${f.filename}" (spreadsheet, as CSV):\n${text.slice(0, 200_000)}` });
       continue;
     }
-    if (bytes + buf.length > MAX_BYTES) { skipped.push(f.filename); continue; }
+    if (bytes + buf.length > MAX_BYTES) { skipped.push(`${f.filename} (too big together with the other files)`); continue; }
     bytes += buf.length;
     content.push({ type: 'text', text: `File "${f.filename}":` });
     if (isPdf) content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') } });
     else content.push({ type: 'image', source: { type: 'base64', media_type: f.mime_type as 'image/png', data: buf.toString('base64') } });
   }
-  if (!content.length) return { ok: false as const, status: 400, error: 'None of the files could be read. Use PDF, Excel or photos.' };
+  if (!content.length) return { ok: false as const, status: 400, error: 'None of the files could be read' + (skipped.length ? ': ' + skipped.join('; ') : '') + '. Use PDF, Excel or photos.' };
   const catalogue = c.catalogue.map((p) => {
     const d = p.dims && Object.entries(p.dims).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${k}${v}`).join(' ');
     return `${p.ref} | ${p.name} | ${p.category || '-'}${d ? ' | ' + d : ''}`;
