@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge, Input, Notice, PageHeader, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { pct, type VendorScore } from '@/lib/outside';
 
 export default function VendorScores() {
@@ -18,7 +19,7 @@ export default function VendorScores() {
   useEffect(() => {
     (async () => {
       const [s, o] = await Promise.all([
-        supabase.from('vendor_scorecard').select('*').order('vendor_name'),
+        allPages(() => supabase.from('vendor_scorecard').select('*').order('vendor_name').order('vendor_id')),
         supabase.from('os_settings').select('key, value').in('key', ['jobwork.score_min_on_time', 'jobwork.score_max_rejected']),
       ]);
       setRows(((s.data as VendorScore[]) || []).filter((r) => Number(r.delivery_lines) > 0 || Number(r.outside_returns) > 0 || r.open_late > 0));

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Input, Notice, PageHeader, Select, Stat, Table, Toggle } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { useStudioAccess } from '@/components/studio/StudioShell';
 import { errorText } from '@/lib/os';
 import { useSignedUrls } from '@/lib/files';
@@ -56,7 +57,7 @@ function Finishes() {
     (async () => {
       const [f, c] = await Promise.all([
         supabase.from('finish_families').select('*').order('sort'),
-        supabase.from('finish_options').select('family_code, is_active'),
+        allPages(() => supabase.from('finish_options').select('family_code, is_active').order('id')),
       ]);
       setFamilies(f.data || []);
       const m: Record<string, { all: number; active: number }> = {};
@@ -70,9 +71,9 @@ function Finishes() {
   }, []);
 
   const load = useCallback(async () => {
-    const { data, error: e } = await supabase.from('finish_options')
+    const { data, error: e } = await allPages(() => supabase.from('finish_options')
       .select('id, family_code, code, name, maker, notes, image_path, is_active, is_discontinued')
-      .eq('family_code', family).order('sort').order('name');
+      .eq('family_code', family).order('sort').order('name').order('id'));
     setError(errorText(e)); setRows(data || []); setLimit(PAGE);
   }, [family]);
   useEffect(() => { load(); }, [load]);

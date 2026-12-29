@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge, Card, PageHeader, Stat } from '@ms/ui/components';
 import { ChevronRight, Factory, Hourglass, Package, PackageOpen, Truck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { count, type DispatchOrder } from '@/lib/dispatch';
@@ -16,7 +17,7 @@ export default function DispatchHome() {
   const [rows, setRows] = useState<DispatchOrder[]>([]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    supabase.from('dispatch_order_list').select('*').in('status', ['ready', 'in_production']).order('ready_at', { ascending: true, nullsFirst: false })
+    allPages(() => supabase.from('dispatch_order_list').select('*').in('status', ['ready', 'in_production']).order('ready_at', { ascending: true, nullsFirst: false }).order('order_id'))
       .then(({ data }) => { setRows((data as DispatchOrder[]) || []); setLoaded(true); });
   }, []);
 

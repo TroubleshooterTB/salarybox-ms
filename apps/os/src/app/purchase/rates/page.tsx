@@ -24,7 +24,7 @@ export default function RateCardPage() {
   const load = useCallback(async () => {
     const [r, v] = await Promise.all([
       allPages(() => supabase.from('vendor_product_rate_list').select('*').order('vendor_name').order('product_name').order('id')),
-      supabase.from('vendor_process_list').select('vendor_id, vendor_name, work_centre_id, work_centre_name').order('vendor_name'),
+      allPages(() => supabase.from('vendor_process_list').select('vendor_id, vendor_name, work_centre_id, work_centre_name').order('vendor_name').order('id')),
     ]);
     setRows((r.data as Rate[]) || []);
     setVps((v.data as VP[]) || []);

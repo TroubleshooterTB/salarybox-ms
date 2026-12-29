@@ -35,7 +35,7 @@ export default function ItemsToBuy() {
     const [r, v, vi] = await Promise.all([
       allPages(() => supabase.from('purchase_request_list').select('*').in('status', ['open', 'on_po']).order('need_by', { ascending: true, nullsFirst: false }).order('id')),
       supabase.from('vendor_list').select('*').eq('is_active', true).order('name'),
-      supabase.from('vendor_item_list').select('*'),
+      allPages(() => supabase.from('vendor_item_list').select('*').order('id')),
     ]);
     setRows((r.data as ItemToBuy[]) || []);
     setVendors((v.data as Vendor[]) || []);

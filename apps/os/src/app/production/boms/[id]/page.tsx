@@ -9,6 +9,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { useSignedUrls } from '@/lib/files';
 import { rpcError, when } from '@/lib/sales';
 import { dimsText } from '@/lib/design';
@@ -52,7 +53,7 @@ export default function BomPage() {
       const [v, c, m] = await Promise.all([
         supabase.from('order_bom_versions').select('*').eq('order_line_id', row.order_line_id).order('version', { ascending: false }),
         supabase.from('work_centre_list').select('*').order('sort'),
-        supabase.from('bom_material_options').select('id,code,name,kind,unit').order('name'),
+        allPages(() => supabase.from('bom_material_options').select('id,code,name,kind,unit').order('name').order('id')),
       ]);
       setVersions((v.data as BomVersion[]) || []);
       setCentres((c.data as WorkCentre[]) || []);

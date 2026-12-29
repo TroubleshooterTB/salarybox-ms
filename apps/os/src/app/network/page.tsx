@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
 import { Ban, CalendarClock, Handshake, UserPlus } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { moneyShort, rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { STATUS, TYPE_LABEL, type PartnerRow, type PartnerStatus, type PartnerType } from '@/lib/partners';
@@ -22,7 +23,7 @@ export default function PartnersPage() {
   const [showNew, setShowNew] = useState(false);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('partner_list').select('*').order('name');
+    const { data } = await allPages(() => supabase.from('partner_list').select('*').order('name').order('id'));
     setRows((data as PartnerRow[]) || []); setLoaded(true);
   }, []);
   useEffect(() => { load(); }, [load]);

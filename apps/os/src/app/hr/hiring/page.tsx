@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
 import { Briefcase, MessagesSquare, Send, UserCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { pushCalendar } from '@/lib/connect';
 import { rpcError, waHref, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
@@ -38,7 +39,7 @@ export default function HiringPage() {
   const load = useCallback(async () => {
     const [o, c, t] = await Promise.all([
       supabase.from('job_opening_list').select('*').order('created_at', { ascending: false }),
-      supabase.from('candidate_list').select('*').order('updated_at', { ascending: false }),
+      allPages(() => supabase.from('candidate_list').select('*').order('updated_at', { ascending: false }).order('id')),
       supabase.rpc('os_is_top_exec', {}),
     ]);
     setOpenings((o.data as Opening[]) || []); setCands((c.data as Cand[]) || []); setTop(!!t.data);

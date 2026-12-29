@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge, Card, Input, PageHeader, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import type { AcVendor } from '@/lib/accounts';
 
 export default function AccountsVendors() {
@@ -12,7 +13,7 @@ export default function AccountsVendors() {
   const [q, setQ] = useState('');
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    supabase.from('accounts_vendor_list').select('*').order('name').then(({ data }) => { setRows((data as AcVendor[]) || []); setLoaded(true); });
+    allPages(() => supabase.from('accounts_vendor_list').select('*').order('name').order('id')).then(({ data }) => { setRows((data as AcVendor[]) || []); setLoaded(true); });
   }, []);
   const shown = rows.filter((r) => !q || r.name.toLowerCase().includes(q.toLowerCase()) || (r.city || '').toLowerCase().includes(q.toLowerCase()));
   return (

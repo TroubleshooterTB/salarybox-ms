@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
+import { allPages } from '../../lib/allRows';
 import { ChevronLeft, ChevronRight, Loader2, Calendar as CalendarIcon } from 'lucide-react';
 
 export default function AdminCalendar({ selectedBranch }: { selectedBranch: string }) {
@@ -26,11 +27,11 @@ export default function AdminCalendar({ selectedBranch }: { selectedBranch: stri
     const startDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).toISOString();
     const endDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0, 23, 59, 59).toISOString();
 
-    const { data: att } = await supabase
+    const { data: att } = await allPages(() => supabase
       .from('attendance')
       .select('*')
       .gte('timestamp', startDate)
-      .lte('timestamp', endDate);
+      .lte('timestamp', endDate).order('id'));
     
     if (att) setAttendance(att);
     setLoading(false);

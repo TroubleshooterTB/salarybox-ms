@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, PageHeader, Stat, Table } from '@ms/ui/components';
 import { AlertTriangle, CalendarDays, ClipboardList, Search } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import ProductStrip from '@/components/orders/ProductStrip';
 import { useLinePhotos } from '@/components/orders/useLinePhotos';
 import { when } from '@/lib/sales';
@@ -20,7 +21,7 @@ export default function Installations() {
   const [start, setStart] = useState(() => weekStart(new Date()));
   useEffect(() => {
     Promise.all([
-      supabase.from('installation_list').select('*').neq('status', 'cancelled').order('scheduled_on', { ascending: true, nullsFirst: true }),
+      allPages(() => supabase.from('installation_list').select('*').neq('status', 'cancelled').order('scheduled_on', { ascending: true, nullsFirst: true }).order('id')),
       supabase.from('install_team_list').select('*').eq('is_active', true).order('name'),
     ]).then(([a, b]) => { setRows((a.data as Installation[]) || []); setTeams((b.data as Team[]) || []); setLoaded(true); });
   }, []);

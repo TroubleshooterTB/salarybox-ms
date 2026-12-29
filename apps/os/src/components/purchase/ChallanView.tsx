@@ -230,7 +230,7 @@ function EditChallan({ c, pieces, material, onSaved }: { c: Challan; pieces: Cha
       const doers = (p.data as VendorProcess[]) || [];
       let list = doers.map((d) => ({ id: d.vendor_id, name: d.vendor_name + (d.rate != null && c.sees_rates ? ` · ${rate(d.rate)}` : '') + (d.preferred ? ' (usual)' : ''), does: true }));
       if (c.can_change_vendor) {
-        const { data } = await supabase.from('vendor_list').select('id, name, is_active').eq('is_active', true).order('name');
+        const { data } = await allPages(() => supabase.from('vendor_list').select('id, name, is_active').eq('is_active', true).order('name').order('id'));
         const others = ((data as Pick<Vendor, 'id' | 'name'>[]) || []).filter((v) => !doers.some((d) => d.vendor_id === v.id)).map((v) => ({ id: v.id, name: v.name + ' (no agreed rate)', does: false }));
         list = [...list, ...others];
       }

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Field, Input, Notice, PageHeader, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { rpcError } from '@/lib/sales';
 import { count } from '@/lib/dispatch';
 
@@ -19,7 +20,7 @@ export default function PackingSpecs() {
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('packing_spec_list').select('*').order('product_name');
+    const { data } = await allPages(() => supabase.from('packing_spec_list').select('*').order('product_name').order('product_id'));
     setRows((data as Spec[]) || []);
   }, []);
   useEffect(() => { load(); }, [load]);

@@ -15,24 +15,11 @@ import * as z from 'zod/v4';
 import * as XLSX from 'xlsx';
 import { PDFDocument } from 'pdf-lib';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchFile } from './fetchFile';
 import { aiKeyPresent } from '@/lib/server/leadExtract';
 import { userDb } from '@/lib/server/quoteBrief';
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
-
-/** A file's bytes, or why it could not be fetched. The attachment row was already read with the person's own access,
- *  so if their storage download fails the server's access is used for that same file. */
-async function fetchFile(db: SupabaseClient, service: SupabaseClient, bucket: string, path: string): Promise<Buffer | string> {
-  let why = '';
-  for (const c of [db, service]) {
-    try {
-      const dl = await c.storage.from(bucket).download(path);
-      if (dl.data) return Buffer.from(await dl.data.arrayBuffer());
-      why = dl.error?.message || 'no data';
-    } catch (e) { why = e instanceof Error ? e.message : 'download failed'; }
-  }
-  return 'could not be fetched: ' + why;
-}
 const PAGES_PER_BATCH = 10;
 const MAX_FILE_BYTES = 30 * 1024 * 1024;
 

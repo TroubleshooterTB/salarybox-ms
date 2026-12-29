@@ -4,6 +4,7 @@
 // works out kilograms from the section, length and metal, and the Cost Accountant checks and edits every row before the
 // weights go on his sheet. Daily cap per person (same setting as paper readings), logged in ai_read_log.
 import Anthropic from '@anthropic-ai/sdk';
+import { fetchFile } from './fetchFile';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import * as z from 'zod/v4';
 import { PDFDocument } from 'pdf-lib';
@@ -50,9 +51,8 @@ export async function readDrawing(service: SupabaseClient, token: string, sheetI
   const mime = (att.mime_type || '') as string;
   const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(att.filename || '');
   if (!isPdf && !/^image\/(png|jpeg|webp|gif)$/.test(mime)) return { ok: false as const, status: 400, error: 'Only a PDF page or a photo can be read' };
-  const dl = await db.storage.from(src.bucket).download(src.path);
-  if (dl.error || !dl.data) return { ok: false as const, status: 404, error: 'Drawing not found' };
-  const buf = Buffer.from(await dl.data.arrayBuffer());
+  const buf = await fetchFile(db, service, src.bucket, src.path);
+  if (typeof buf === 'string') return { ok: false as const, status: 502, error: 'The drawing ' + buf + '. Try again in a minute.' };
   let block: Anthropic.Beta.BetaContentBlockParam;
   if (isPdf) {
     if (buf.length > 30 * 1024 * 1024) return { ok: false as const, status: 400, error: 'File too large' };

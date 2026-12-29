@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { ASSET_KIND, ASSET_STATUS, inr, usePeople } from '@/lib/hr';
@@ -20,7 +21,7 @@ export default function AssetsPage() {
   const [show, setShow] = useState(false);
   const [x, setX] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
-  const load = useCallback(async () => { const { data } = await supabase.from('company_asset_list').select('*').order('tag'); setRows((data as Asset[]) || []); }, []);
+  const load = useCallback(async () => { const { data } = await allPages(() => supabase.from('company_asset_list').select('*').order('tag').order('id')); setRows((data as Asset[]) || []); }, []);
   useEffect(() => { load(); }, [load]);
   const run = async (fn: () => PromiseLike<{ error: { message?: string } | null }>, ok: string) => {
     setMsg(null); const { error } = await fn();

@@ -30,7 +30,7 @@ export default function SendOutside() {
     const [n, c, p, w] = await Promise.all([
       allPages(() => supabase.from('job_work_need_list').select('*').eq('status', 'open').order('send_by', { ascending: true, nullsFirst: false }).order('id')),
       supabase.from('job_work_challan_list').select('*').in('status', ['draft', 'to_approve', 'approved']).order('created_at', { ascending: false }),
-      supabase.from('vendor_process_list').select('*').order('vendor_name'),
+      allPages(() => supabase.from('vendor_process_list').select('*').order('vendor_name').order('id')),
       supabase.from('work_centre_list').select('*').order('sort'),
     ]);
     setNeeds((n.data as OutsideNeed[]) || []);

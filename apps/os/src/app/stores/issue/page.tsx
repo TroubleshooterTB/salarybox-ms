@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Input, Notice, PageHeader } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { rpcError, when } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { qty, shadeText, type MaterialStatus } from '@/lib/purchase';
@@ -27,8 +28,8 @@ export default function GiveToFactory() {
 
   const load = useCallback(async () => {
     const [h, s] = await Promise.all([
-      supabase.from('order_stock_holds').select('*').order('order_number'),
-      supabase.from('order_material_status').select('*'),
+      allPages(() => supabase.from('order_stock_holds').select('*').order('order_number').order('id')),
+      allPages(() => supabase.from('order_material_status').select('*').order('order_id').order('item_id')),
     ]);
     setHolds((h.data as Hold[]) || []);
     setStatus((s.data as MaterialStatus[]) || []);

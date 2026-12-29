@@ -4,6 +4,7 @@
 // Each figure carries what was written or said, so he can check it. Daily caps per person (photos: setting
 // costing.paper_read_daily; spoken: VOICE_DAILY), logged in ai_read_log.
 import Anthropic from '@anthropic-ai/sdk';
+import { fetchFile } from './fetchFile';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import * as z from 'zod/v4';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -104,9 +105,8 @@ export async function readPaper(service: SupabaseClient, token: string, sheetId:
   if (!att) return { ok: false, status: 404, error: 'Photo not found' };
   const mime = (att.mime_type || '') as string;
   if (!/^image\/(png|jpeg|webp|gif)$/.test(mime)) return { ok: false, status: 400, error: 'Only photos can be read' };
-  const dl = await db.storage.from(bucket).download(path);
-  if (dl.error || !dl.data) return { ok: false, status: 404, error: 'Photo not found' };
-  const buf = Buffer.from(await dl.data.arrayBuffer());
+  const buf = await fetchFile(db, service, bucket, path);
+  if (typeof buf === 'string') return { ok: false, status: 502, error: 'The photo ' + buf + '. Try again in a minute.' };
   if (buf.length > 5_000_000) return { ok: false, status: 400, error: 'Photo too large (over 5 MB)' };
   return ask(service, uid, ctx, 'costing_paper', SYSTEM, [
     { type: 'image', source: { type: 'base64', media_type: mime as 'image/jpeg', data: buf.toString('base64') } },

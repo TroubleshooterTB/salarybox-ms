@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
 import { FileCheck2, PencilLine, ReceiptText, Wallet } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { BILL_KIND, BILL_STATUS, type AcVendor, type Bill, type BillKind, type BillStatus, type ToEnter } from '@/lib/accounts';
@@ -29,7 +30,7 @@ export default function BillsPage() {
     const [a, b, c] = await Promise.all([
       supabase.from('bill_to_enter').select('*').order('done_at'),
       supabase.from('vendor_bill_list').select('*').order('created_at', { ascending: false }).limit(300),
-      supabase.from('accounts_vendor_list').select('*').order('name'),
+      allPages(() => supabase.from('accounts_vendor_list').select('*').order('name').order('id')),
     ]);
     setToEnter((a.data as ToEnter[]) || []); setBills((b.data as Bill[]) || []); setVendors((c.data as AcVendor[]) || []); setLoaded(true);
   }, []);

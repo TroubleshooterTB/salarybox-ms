@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { rpcError, when } from '@/lib/sales';
 import { LEVEL, LEVEL_TONE, type CentreTime, type Level, type Skill } from '@/lib/plan';
 
@@ -21,7 +22,7 @@ export default function SkillsPage() {
   const [form, setForm] = useState({ worker: '', centre: '', level: 'skilled' as Level | 'none', home: false, note: '' });
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('worker_skill_list').select('*').order('full_name');
+    const { data } = await allPages(() => supabase.from('worker_skill_list').select('*').order('full_name').order('id'));
     setSkills((data as Skill[]) || []);
   }, []);
   useEffect(() => {

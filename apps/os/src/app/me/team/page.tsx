@@ -44,7 +44,8 @@ export default function Thanks() {
   };
   const cheer = async (t: Th) => {
     setThanks((x) => x.map((y) => (y.id === t.id ? { ...y, cheered: !t.cheered, cheers: y.cheers + (t.cheered ? -1 : 1) } : y)));
-    await supabase.rpc('os_thanks_cheer', { p_id: t.id, p_on: !t.cheered });
+    const { error } = await supabase.rpc('os_thanks_cheer', { p_id: t.id, p_on: !t.cheered });
+    if (error) { setMsg({ tone: 'bad', text: rpcError(error) }); load(); }
   };
   const saveBday = async () => {
     const { error } = await supabase.rpc('os_birthday_save', { p_date: bday.date || null, p_show: bday.show, p_user: null });

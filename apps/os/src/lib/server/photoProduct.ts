@@ -34,9 +34,17 @@ let cache: { at: number; text: string; ids: string[] } | null = null;
 
 async function catalogue(service: SupabaseClient) {
   if (cache && Date.now() - cache.at < 30 * 60 * 1000) return cache;
-  const { data } = await service.from('products').select('id, name, category:product_categories(name)')
-    .eq('is_catalogue', true).eq('archived', false).neq('status', 'retired').order('use_count', { ascending: false }).limit(1500);
-  const rows = (data || []) as unknown as { id: string; name: string; category: { name: string } | null }[];
+  // the server sends at most 1,000 rows per request: read the catalogue in pages (up to 1,500 most used)
+  const data: unknown[] = [];
+  for (let from = 0; from < 1500; from += 1000) {
+    const { data: page } = await service.from('products').select('id, name, category:product_categories(name)')
+      .eq('is_catalogue', true).eq('archived', false).neq('status', 'retired')
+      .order('use_count', { ascending: false }).order('id').range(from, Math.min(from + 999, 1499));
+    if (!page?.length) break;
+    data.push(...page);
+    if (page.length < 1000) break;
+  }
+  const rows = data as unknown as { id: string; name: string; category: { name: string } | null }[];
   const ids = rows.map((r) => r.id);
   const text = rows.map((r, i) => `${i + 1} | ${r.name.replace(/\s+/g, ' ').trim()} | ${r.category?.name || ''}`).join('\n');
   cache = { at: Date.now(), text, ids };

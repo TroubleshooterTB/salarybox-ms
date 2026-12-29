@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Stat, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, rpcError } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { CN_REASON, DN_REASON, GST_RATES, PAY_MODE, ymdLocal, type AcVendor, type CreditNote, type DebitNote } from '@/lib/accounts';
@@ -33,7 +34,7 @@ export default function NotesPage() {
       supabase.from('credit_note_list').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('debit_note_list').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('invoice_list').select('id, number, bill_to_name, total, invoice_date, status').eq('status', 'issued').order('invoice_date', { ascending: false }).limit(300),
-      supabase.from('accounts_vendor_list').select('*').order('name'),
+      allPages(() => supabase.from('accounts_vendor_list').select('*').order('name').order('id')),
     ]);
     setCns((a.data as CreditNote[]) || []); setDns((b.data as DebitNote[]) || []); setInvs((c.data as Inv[]) || []);
     setVendors((d.data as AcVendor[]) || []); setLoaded(true);

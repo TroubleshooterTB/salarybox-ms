@@ -9,6 +9,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Toggle } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { rpcError, waHref, when } from '@/lib/sales';
 import Attachments from '@/components/os/Attachments';
 import { RFQ_STATUS, RFQ_TONE, qty, rate, shadeText, shortDate, type Rfq, type RfqQuote, type Vendor } from '@/lib/purchase';
@@ -168,7 +169,7 @@ function AddVendors({ r, have, onDone }: { r: Rfq; have: string[]; onDone: () =>
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { if (open) supabase.from('vendor_list').select('*').eq('is_active', true).order('name').then(({ data }) => setVendors((data as Vendor[]) || [])); }, [open]);
+  useEffect(() => { if (open) allPages(() => supabase.from('vendor_list').select('*').eq('is_active', true).order('name').order('id')).then(({ data }) => setVendors((data as Vendor[]) || [])); }, [open]);
   const add = async (v: string) => {
     const { error: e } = await supabase.rpc('os_rfq_save', { p_id: r.id, p: { vendor_ids: [v] } });
     if (e) setError(rpcError(e)); else onDone();

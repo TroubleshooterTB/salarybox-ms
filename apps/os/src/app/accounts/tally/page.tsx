@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import { TALLY_KIND, TALLY_LEDGER_LABEL, download, tallyXml, ymdLocal, type TallyExport, type TallyVoucher } from '@/lib/accounts';
@@ -26,7 +27,7 @@ export default function TallyPage() {
 
   const load = useCallback(async () => {
     const [a, b, c] = await Promise.all([
-      supabase.rpc('os_tally_pending', { p_from: from, p_to: to }),
+      allPages(() => supabase.rpc('os_tally_pending', { p_from: from, p_to: to }).order('on_date').order('kind').order('ref_id')),
       supabase.from('tally_export_list').select('*').order('created_at', { ascending: false }).limit(50),
       supabase.from('os_settings').select('value').eq('key', 'tally.ledgers').maybeSingle(),
     ]);

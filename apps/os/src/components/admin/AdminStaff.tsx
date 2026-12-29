@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
+import { allPages } from '../../lib/allRows';
 import { Plus, Edit2, Search, Loader2, Play, Square, ShieldCheck, Landmark, Coins, FileText, CalendarDays, Trash2, MapPin } from 'lucide-react';
 import { processEmployeePayroll } from '../../lib/payrollEngine';
 import PayslipView from './PayslipView';
@@ -456,7 +457,7 @@ export default function AdminStaff({ selectedBranch }: { selectedBranch: string 
       supabase.from('branches').select('*').eq('name', p.branch).maybeSingle(),
       supabase.from('holidays').select('*').gte('date', startDate.split('T')[0]).lte('date', endDate.split('T')[0]),
       supabase.from('field_visits').select('*').eq('user_id', p.id).gte('created_at', startDate).lte('created_at', endDate),
-      supabase.from('field_visit_logs').select('*').gte('timestamp', startDate).lte('timestamp', endDate)
+      allPages(() => supabase.from('field_visit_logs').select('*').gte('timestamp', startDate).lte('timestamp', endDate).order('id'))
     ]);
 
     const { payroll } = processEmployeePayroll(

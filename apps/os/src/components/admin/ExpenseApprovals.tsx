@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
+import { allPages } from '../../lib/allRows';
 import { 
   CheckCircle2, XCircle, Clock, 
   Loader2, IndianRupee, User,
@@ -19,16 +20,13 @@ export default function ExpenseApprovals({ selectedBranch }: { selectedBranch: s
 
   const fetchClaims = async () => {
     setLoading(true);
-    let query = supabase
-      .from('reimbursements')
-      .select('*, profiles(full_name, employee_id, branch, department)')
-      .order('created_at', { ascending: false });
-
-    if (statusFilter !== 'All') {
-      query = query.eq('status', statusFilter);
-    }
-
-    const { data } = await query;
+    const { data } = await allPages(() => {
+      let q = supabase
+        .from('reimbursements')
+        .select('*, profiles(full_name, employee_id, branch, department)');
+      if (statusFilter !== 'All') q = q.eq('status', statusFilter);
+      return q.order('created_at', { ascending: false }).order('id');
+    });
     
     if (data) {
       const filtered = selectedBranch === 'All Branches' 

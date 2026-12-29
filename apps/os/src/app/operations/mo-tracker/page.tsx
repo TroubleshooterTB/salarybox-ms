@@ -6,6 +6,7 @@ import { ArrowLeft, Clock, AlertTriangle, MoreHorizontal, User, Loader2 } from "
 import { motion } from "framer-motion";
 import MODetailSheet, { MO } from "../components/MODetailSheet";
 import { supabase } from "@/lib/supabase";
+import { allPages } from "@/lib/allRows";
 
 const columns = [
   { id: 1, title: "Admin Scrutiny", owner: "Operations Manager", color: "bg-blue-50 border-blue-200 text-blue-800" },
@@ -27,10 +28,10 @@ export default function MOTrackerPage() {
 
   const fetchMOs = async () => {
     setLoading(true);
-    const { data, error } = await supabase
+    const { data, error } = await allPages(() => supabase
       .from('manufacturing_orders')
       .select('*')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false }).order('id'));
 
     if (!error && data) {
       const formattedData: MO[] = data.map((row: any) => {

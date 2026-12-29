@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import { supabase } from '../../lib/supabase';
+import { allPages } from '../../lib/allRows';
 import { calculatePayroll, getDaysInMonth } from '../../lib/payrollEngine';
 import { fetchInChunks } from '../../lib/chunkedFetch';
 import { Download, FileSpreadsheet, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -184,7 +185,7 @@ export default function ExportModule({ selectedBranch }: { selectedBranch: strin
   const exportLeaves = async () => {
     setLoading(true);
     try {
-      const { data: leaves } = await supabase.from('leave_requests').select('*, profiles(full_name, employee_id, branch)').order('created_at', { ascending: false });
+      const { data: leaves } = await allPages(() => supabase.from('leave_requests').select('*, profiles(full_name, employee_id, branch)').order('created_at', { ascending: false }).order('id'));
       const rows = leaves?.map(l => ({
         'EMP ID': (l.profiles as any)?.employee_id,
         'Name': (l.profiles as any)?.full_name,
@@ -209,8 +210,8 @@ export default function ExportModule({ selectedBranch }: { selectedBranch: strin
     try {
       const startDate = new Date(exportYear, exportMonth, 1).toISOString();
       const endDate = new Date(exportYear, exportMonth + 1, 0, 23, 59, 59).toISOString();
-      const { data: visits } = await supabase.from('field_visits').select('*, profiles(full_name, employee_id, petrol_allowance_rate)').gte('start_time', startDate).lte('start_time', endDate);
-      const { data: logs } = await supabase.from('field_visit_logs').select('*');
+      const { data: visits } = await allPages(() => supabase.from('field_visits').select('*, profiles(full_name, employee_id, petrol_allowance_rate)').gte('start_time', startDate).lte('start_time', endDate).order('id'));
+      const { data: logs } = await allPages(() => supabase.from('field_visit_logs').select('*').order('id'));
       
       const rows = visits?.map(v => {
         const vLogs = logs?.filter(l => l.visit_id === v.id) || [];

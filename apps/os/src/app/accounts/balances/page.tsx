@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge, Card, PageHeader, Stat, Table } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money, when } from '@/lib/sales';
 import { count, type DispatchOrder } from '@/lib/dispatch';
 
@@ -12,7 +13,7 @@ export default function Balances() {
   const [rows, setRows] = useState<DispatchOrder[]>([]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    supabase.from('dispatch_order_list').select('*').in('status', ['ready', 'dispatched', 'delivered']).order('ready_at')
+    allPages(() => supabase.from('dispatch_order_list').select('*').in('status', ['ready', 'dispatched', 'delivered']).order('ready_at').order('order_id'))
       .then(({ data }) => { setRows(((data as DispatchOrder[]) || []).filter((r) => r.due && r.due.balance > 1)); setLoaded(true); });
   }, []);
   const total = rows.reduce((a, r) => a + (r.due?.balance || 0), 0);

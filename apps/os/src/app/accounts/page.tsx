@@ -7,6 +7,7 @@ import { PageHeader } from '@ms/ui/components';
 import { Banknote, CalendarClock, FileCheck2, FileText, Landmark, ReceiptText, Wallet, WalletCards } from 'lucide-react';
 import LinkTile from '@/components/os/LinkTile';
 import { supabase } from '@/lib/supabase';
+import { allPages } from '@/lib/allRows';
 import { money } from '@/lib/sales';
 import { ymdLocal, type Payable } from '@/lib/accounts';
 import type { DispatchOrder } from '@/lib/dispatch';
@@ -22,12 +23,12 @@ export default function AccountsDay() {
   useEffect(() => {
     (async () => {
       const [orders, pays, bank, enter, bills, payables, points, closings] = await Promise.all([
-        supabase.from('dispatch_order_list').select('*').in('status', ['ready', 'dispatched', 'delivered']),
-        supabase.from('sales_order_payment_list').select('amount').eq('status', 'pending'),
+        allPages(() => supabase.from('dispatch_order_list').select('*').in('status', ['ready', 'dispatched', 'delivered']).order('order_id')),
+        allPages(() => supabase.from('sales_order_payment_list').select('amount').eq('status', 'pending').order('id')),
         supabase.from('bank_line_list').select('status').in('status', ['suggested', 'unmatched']),
-        supabase.from('bill_to_enter').select('*'),
+        allPages(() => supabase.from('bill_to_enter').select('*').order('vendor_id').order('order_id')),
         supabase.from('vendor_bill_list').select('status').eq('status', 'to_approve'),
-        supabase.from('payables_list').select('*'),
+        allPages(() => supabase.from('payables_list').select('*').order('vendor_id')),
         supabase.from('cash_point_list').select('*'),
         supabase.from('cash_closing_list').select('status').eq('status', 'submitted'),
       ]);

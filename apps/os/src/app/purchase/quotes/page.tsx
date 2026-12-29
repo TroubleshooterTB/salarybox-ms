@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select } from '@ms/ui/components';
 import { supabase } from '@/lib/supabase';
-import { allRows } from '@/lib/allRows';
+import { allPages, allRows } from '@/lib/allRows';
 import { rpcError } from '@/lib/sales';
 import { useWorkspaceAccess } from '@/components/os/WorkspaceShell';
 import { RFQ_STATUS, RFQ_TONE, UNITS, qty, rate, shortDate, type Rfq, type RfqStatus, type StockItem, type Vendor } from '@/lib/purchase';
@@ -75,7 +75,7 @@ function NewRfq() {
   const [error, setError] = useState('');
   useEffect(() => {
     allRows<StockItem>('stock_item_list', '*', { is_active: true }, ['name', 'id']).then(setItems);
-    supabase.from('vendor_list').select('*').eq('is_active', true).order('name').then(({ data }) => setVendors((data as Vendor[]) || []));
+    allPages(() => supabase.from('vendor_list').select('*').eq('is_active', true).order('name').order('id')).then(({ data }) => setVendors((data as Vendor[]) || []));
   }, []);
   const s = q.trim().toLowerCase();
   const found = useMemo(() => (s && !item ? items.filter((i) => [i.name, i.code].some((x) => x?.toLowerCase().includes(s))).slice(0, 8) : []), [items, s, item]);
