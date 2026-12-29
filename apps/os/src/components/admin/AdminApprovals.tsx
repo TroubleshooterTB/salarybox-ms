@@ -122,8 +122,7 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
     setLoading(true);
     let query = supabase
       .from('profiles')
-      .select('id, full_name, employee_id, branch, device_fingerprint, device_reset_requested')
-      .order('device_reset_requested', { ascending: false })
+      .select('id, full_name, employee_id, branch, device_fingerprint')
       .order('full_name', { ascending: true });
 
     if (selectedBranch && selectedBranch !== 'All Branches') {
@@ -279,10 +278,8 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
 
   const handleDeviceReset = async (id: string, isApproval = false) => {
     if (window.confirm(isApproval ? "Authorize new device?" : "Reset hardware lock?")) {
-      await supabase.from('profiles').update({ 
-        device_fingerprint: null,
-        device_reset_requested: false
-      }).eq('id', id);
+      const { error } = await supabase.from('profiles').update({ device_fingerprint: null }).eq('id', id);
+      if (error) window.alert('The device could not be reset: ' + error.message);
       fetchDevices();
     }
   };

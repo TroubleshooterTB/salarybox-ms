@@ -23,12 +23,17 @@ export default function ExpenseApprovals({ selectedBranch }: { selectedBranch: s
     const { data } = await allPages(() => {
       let q = supabase
         .from('reimbursements')
-        .select('*, profiles(full_name, employee_id, branch, department)');
+        .select('*');
       if (statusFilter !== 'All') q = q.eq('status', statusFilter);
       return q.order('created_at', { ascending: false }).order('id');
     });
     
     if (data) {
+      // claims are linked to the sign-in, not to the staff profile, so the names are read separately
+      const ids = [...new Set(data.map((c) => c.user_id).filter(Boolean))];
+      const { data: who } = ids.length ? await supabase.from('profiles').select('id, full_name, employee_id, branch, department').in('id', ids) : { data: [] };
+      const byId: Record<string, any> = Object.fromEntries((who || []).map((p) => [p.id, p]));
+      for (const c of data) c.profiles = byId[c.user_id] || null;
       const filtered = selectedBranch === 'All Branches' 
         ? data 
         : data.filter(c => c.profiles?.branch === selectedBranch);

@@ -73,13 +73,17 @@ export default function ProspectDiscovery({ onBack, onSelect }: ProspectDiscover
   const checkHistory = async (place: any) => {
     setCheckingHistory(true);
     try {
-      const { data } = await supabase
+      // visits are linked to the sign-in, not to the staff profile, so the names are read separately
+      const { data: logs } = await supabase
         .from('field_visit_logs')
-        .select('*, visit_id(user_id, profiles(full_name))')
+        .select('*, visit_id(user_id)')
         .ilike('note', `%GPID:${place.place_id}%`)
         .order('timestamp', { ascending: false });
-      
-      setPreviousVisits(data || []);
+      const uids = [...new Set((logs || []).map((l: any) => l.visit_id?.user_id).filter(Boolean))];
+      const { data: who } = uids.length ? await supabase.from('profiles').select('id, full_name').in('id', uids) : { data: [] };
+      const byId: Record<string, any> = Object.fromEntries((who || []).map((p: any) => [p.id, p]));
+      const data = (logs || []).map((l: any) => ({ ...l, visit_id: l.visit_id ? { ...l.visit_id, profiles: byId[l.visit_id.user_id] || null } : null }));
+      setPreviousVisits(data);
       setShowBrief(place);
     } catch (e) {
       console.error('History check failed:', e);

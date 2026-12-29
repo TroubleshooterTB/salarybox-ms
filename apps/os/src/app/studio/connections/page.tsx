@@ -63,7 +63,7 @@ export default function ConnectionsPage() {
     setStatus(Object.fromEntries(((s.data as Status[]) || []).map((x) => [x.key, x])));
     setBoxes((b.data as Box[]) || []);
     setChannels((c.data as { code: string; name: string }[]) || []);
-    setKeys(k.error ? null : k);
+    setKeys(k.error || !k.keys ? null : k);
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -147,7 +147,7 @@ export default function ConnectionsPage() {
                 <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                   <div className="font-semibold">{m.name} <span className="font-normal text-ms-muted">· {m.address}</span></div>
                   <div className="text-xs text-ms-muted">{KIND[m.kind]} · {m.provider === 'gmail' ? 'Google' : `${m.imap_host}`} · setting {m.secret_env}
-                    {keys && ` (${keys.mailboxes[m.code] ? 'saved' : 'not saved'})`} · last read {m.last_ok_at ? when(m.last_ok_at) : 'never'}{m.waiting > 0 && ` · ${m.waiting} waiting`}</div>
+                    {keys && ` (${keys.mailboxes?.[m.code] ? 'saved' : 'not saved'})`} · last read {m.last_ok_at ? when(m.last_ok_at) : 'never'}{m.waiting > 0 && ` · ${m.waiting} waiting`}</div>
                   {m.last_error && <div className="text-xs text-ms-bad">{m.last_error}</div>}
                 </div>
                 <Badge tone={m.enabled ? 'ok' : 'neutral'}>{m.enabled ? 'On' : 'Off'}</Badge>

@@ -30,6 +30,7 @@ import AuthProvider from "@/components/auth/AuthProvider";
 import TryAsBanner from "@/components/os/TryAsBanner";
 import OfflineSupport from "@/components/offline/OfflineSupport";
 import LoadErrorNotice from "@/components/os/LoadErrorNotice";
+import HideBrokenImages from "@/components/os/HideBrokenImages";
 
 export default function RootLayout({
   children,
@@ -48,6 +49,7 @@ export default function RootLayout({
           <TryAsBanner />
           <OfflineSupport />
           <LoadErrorNotice />
+          <HideBrokenImages />
         </AuthProvider>
       </body>
     </html>

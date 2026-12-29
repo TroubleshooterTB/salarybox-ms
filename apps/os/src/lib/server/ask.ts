@@ -36,12 +36,13 @@ export const VIEWS: Record<string, string> = {
 
 const OPS = ['eq', 'neq', 'ilike', 'gte', 'lte', 'gt', 'lt', 'is'] as const;
 type Op = (typeof OPS)[number];
-interface LookUp { view: string; columns?: string; filters?: { column: string; op: Op; value: string }[]; order?: { column: string; desc?: boolean }; limit?: number }
+interface LookUp { view: string; columns?: string; filters?: { column: string; op: Op; value: string }[]; order?: { column: string; desc?: boolean }; limit?: number; sum?: string[] }
 
 const TOOLS = [{
   name: 'look_up',
   description: 'Read rows from one of the ERP list views, as the signed-in person. Returns the total count of matching rows and up to `limit` rows. '
-    + 'Call it with no columns first if you do not know the column names; the rows show them. Use ilike with % for partial text.',
+    + 'Call it with no columns first if you do not know the column names; the rows show them. Use ilike with % for partial text. '
+    + 'For a total (value, amount, quantity), name the columns in `sum`: the totals are worked out over ALL matching rows, not only the rows returned.',
   input_schema: {
     type: 'object' as const,
     properties: {
@@ -53,6 +54,7 @@ const TOOLS = [{
       },
       order: { type: 'object', properties: { column: { type: 'string' }, desc: { type: 'boolean' } }, required: ['column'] },
       limit: { type: 'integer', minimum: 1, maximum: 30 },
+      sum: { type: 'array', items: { type: 'string' }, description: 'Number columns to total over every matching row' },
     },
     required: ['view'],
   },
@@ -77,7 +79,24 @@ async function runLookUp(db: SupabaseClient, input: LookUp): Promise<string> {
   if (input.order && /^[a-z0-9_]+$/i.test(input.order.column)) q = q.order(input.order.column, { ascending: !input.order.desc, nullsFirst: false });
   const { data, count, error } = await q.limit(Math.min(Math.max(input.limit || 10, 1), 30));
   if (error) return JSON.stringify({ error: error.message });
-  return JSON.stringify({ count, rows: data }).slice(0, 14000);
+  // totals over every matching row, read in pages (the server sends at most 1,000 rows per request)
+  const sumCols = (input.sum || []).filter((c) => /^[a-z0-9_]+$/i.test(c)).slice(0, 4);
+  let totals: Record<string, number> | undefined;
+  if (sumCols.length) {
+    totals = Object.fromEntries(sumCols.map((c) => [c, 0]));
+    for (let from = 0; from < 50000; from += 1000) {
+      let t = db.from(input.view).select(sumCols.join(','));
+      for (const f of (input.filters || []).slice(0, 6)) {
+        if (!OPS.includes(f.op) || !/^[a-z0-9_]+$/i.test(f.column)) continue;
+        t = f.op === 'is' ? t.is(f.column, f.value === 'null' ? null : f.value === 'true') : t.filter(f.column, f.op, f.value);
+      }
+      const { data: page, error: e2 } = await t.range(from, from + 999);
+      if (e2) return JSON.stringify({ error: e2.message });
+      for (const r of (page || []) as unknown as Record<string, unknown>[]) for (const c of sumCols) totals[c] += Number(r[c]) || 0;
+      if (!page || page.length < 1000) break;
+    }
+  }
+  return JSON.stringify({ count, rows_returned: (data || []).length, totals, rows: data }).slice(0, 14000);
 }
 
 export type AskResult = { ok: true; answer: string; views: string[] } | { ok: false; error: string; status: number };
@@ -107,7 +126,7 @@ export async function ask(service: SupabaseClient, token: string, question: stri
   const today = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' });
   const system = `You are "Ask the ERP" inside Minimal Stroke OS, the company system of Minimal Stroke Studio (furniture and swings; brands Minimal Stroke, Liso Urbano, Urban Jula).
 You answer ${me?.full_name || 'a staff member'}'s question in short, plain English anyone can follow. Amounts in Indian rupees with Indian grouping (₹1,25,000). Dates like 22 Dec.
-Use the look_up tool to read records; answer only from what it returns. If it returns nothing or an error, say you could not find it, and that they may not have access to it. Never guess a number.
+Use the look_up tool to read records; answer only from what it returns. For any total, ask the tool for it with "sum"; never add up the rows yourself, because only some rows are returned (count says how many match). If it returns nothing or an error, say you could not find it, and that they may not have access to it. Never guess a number.
 Do not mention tools, views, columns or database terms; say "orders", "quotes", "deadlines".
 For "how do I" questions, use these notes first: ${JSON.stringify(help?.value || [])}
 Today is ${today}.

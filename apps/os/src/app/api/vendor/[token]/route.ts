@@ -28,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
   const { token } = await params;
   if (!TOKEN.test(token)) return gone();
   const db = serviceDb();
-  if (!db) return NextResponse.json({ error: 'Not set up' }, { status: 500 });
+  if (!db) return NextResponse.json({ error: 'This page is not available just now. Please try again later, or call us.' }, { status: 500 });
   const { data, error } = await db.rpc('os_vendor_link_view', { p_token: token });
   if (error) return NextResponse.json({ error: dbError(error) }, { status: 500, headers: NO_STORE });
   if (!data) return gone();
@@ -39,9 +39,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const { token } = await params;
   if (!TOKEN.test(token)) return gone();
   const db = serviceDb();
-  if (!db) return NextResponse.json({ error: 'Not set up' }, { status: 500 });
+  if (!db) return NextResponse.json({ error: 'This page is not available just now. Please try again later, or call us.' }, { status: 500 });
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'This link is not complete. Please open it again from the message we sent you.' }, { status: 400 });
   const action = str(body.action, 20);
 
   if (action === 'file_begin') {
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
 
   if (action === 'file_done') {
     const id = str(body.id, 40);
-    if (!/^[0-9a-f-]{36}$/.test(id)) return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+    if (!/^[0-9a-f-]{36}$/.test(id)) return NextResponse.json({ error: 'This link is not complete. Please open it again from the message we sent you.' }, { status: 400 });
     const { error } = await db.rpc('os_vendor_link_file_done', { p_token: token, p_id: id });
     if (error) return NextResponse.json({ error: dbError(error) }, { status: 400, headers: NO_STORE });
     return NextResponse.json({ ok: true }, { headers: NO_STORE });

@@ -39,7 +39,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
   const { token } = await params;
   if (!TOKEN.test(token)) return gone();
   const db = serviceDb();
-  if (!db) return NextResponse.json({ error: 'Not set up' }, { status: 500 });
+  if (!db) return NextResponse.json({ error: 'This page is not available just now. Please try again later, or call us.' }, { status: 500 });
   const { data, error } = await db.rpc('os_share_view', { p_token: token });
   if (error) return NextResponse.json({ error: dbError(error) }, { status: 500, headers: NO_STORE });
   if (!data) return gone();
@@ -86,9 +86,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const { token } = await params;
   if (!TOKEN.test(token)) return gone();
   const db = serviceDb();
-  if (!db) return NextResponse.json({ error: 'Not set up' }, { status: 500 });
+  if (!db) return NextResponse.json({ error: 'This page is not available just now. Please try again later, or call us.' }, { status: 500 });
   const body = (await req.json().catch(() => null)) as Json | null;
-  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'This link is not complete. Please open it again from the message we sent you.' }, { status: 400 });
   const action = str(body.action, 20);
 
   if (action === 'seen') {

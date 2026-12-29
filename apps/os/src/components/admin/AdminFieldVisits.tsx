@@ -20,18 +20,34 @@ export default function AdminFieldVisits() {
 
   const fetchVisits = async () => {
     setLoading(true);
-    const { data, error } = await supabase
+    // visits are linked to the sign-in, not to the staff profile, so the names are read separately
+    const { data: raw, error } = await supabase
       .from('field_visits')
-      .select('*, profiles(full_name, employee_id, branch)')
-      .order('start_time', { ascending: false });
+      .select('*')
+      .order('start_time', { ascending: false })
+      .limit(1000);
+    let data = raw;
+    if (raw && raw.length) {
+      const uids = [...new Set(raw.map((v) => v.user_id).filter(Boolean))];
+      const { data: who } = await supabase.from('profiles').select('id, full_name, employee_id, branch').in('id', uids);
+      const byId: Record<string, unknown> = Object.fromEntries((who || []).map((p) => [p.id, p]));
+      data = raw.map((v) => ({ ...v, profiles: byId[v.user_id] || null }));
+    }
 
     if (!error && data) {
       const visitIds = data.map(v => v.id);
-      const { data: logsData } = await supabase
-        .from('field_visit_logs')
-        .select('*')
-        .in('visit_id', visitIds)
-        .order('timestamp', { ascending: false });
+      // in groups of 150 visits, so the request address stays short enough
+      const logsData: any[] = [];
+      for (let k = 0; k < visitIds.length; k += 150) {
+        const { data: part } = await supabase
+          .from('field_visit_logs')
+          .select('*')
+          .in('visit_id', visitIds.slice(k, k + 150))
+          .order('timestamp', { ascending: false })
+          .limit(1000);
+        logsData.push(...(part || []));
+      }
+      logsData.sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
 
       const enrichedVisits = data.map(v => {
         const vLogs = logsData?.filter(l => l.visit_id === v.id) || [];

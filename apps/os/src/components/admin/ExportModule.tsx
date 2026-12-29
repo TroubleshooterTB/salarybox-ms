@@ -210,8 +210,17 @@ export default function ExportModule({ selectedBranch }: { selectedBranch: strin
     try {
       const startDate = new Date(exportYear, exportMonth, 1).toISOString();
       const endDate = new Date(exportYear, exportMonth + 1, 0, 23, 59, 59).toISOString();
-      const { data: visits } = await allPages(() => supabase.from('field_visits').select('*, profiles(full_name, employee_id, petrol_allowance_rate)').gte('start_time', startDate).lte('start_time', endDate).order('id'));
-      const { data: logs } = await allPages(() => supabase.from('field_visit_logs').select('*').order('id'));
+      // field visits are linked to the sign-in, not to the staff profile, so the names are read separately
+      const { data: rawVisits } = await allPages(() => supabase.from('field_visits').select('*').gte('start_time', startDate).lte('start_time', endDate).order('id'));
+      const { data: who } = await allPages(() => supabase.from('profiles').select('id, full_name, employee_id, petrol_allowance_rate').order('id'));
+      const byId: Record<string, unknown> = Object.fromEntries((who || []).map((p) => [p.id, p]));
+      const visits = (rawVisits || []).map((v) => ({ ...v, profiles: byId[v.user_id] || null }));
+      const ids = visits.map((v) => v.id);
+      const logs: any[] = [];
+      for (let k = 0; k < ids.length; k += 200) {
+        const { data: part } = await allPages(() => supabase.from('field_visit_logs').select('*').in('visit_id', ids.slice(k, k + 200)).order('id'));
+        logs.push(...part);
+      }
       
       const rows = visits?.map(v => {
         const vLogs = logs?.filter(l => l.visit_id === v.id) || [];

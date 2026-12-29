@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
   if (!TOKEN.test(token)) return gone();
   if (tooMany('g' + token, 60)) return NextResponse.json({ error: 'Please wait a minute and try again.' }, { status: 429, headers: NO_STORE });
   const db = serviceDb();
-  if (!db) return NextResponse.json({ error: 'Not set up' }, { status: 500 });
+  if (!db) return NextResponse.json({ error: 'This page is not available just now. Please try again later, or call us.' }, { status: 500 });
   const seen = req.nextUrl.searchParams.get('seen') === '1';
   const { data, error } = await db.rpc('os_pres_public', { p_token: token, p_seen: seen });
   if (error) return NextResponse.json({ error: 'Something went wrong. Please try again, or call us.' }, { status: 500, headers: NO_STORE });
@@ -50,9 +50,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   if (!TOKEN.test(token)) return gone();
   if (tooMany('p' + token, 10)) return NextResponse.json({ error: 'Please wait a minute and try again.' }, { status: 429, headers: NO_STORE });
   const db = serviceDb();
-  if (!db) return NextResponse.json({ error: 'Not set up' }, { status: 500 });
+  if (!db) return NextResponse.json({ error: 'This page is not available just now. Please try again later, or call us.' }, { status: 500 });
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'This link is not complete. Please open it again from the message we sent you.' }, { status: 400 });
   const raw = (body.picks && typeof body.picks === 'object' ? body.picks : {}) as Record<string, unknown>;
   const picks: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw).slice(0, 100)) { const val = str(v, 40); if (UUID.test(k) && UUID.test(val)) picks[k] = val; }

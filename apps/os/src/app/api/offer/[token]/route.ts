@@ -13,7 +13,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
   const { token } = await params;
   if (!ok(token)) return NextResponse.json({ error: 'This link has expired.' }, { status: 404, headers: NO_STORE });
   const db = serviceDb();
-  if (!db) return NextResponse.json({ error: 'Not set up' }, { status: 500, headers: NO_STORE });
+  if (!db) return NextResponse.json({ error: 'This page is not available just now. Please try again later, or call us.' }, { status: 500, headers: NO_STORE });
   const { data, error } = await db.rpc('os_offer_view', { p_token: token });
   if (error || !data) return NextResponse.json({ error: 'This link has expired.' }, { status: 404, headers: NO_STORE });
   return NextResponse.json(data, { headers: NO_STORE });
@@ -27,8 +27,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     return NextResponse.json({ error: 'Please type your full name.' }, { status: 400, headers: NO_STORE });
   }
   const db = serviceDb();
-  if (!db) return NextResponse.json({ error: 'Not set up' }, { status: 500, headers: NO_STORE });
+  if (!db) return NextResponse.json({ error: 'This page is not available just now. Please try again later, or call us.' }, { status: 500, headers: NO_STORE });
   const { error } = await db.rpc('os_offer_answer', { p_token: token, p_accept: body.accept, p_name: body.name, p_note: body.note || null });
-  if (error) return NextResponse.json({ error: error.message }, { status: 400, headers: NO_STORE });
+  if (error) return NextResponse.json({ error: error.code === 'P0001' ? error.message : 'Your answer could not be saved. Please try again, or call us.' }, { status: 400, headers: NO_STORE });
   return NextResponse.json({ ok: true }, { headers: NO_STORE });
 }

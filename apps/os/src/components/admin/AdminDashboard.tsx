@@ -149,10 +149,17 @@ export default function AdminDashboard() {
       
     if (pData) setLiveProfiles(pData);
 
-    const { data: fData } = await supabase
+    // field visits are linked to the sign-in, not to the staff profile, so the names are read separately
+    const { data: fRaw } = await supabase
       .from('field_visits')
-      .select('*, profiles(full_name, branch, department)')
+      .select('*')
       .in('status', ['Active', 'Paused']);
+    let fData = fRaw;
+    if (fRaw && fRaw.length > 0) {
+      const { data: who } = await supabase.from('profiles').select('id, full_name, branch, department').in('id', [...new Set(fRaw.map((v) => v.user_id))]);
+      const byId = new globalThis.Map((who || []).map((p) => [p.id, p]));
+      fData = fRaw.map((v) => ({ ...v, profiles: byId.get(v.user_id) || null }));
+    }
     
     if (fData && fData.length > 0) {
       // For each visit, get the latest log

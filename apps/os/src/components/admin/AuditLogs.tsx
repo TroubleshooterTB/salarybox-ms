@@ -13,13 +13,21 @@ export default function AuditLogs() {
 
   async function fetchLogs() {
     setLoading(true);
+    // the latest 1,000 entries; names are read separately (the log is not linked to staff profiles)
     const { data, error } = await supabase
       .from('audit_logs')
-      .select('*, admin:admin_id(full_name), employee:employee_id(full_name)')
-      .order('timestamp', { ascending: false });
+      .select('*')
+      .order('timestamp', { ascending: false })
+      .limit(1000);
 
     if (error) console.error(error);
-    else setLogs(data || []);
+    else {
+      const rows = data || [];
+      const ids = [...new Set(rows.flatMap((l) => [l.admin_id, l.employee_id]).filter(Boolean))];
+      const { data: who } = ids.length ? await supabase.from('profiles').select('id, full_name').in('id', ids) : { data: [] };
+      const byId: Record<string, { full_name: string }> = Object.fromEntries((who || []).map((p) => [p.id, p]));
+      setLogs(rows.map((l) => ({ ...l, admin: byId[l.admin_id] || null, employee: byId[l.employee_id] || null })));
+    }
     setLoading(false);
   }
 
