@@ -27,7 +27,7 @@ export default function Tomorrow() {
     <>
       <PageHeader title="Tomorrow's plan" subtitle="Your calls, visits and meetings for the day, in time order, with the route on the map."
         actions={route ? <a href={route} target="_blank" rel="noreferrer"><Button variant="accent"><Navigation className="h-4 w-4" /> Route on Google Maps ({stops.length})</Button></a> : undefined} />
-      <div className="mb-4 flex items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <Button size="sm" variant="ghost" onClick={() => setDay(ymd(new Date()))}>Today</Button>
         <Button size="sm" variant="ghost" onClick={() => setDay(ymd(new Date(Date.now() + 864e5)))}>Tomorrow</Button>
         <Input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="max-w-[170px]" />

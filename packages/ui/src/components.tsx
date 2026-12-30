@@ -31,17 +31,17 @@ export function Button({ variant = 'primary', size = 'md', className, ...rest }:
 export function Card({ title, subtitle, icon, actions, children, className }:
   { title?: ReactNode; subtitle?: ReactNode; icon?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx('rounded-ms border border-ms-line/70 bg-ms-surface shadow-ms', className)}>
+    <section className={cx('min-w-0 rounded-ms border border-ms-line/70 bg-ms-surface shadow-ms', className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 px-5 pb-1 pt-4">
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 pb-1 pt-4">
           <div className="flex min-w-0 items-center gap-2.5">
             {icon && <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ms-accent-soft text-ms-accent [&>svg]:h-4 [&>svg]:w-4">{icon}</span>}
             <div className="min-w-0">
               <h2 className="truncate text-[15px] font-bold text-ms-ink">{title}</h2>
-              {subtitle && <p className="truncate text-xs text-ms-muted">{subtitle}</p>}
+              {subtitle && <p className="text-xs text-ms-muted sm:truncate">{subtitle}</p>}
             </div>
           </div>
-          <div className="flex items-center gap-2">{actions}</div>
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
         </header>
       )}
       <div className="px-5 pb-5 pt-3">{children}</div>
@@ -74,7 +74,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
         <h1 className="text-2xl font-extrabold tracking-tight text-ms-ink md:text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1.5 max-w-2xl text-sm text-ms-muted">{subtitle}</p>}
       </div>
-      {actions && <div data-tour="actions" className="flex items-center gap-2">{actions}</div>}
+      {actions && <div data-tour="actions" className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

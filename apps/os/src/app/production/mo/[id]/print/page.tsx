@@ -65,7 +65,7 @@ export default function PrintMo() {
         </div>
         {mo.notes && <div className="mt-2 border border-black p-2"><b>Notes:</b> {mo.notes}</div>}
         {items.length > 0 && (
-          <table className="mt-3 w-full border-collapse text-[9px]">
+          <div className="overflow-x-auto print:overflow-visible"><table className="mt-3 w-full border-collapse text-[9px]">
             <thead><tr><th className="border border-neutral-400 px-1 py-1 text-left">Item</th><th className="border border-neutral-400 px-1">Qty</th>
               {TRACKER_STEPS.map(([k, label]) => <th key={k} className="border border-neutral-400 px-0.5 py-1">{label}</th>)}</tr></thead>
             <tbody>{items.map((it) => (
@@ -73,7 +73,7 @@ export default function PrintMo() {
                 <td className="border border-neutral-400 px-1 text-center">{it.qty ?? ''}</td>
                 {TRACKER_STEPS.map(([k]) => <td key={k} className="border border-neutral-400 text-center">{it.steps[k] === 'done' ? '☑' : it.steps[k] === 'na' ? '–' : '☐'}</td>)}</tr>
             ))}</tbody>
-          </table>
+          </table></div>
         )}
         {lines.map((l, i) => {
           const sets = new Map<string, MoMaterial[]>();

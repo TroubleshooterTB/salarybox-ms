@@ -40,3 +40,6 @@ html, body {
   touch-action: pan-x pan-y;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Grid children may shrink below their content, so a long line or a wide table never pushes the page wider than the screen. */
+.grid > * { min-width: 0; }

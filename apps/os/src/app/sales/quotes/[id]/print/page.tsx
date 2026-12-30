@@ -198,7 +198,7 @@ export default function PrintQuote() {
           </div>
         </div>
 
-        <table className="mt-5 w-full border-collapse text-[11px]">
+        <div className="overflow-x-auto print:overflow-visible"><table className="mt-5 w-full border-collapse text-[11px]">
           <thead>
             <tr className="whitespace-nowrap border-b border-neutral-300 text-left text-[9px] uppercase tracking-wider text-neutral-500">
               <th className="w-6 py-1.5">#</th><th className="w-24">Picture</th><th>Product</th>
@@ -268,7 +268,7 @@ export default function PrintQuote() {
               });
             })()}
           </tbody>
-        </table>
+        </table></div>
 
         {!isSelection && (
           <div className="mt-4 flex justify-end">
