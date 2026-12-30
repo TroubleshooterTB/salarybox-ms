@@ -42,6 +42,7 @@ export const AREAS: MenuArea[] = [
     { href: '/sales/costing', label: 'Costing requests', module: 'sales.quotes' },
     { href: '/sales/visits', label: 'Visits', module: 'sales.leads' },
     { href: '/sales/tomorrow', label: "Tomorrow's plan", module: 'sales.leads' },
+    { href: '/sales/collect', label: 'Payments to collect', module: 'sales.orders' },
     { href: '/sales/kit', label: 'Sales kit', module: 'sales.leads', more: true },
     { href: '/sales/present', label: 'Show the customer', module: 'sales.leads', more: true },
     { href: '/sales/offers', label: 'Offers', module: 'sales.quotes', more: true },
@@ -80,6 +81,7 @@ export const AREAS: MenuArea[] = [
   { key: 'factory', label: 'Factory', feature: 'module_production', home: '/production/floor', module: 'production', pages: [
     { href: '/production/mo', label: 'Manufacturing orders', module: 'production' , wide: true },
     { href: '/production/floor', label: 'Floor today', module: 'production' },
+    { href: '/tv', label: 'Factory TV board', module: 'production' },
     { href: '/production/plan', label: 'Daily plan', module: 'production' , wide: true },
     { href: '/production/cutting', label: 'Cutting plans', module: 'production', wide: true },
     { href: '/production/checks', label: 'Quality checks', module: 'qc' },
@@ -135,6 +137,7 @@ export const AREAS: MenuArea[] = [
     { href: '/accounts', label: 'Accounts day', module: 'accounts', exact: true },
     { href: '/accounts/invoices', label: 'Invoices', module: 'accounts' },
     { href: '/accounts/balances', label: 'Balances to collect', module: 'accounts' },
+    { href: '/accounts/reminders', label: 'Payment reminders', module: 'accounts' },
     { href: '/orders/payments', label: 'Payments to check', module: 'accounts' },
     { href: '/accounts/bank', label: 'Bank matching', module: 'accounts' },
     { href: '/accounts/bills', label: 'Vendor bills', module: 'accounts' },

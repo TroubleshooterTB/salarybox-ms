@@ -5,7 +5,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Card, Input, Notice, PageHeader, Select, Stat } from '@ms/ui/components';
-import { AlertTriangle, Clock, Hammer, PlayCircle } from 'lucide-react';
+import { AlertTriangle, Clock, Hammer, PlayCircle, Tv } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { allPages } from '@/lib/allRows';
 import { rpcError, when } from '@/lib/sales';
@@ -52,7 +52,8 @@ export default function FloorToday() {
 
   return (
     <>
-      <PageHeader title="Floor today" subtitle="Each work centre: late cards first, then what is being made, then what is ready. Refreshes every minute." />
+      <PageHeader title="Floor today" subtitle="Each work centre: late cards first, then what is being made, then what is ready. Refreshes every minute."
+        actions={<Link href="/tv" target="_blank"><Button variant="ghost"><Tv className="mr-1.5 h-4 w-4" />Open the TV board</Button></Link>} />
       {msg && <div className="mb-4"><Notice tone={msg.tone}>{msg.text}</Notice></div>}
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat icon={<Hammer />} tone="accent" label="Being made now" value={cards.filter((c) => c.status === 'in_progress').length} />
