@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { Search, Loader2, Download, Edit2, X, Check } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { staffOnly } from '@/lib/employeeFilters';
+import { shownLeaveYear, todayInIndia } from '@/lib/leaveYear';
 
 export default function AdminLeaveMatrix({ selectedBranch }: { selectedBranch: string }) {
   const [loading, setLoading] = useState(true);
@@ -11,7 +12,10 @@ export default function AdminLeaveMatrix({ selectedBranch }: { selectedBranch: s
   const [editingBalance, setEditingBalance] = useState<any>(null);
   const [editForm, setEditForm] = useState({ pl_total: 15, sl_total: 12, cl_total: 10 });
   const [saving, setSaving] = useState(false);
-  const currentYear = new Date().getFullYear();
+  // Until 5 January the app shows last year's leave (December leaves are still applied from it); HR can switch
+  // to the new year here to enter next year's quotas before they start.
+  const calendarYear = Number(todayInIndia().slice(0, 4));
+  const [currentYear, setCurrentYear] = useState(shownLeaveYear());
 
   const fetchData = async () => {
     setLoading(true);
@@ -25,20 +29,19 @@ export default function AdminLeaveMatrix({ selectedBranch }: { selectedBranch: s
 
     if (profiles) {
       const matrix = profiles.map(p => {
-        const b = balances?.find(b => b.user_id === p.id) || {
-          pl_total: 15, pl_used: 0,
-          sl_total: 12, sl_used: 0,
-          cl_total: 10, cl_used: 0
-        };
+        const found = balances?.find(b => b.user_id === p.id);
+        // No record for this year: nothing is set yet (shown as "Not set", not as a made-up standard quota).
+        const b = found || { pl_total: 0, pl_used: 0, sl_total: 0, sl_used: 0, cl_total: 0, cl_used: 0 };
+        const show = (t: number, u: number) => (found ? `${Number(t) - Number(u)} / ${t}` : 'Not set');
         return {
           ...p,
           quota_id: balances?.find(b => b.user_id === p.id)?.id,
           pl_total: b.pl_total, pl_used: b.pl_used,
           sl_total: b.sl_total, sl_used: b.sl_used,
           cl_total: b.cl_total, cl_used: b.cl_used,
-          pl: `${b.pl_total - b.pl_used} / ${b.pl_total}`,
-          sl: `${b.sl_total - b.sl_used} / ${b.sl_total}`,
-          cl: `${b.cl_total - b.cl_used} / ${b.cl_total}`,
+          pl: show(b.pl_total, b.pl_used),
+          sl: show(b.sl_total, b.sl_used),
+          cl: show(b.cl_total, b.cl_used),
           pl_raw: b.pl_total - b.pl_used,
           sl_raw: b.sl_total - b.sl_used,
           cl_raw: b.cl_total - b.cl_used
@@ -111,7 +114,14 @@ export default function AdminLeaveMatrix({ selectedBranch }: { selectedBranch: s
       <div className="flex justify-between items-center shrink-0">
         <div>
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">Leave Balance Matrix</h2>
-          <p className="text-slate-500 text-sm font-medium">Tracking SL/PL/CL quotas for {currentYear}</p>
+          <p className="text-slate-500 text-sm font-medium">Tracking SL/PL/CL quotas for {currentYear}
+            {currentYear === shownLeaveYear() ? ' · the year employees see now' : ' · employees see this from 6 January'}</p>
+          <div className="mt-2 inline-flex rounded-xl border border-slate-200 bg-white p-1">
+            {[calendarYear - 1, calendarYear].map((y) => (
+              <button key={y} onClick={() => setCurrentYear(y)}
+                className={`px-3 py-1 rounded-lg text-xs font-bold ${currentYear === y ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-900'}`}>{y}</button>
+            ))}
+          </div>
         </div>
         <button 
           onClick={exportToExcel}

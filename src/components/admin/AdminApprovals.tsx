@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { shownLeaveYear } from '@/lib/leaveYear';
 import { supabase } from '../../lib/supabase';
 import { CheckCircle2, XCircle, Smartphone, CalendarDays, Loader2, BarChart3 } from 'lucide-react';
 import { useLanguage } from '../../lib/i18n';
@@ -143,7 +144,7 @@ export default function AdminApprovals({ selectedBranch }: { selectedBranch: str
     let query = supabase
       .from('leave_quotas')
       .select('*, profiles:user_id(full_name, employee_id, branch)')
-      .eq('year', new Date().getFullYear())
+      .eq('year', shownLeaveYear())
       .order('created_at', { ascending: true });
 
     if (selectedBranch && selectedBranch !== 'All Branches') {

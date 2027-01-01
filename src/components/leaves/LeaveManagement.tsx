@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import useStore from '../../store';
 import { chargeableLeaveDays } from '../../lib/leaveDays';
+import { leaveYearOf, shownLeaveYear, todayInIndia } from '../../lib/leaveYear';
 import { ArrowLeft, PlusCircle, Loader2, Calendar, AlertCircle } from 'lucide-react';
 
 const LEAVE_TYPES = [
@@ -14,6 +15,7 @@ const LEAVE_TYPES = [
 export default function LeaveManagement({ onBack, prefillDate }: { onBack: () => void, prefillDate?: string }) {
   const { session } = useStore();
   const [balances, setBalances] = useState<any>(null);
+  const balanceYear = shownLeaveYear();
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'balances' | 'request' | 'policy'>(prefillDate ? 'request' : 'balances');
   const [formData, setFormData] = useState({
@@ -29,30 +31,27 @@ export default function LeaveManagement({ onBack, prefillDate }: { onBack: () =>
     fetchBalances();
   }, [session]);
 
-  const fetchBalances = async () => {
-    if (!session) return;
-    const currentYear = new Date().getFullYear();
+  // One year's quota as the balance cards read it; null when HR has not set that year yet.
+  const loadYear = async (year: number) => {
+    if (!session) return null;
     const { data } = await supabase
       .from('leave_quotas')
       .select('*')
       .eq('user_id', session.user.id)
-      .eq('year', currentYear)
+      .eq('year', year)
       .maybeSingle();
-    
-    if (data) {
-      setBalances({
-        sick_leave_total: data.sl_total, sick_leave_used: data.sl_used,
-        privileged_leave_total: data.pl_total, privileged_leave_used: data.pl_used,
-        casual_leave_total: data.cl_total, casual_leave_used: data.cl_used
-      });
-    } else {
-      // Initialize if not found
-      setBalances({
-        sick_leave_total: 12, sick_leave_used: 0,
-        privileged_leave_total: 15, privileged_leave_used: 0,
-        casual_leave_total: 10, casual_leave_used: 0
-      });
-    }
+    if (!data) return null;
+    return {
+      sick_leave_total: Number(data.sl_total) || 0, sick_leave_used: Number(data.sl_used) || 0,
+      privileged_leave_total: Number(data.pl_total) || 0, privileged_leave_used: Number(data.pl_used) || 0,
+      casual_leave_total: Number(data.cl_total) || 0, casual_leave_used: Number(data.cl_used) || 0
+    };
+  };
+
+  const fetchBalances = async () => {
+    if (!session) return;
+    // Until 5 January this is last year's balance (December's leaves are still applied from it).
+    setBalances(await loadYear(balanceYear));
     setLoading(false);
   };
 
@@ -106,12 +105,18 @@ export default function LeaveManagement({ onBack, prefillDate }: { onBack: () =>
       return;
     }
 
-    // Check balance
+    // Check balance: a leave is counted in the year it starts (a December leave comes off the December balance).
     const typeKey = LEAVE_TYPES.find(t => t.id === formData.leave_type)?.key;
-    if (typeKey && typeKey !== 'unpaid' && balances) {
-      const available = balances[`${typeKey}_leave_total`] - balances[`${typeKey}_leave_used`];
+    if (typeKey && typeKey !== 'unpaid') {
+      const leaveYear = leaveYearOf(formData.start_date);
+      const yearBalances = leaveYear === balanceYear ? balances : await loadYear(leaveYear);
+      if (!yearBalances) {
+        alert(`Your leave for ${leaveYear} is not set up yet. Please ask HR, or apply as Loss of Pay (LWP).`);
+        return;
+      }
+      const available = yearBalances[`${typeKey}_leave_total`] - yearBalances[`${typeKey}_leave_used`];
       if (requestedDays > available) {
-        alert(`Insufficient ${formData.leave_type} balance. Available: ${available} days.`);
+        alert(`Insufficient ${formData.leave_type} balance for ${leaveYear}. Available: ${available} days.`);
         return;
       }
     }
@@ -183,6 +188,16 @@ export default function LeaveManagement({ onBack, prefillDate }: { onBack: () =>
         <div className="flex justify-center mt-20"><Loader2 className="w-8 h-8 animate-spin text-emerald-500" /></div>
       ) : view === 'balances' ? (
         <div className="space-y-6 animate-in fade-in slide-in-from-right-4">
+          <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
+            {balanceYear < Number(todayInIndia().slice(0, 4))
+              ? `Your ${balanceYear} balance · use it for December leaves · ${balanceYear + 1} leave starts on 6 January`
+              : `Your ${balanceYear} balance`}
+          </p>
+          {!balances ? (
+            <div className="bg-slate-900 border border-slate-800 p-5 rounded-3xl text-sm text-slate-300">
+              Your leave for {balanceYear} is not set up yet. Please ask HR.
+            </div>
+          ) : (<>
           <BalanceCard 
             label="Privileged Leave (PL)" 
             total={balances.privileged_leave_total} 
@@ -204,6 +219,7 @@ export default function LeaveManagement({ onBack, prefillDate }: { onBack: () =>
             color="bg-brand-500" 
             glow="bg-brand-500/20"
           />
+          </>)}
 
           <div className="space-y-3 mt-6">
             <button onClick={() => setView('request')} className="w-full py-4 bg-white text-slate-950 font-black rounded-2xl flex items-center justify-center space-x-2 shadow-xl hover:shadow-white/20 active:scale-95 transition-all uppercase tracking-widest text-xs">
