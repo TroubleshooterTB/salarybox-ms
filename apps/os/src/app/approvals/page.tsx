@@ -12,7 +12,7 @@ import { type ApprovalItem, loadApprovals } from '@/lib/approvals';
 import { ago, money } from '@/lib/sales';
 import { showToast } from '@/components/os/Toast';
 
-const KIND_TONE: Record<string, 'accent' | 'warn' | 'neutral' | 'ok'> = { discount: 'accent', po: 'neutral', bill: 'neutral', costing: 'warn', rework: 'warn', leave: 'ok', expense: 'ok' };
+const KIND_TONE: Record<string, 'accent' | 'warn' | 'neutral' | 'ok' | 'bad'> = { discount: 'accent', po: 'neutral', bill: 'neutral', costing: 'warn', signoff: 'warn', signoff_md: 'bad', rework: 'warn', leave: 'ok', expense: 'ok' };
 
 function Row({ a, onDone }: { a: ApprovalItem; onDone: (key: string, msg: string) => void }) {
   const [busy, setBusy] = useState(false);

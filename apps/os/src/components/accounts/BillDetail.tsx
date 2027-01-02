@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { money, rpcError, when } from '@/lib/sales';
 import { shortDate } from '@/lib/purchase';
 import Attachments from '@/components/os/Attachments';
+import SignoffPanel from '@/components/os/SignoffPanel';
 import BillAdvances from '@/components/factory/BillAdvances';
 import {
   BILL_KIND, BILL_STATUS, DN_REASON, GST_RATES, PAY_MODE, ymdLocal,
@@ -35,6 +36,7 @@ export default function BillDetail({ id, backHref, backLabel }: { id: string; ba
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [decideNote, setDecideNote] = useState('');
+  const [signoffPending, setSignoffPending] = useState(false);
   const [cancel, setCancel] = useState('');
   const [dn, setDn] = useState<{ open: boolean; reason: string; taxable: string; gst_rate: string; note: string }>(
     { open: false, reason: 'rejected', taxable: '', gst_rate: '18', note: '' });
@@ -122,13 +124,14 @@ export default function BillDetail({ id, backHref, backLabel }: { id: string; ba
         </div>
       )}
       {bill.approval_note && <div className="mb-4"><Notice tone="neutral">Note from the approver: {bill.approval_note}</Notice></div>}
+      <SignoffPanel docType="vendor_bill" docId={id} status={bill.status} onChange={load} onPending={setSignoffPending} />
 
       {bill.status !== 'cancelled' && (() => {
         const st = bill.status;
         const at = st === 'draft' ? 0 : st === 'to_approve' ? 1 : st === 'paid' ? 3 : 2;
         const who = bill.kind === 'contractor' ? 'the Logistics Manager' : 'the Purchase Manager';
         const next = st === 'draft' ? 'Check the lines against the vendor\'s bill, attach its photo, then send it for approval.'
-          : st === 'to_approve' ? (bill.can_approve ? 'Approve it, or send it back, on the right.' : `Waiting for ${who} or the GM to approve.`)
+          : st === 'to_approve' ? (signoffPending ? 'Checked. Waiting for the GM or MD to sign it off.' : bill.can_approve ? 'Approve it, or send it back, on the right.' : `Waiting for ${who} or the GM to approve.`)
           : st === 'paid' ? 'Paid in full. Nothing more to do.'
           : `Pay ${money(bill.left_to_pay)} by ${shortDate(bill.due_date)}${bill.overdue ? ' (overdue)' : ''}. Use any advance already paid first, then record the payment.`;
         return (
@@ -292,7 +295,7 @@ export default function BillDetail({ id, backHref, backLabel }: { id: string; ba
             {bill.tds_amount > 0 && <p className="mt-3 text-xs text-ms-muted">The tax held back is paid to the government by Accounts, not to the vendor.</p>}
           </Card>
 
-          {bill.status === 'to_approve' && bill.can_approve && (
+          {bill.status === 'to_approve' && bill.can_approve && !signoffPending && (
             <Card title="Your decision">
               <p className="mb-2 text-sm text-ms-muted">Check the points above against the delivery or job. Approve to let Accounts pay it.</p>
               <Field label="Note (needed to send back)"><Input value={decideNote} onChange={(e) => setDecideNote(e.target.value)} /></Field>
@@ -302,7 +305,7 @@ export default function BillDetail({ id, backHref, backLabel }: { id: string; ba
               </div>
             </Card>
           )}
-          {bill.status === 'to_approve' && !bill.can_approve && (
+          {bill.status === 'to_approve' && !bill.can_approve && !signoffPending && (
             <Notice tone="neutral">Waiting for {bill.kind === 'contractor' ? 'the Logistics Manager' : 'the Purchase Manager'} or the GM to approve.</Notice>
           )}
           {bill.approved_by_name && bill.status !== 'draft' && (

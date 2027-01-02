@@ -94,6 +94,8 @@ async function handle(req: NextRequest) {
   const cash = await db.rpc('os_cash_sweep');
   const usage = await db.rpc('os_usage_sweep');
   const times = await db.rpc('os_learned_time_sweep');
+  // Issues that sat too long move up; the red zone is checked and the MD and GM alerted on any change.
+  const control = await db.rpc('os_control_sweep');
   // Outside services: carrier tracking, calendar invites, mailboxes. Each stays idle until its keys are saved.
   const connections = await runConnections(db).catch((e: Error) => ({ error: e.message }));
   const raised = {
@@ -131,6 +133,7 @@ async function handle(req: NextRequest) {
     hr: hr.error ? { error: hr.error.message } : hr.data,
     office: office.error ? { error: office.error.message } : office.data,
     collaborators: collaborators.error ? { error: collaborators.error.message } : collaborators.data,
+    control: control.error ? { error: control.error.message } : control.data,
     connections,
   };
   // Kept for the System health page: when the daily run last worked and which parts failed.

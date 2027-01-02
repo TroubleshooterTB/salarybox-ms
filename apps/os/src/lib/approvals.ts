@@ -16,7 +16,7 @@ const rpcErr = async (p: PromiseLike<{ error: { message: string } | null }>) => 
 };
 
 export async function loadApprovals(me?: string): Promise<ApprovalItem[]> {
-  const [q, po, bills, cost, rework, leave, claims, field] = await Promise.all([
+  const [q, po, bills, cost, rework, leave, claims, field, so] = await Promise.all([
     supabase.rpc('os_my_quote_approvals'),
     supabase.from('purchase_order_list').select('id, number, vendor_name, total, flags, submitted_at, submitted_by_name').eq('status', 'to_approve').eq('can_approve', true),
     supabase.from('vendor_bill_list').select('id, number, vendor_name, vendor_bill_no, total, flags, submitted_at, submitted_by_name').eq('status', 'to_approve').eq('can_approve', true),
@@ -25,7 +25,10 @@ export async function loadApprovals(me?: string): Promise<ApprovalItem[]> {
     supabase.from('leave_requests').select('id, user_id, leave_type, start_date, end_date, is_half_day, created_at').ilike('status', 'pending').limit(50),
     supabase.from('reimbursements').select('id, user_id, title, amount, category, created_at').ilike('status', 'pending').limit(50),
     supabase.from('field_expenses').select('id, user_id, amount, category, created_at').ilike('status', 'pending').limit(50),
+    supabase.from('signoff_list').select('*').eq('status', 'pending'),
   ]);
+  // A PO or bill whose sign-off by the GM or MD waits is shown once, as the sign-off.
+  const waiting = new Set(((so.data as any[]) || []).map((x) => x.doc_id));
   const out: ApprovalItem[] = [];
   for (const r of ((q.data as any[]) || []).filter((x) => x.can_decide)) {
     out.push({
@@ -36,7 +39,7 @@ export async function loadApprovals(me?: string): Promise<ApprovalItem[]> {
       decide: (a, n) => rpcErr(supabase.rpc('os_quote_decide', { p_approval: r.approval_id, p_approve: a, p_note: n })),
     });
   }
-  for (const r of (po.data as any[]) || []) {
+  for (const r of ((po.data as any[]) || []).filter((x) => !waiting.has(x.id))) {
     const flags: string[] = r.flags || [];
     out.push({
       key: 'po' + r.id, kind: 'po', kindLabel: 'Purchase order', title: `${r.number} · ${r.vendor_name}`, sub: `Raised by ${r.submitted_by_name || 'Purchase'}`,
@@ -44,12 +47,21 @@ export async function loadApprovals(me?: string): Promise<ApprovalItem[]> {
       decide: (a, n) => rpcErr(supabase.rpc('os_po_decide', { p_po: r.id, p_approve: a, p_note: n })),
     });
   }
-  for (const r of (bills.data as any[]) || []) {
+  for (const r of ((bills.data as any[]) || []).filter((x) => !waiting.has(x.id))) {
     const flags: string[] = r.flags || [];
     out.push({
       key: 'b' + r.id, kind: 'bill', kindLabel: 'Vendor bill', title: `${r.vendor_name} · bill ${r.vendor_bill_no || r.number}`, sub: `Entered by ${r.submitted_by_name || 'Accounts'}`,
       amount: r.total, at: r.submitted_at, href: `/accounts/bills/${r.id}`, routine: flags.length === 0, why: flags.join('; ') || undefined,
       decide: (a, n) => rpcErr(supabase.rpc('os_bill_decide', { p_bill: r.id, p_approve: a, p_note: n })),
+    });
+  }
+  for (const r of ((so.data as any[]) || []).filter((x) => x.can_decide)) {
+    out.push({
+      key: 's' + r.id, kind: r.level === 'md' ? 'signoff_md' : 'signoff', kindLabel: `Sign-off by the ${r.level === 'md' ? 'MD' : 'GM'}`,
+      title: r.title,
+      sub: `Checked by ${r.asked_by_name || '—'}${r.justification ? ` · “${r.justification}”` : ''}`,
+      amount: r.amount, at: r.asked_at, href: r.href, routine: false, why: (r.reasons || []).join('; ') || undefined,
+      decide: (a, n) => rpcErr(supabase.rpc('os_signoff_decide', { p_id: r.id, p_approve: a, p_note: n })),
     });
   }
   for (const r of (cost.data as any[]) || []) {

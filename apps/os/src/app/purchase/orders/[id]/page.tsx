@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Notice, PageHeader, Select, Steps } from '@ms/ui/components';
+import SignoffPanel from '@/components/os/SignoffPanel';
 import { ArrowRight, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { allRows } from '@/lib/allRows';
@@ -24,6 +25,7 @@ export default function PurchaseOrderPage() {
   const { id } = useParams<{ id: string }>();
   const [po, setPo] = useState<PoRow | null>(null);
   const [canDecide, setCanDecide] = useState(false);
+  const [signoffPending, setSignoffPending] = useState(false);
   useEffect(() => { if (po?.status === 'to_approve') supabase.rpc('os_po_can_decide', { p_po: po.id }).then(({ data }) => setCanDecide(!!data)); }, [po?.id, po?.status]);
   const [lines, setLines] = useState<PoLine[]>([]);
   const [receipts, setReceipts] = useState<ReceiptLine[]>([]);
@@ -95,7 +97,7 @@ export default function PurchaseOrderPage() {
         const at = st === 'draft' ? 0 : st === 'to_approve' ? 1 : st === 'approved' ? 2 : st === 'received' ? 5 : st === 'partial' || confirmed ? 4 : 3;
         const by = po.due_date ? ` by ${shortDate(po.due_date)}` : '';
         const next = st === 'draft' ? 'Check the items and rates, then send it for approval.'
-          : st === 'to_approve' ? (canDecide ? 'Approve it, or send it back with a note, below.' : 'Waiting for approval. Nothing to do yet.')
+          : st === 'to_approve' ? (signoffPending ? 'Checked. Waiting for the GM or MD to sign it off.' : canDecide ? 'Approve it, or send it back with a note, below.' : 'Waiting for approval. Nothing to do yet.')
           : st === 'approved' ? 'Send it to the vendor on WhatsApp or email, below.'
           : st === 'received' ? 'Everything is delivered. The bill is entered by Accounts.'
           : st !== 'partial' && !confirmed ? `Ask the vendor to confirm the delivery date: share the vendor link on the right.`
@@ -122,6 +124,7 @@ export default function PurchaseOrderPage() {
         <div className="mb-4"><Notice tone="ok">The vendor confirmed delivery by {shortDate(po.vendor_confirmed_date)}{po.vendor_note ? ` · “${po.vendor_note}”` : ''}.</Notice></div>
       )}
 
+      {po.sees_rates && <SignoffPanel docType="purchase_order" docId={po.id} status={po.status} onChange={load} onPending={setSignoffPending} />}
       {po.status === 'to_approve' && canDecide && (
         <Card title="Approve this purchase order" className="mb-4">
           <Field label="Note" hint={po.flags.length ? 'Needed to approve with the points above, or to send it back' : 'Needed only to send it back'}>
@@ -133,7 +136,7 @@ export default function PurchaseOrderPage() {
           </div>
         </Card>
       )}
-      {po.status === 'to_approve' && !canDecide && <div className="mb-4"><Notice>Waiting for the {(po.notes || '').includes('Drafted automatically') ? 'Operations Manager (drafted automatically)' : 'Purchase Manager'} to approve it.</Notice></div>}
+      {po.status === 'to_approve' && !canDecide && !signoffPending && <div className="mb-4"><Notice>Waiting for the {(po.notes || '').includes('Drafted automatically') ? 'Operations Manager (drafted automatically)' : 'Purchase Manager'} to approve it.</Notice></div>}
 
       {['approved', 'sent'].includes(po.status) && po.can_edit && (
         <Card title={po.status === 'approved' ? 'Send it to the vendor' : 'Sent to the vendor'} className="mb-4">

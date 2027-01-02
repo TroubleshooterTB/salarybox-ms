@@ -20,6 +20,7 @@ export const MY_PAGES: MenuPage[] = [
   { href: '/me/team', label: 'Thanks and celebrations' },
   { href: '/noticed', label: 'Things noticed' },
   { href: '/ideas', label: 'Ideas' },
+  { href: '/issues', label: 'Issues' },
 ];
 
 export const AREAS: MenuArea[] = [
@@ -99,6 +100,7 @@ export const AREAS: MenuArea[] = [
   { key: 'purchase', label: 'Purchase', feature: 'module_purchase', home: '/purchase', module: 'purchase', pages: [
     { href: '/purchase', label: 'Purchase day', module: 'purchase', exact: true },
     { href: '/purchase/requests', label: 'Items to buy', module: 'purchase' },
+    { href: '/control/budgets', label: 'Monthly budgets', module: 'purchase', more: true },
     { href: '/purchase/forecast', label: 'Material forecast', module: 'purchase' },
     { href: '/purchase/orders', label: 'Purchase orders', module: 'purchase' },
     { href: '/purchase/outside', label: 'Job work', module: 'purchase' },
@@ -136,6 +138,7 @@ export const AREAS: MenuArea[] = [
   { key: 'accounts', label: 'Accounts', feature: 'module_accounts', home: '/accounts', module: 'accounts', pages: [
     { href: '/accounts', label: 'Accounts day', module: 'accounts', exact: true },
     { href: '/accounts/invoices', label: 'Invoices', module: 'accounts' },
+    { href: '/control/budgets', label: 'Monthly budgets', module: 'accounts', more: true },
     { href: '/accounts/balances', label: 'Balances to collect', module: 'accounts' },
     { href: '/accounts/reminders', label: 'Payment reminders', module: 'accounts' },
     { href: '/orders/payments', label: 'Payments to check', module: 'accounts' },
@@ -197,6 +200,9 @@ export const AREAS: MenuArea[] = [
   ] },
   { key: 'reports', label: 'Reports', feature: 'module_mis', home: '/mis', module: 'mis.reports', pages: [
     { href: '/mis', label: 'Overview', module: 'mis.reports', exact: true },
+    { href: '/control', label: 'Red zone', exact: true },
+    { href: '/control/budgets', label: 'Budgets' },
+    { href: '/control/settings', label: 'Limits and alerts', more: true },
     { href: '/mis/sales', label: 'Sales report', module: 'mis.reports' },
     { href: '/mis/money', label: 'Money to collect', module: 'mis.reports' },
     { href: '/mis/operations', label: 'Factory and delivery', module: 'mis.reports' },
